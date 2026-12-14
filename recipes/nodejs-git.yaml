@@ -1,0 +1,18 @@
+id: nodejs-git
+name: Node.js LTS & Git
+category: Geliştirme & Runtime
+description: NodeSource 22 LTS deposu üzerinden Node.js, npm ve Git sürüm kontrol aracı kurulumu.
+supported_os:
+  - ubuntu-22.04
+  - ubuntu-24.04
+  - debian-12
+min_ram_mb: 512
+ports: []
+detect_cmd: "command -v node >/dev/null 2>&1 && command -v git >/dev/null 2>&1 && node -v"
+install_steps:
+  - "sudo apt-get update -qq"
+  - "sudo DEBIAN_FRONTEND=noninteractive apt-get install -y ca-certificates curl gnupg git"
+  - "curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -"
+  - "sudo DEBIAN_FRONTEND=noninteractive apt-get install -y nodejs"
+verify_cmd: "node -v && npm -v && git --version"
+rollback_cmd: "sudo apt-get purge -y nodejs git && sudo apt-get autoremove -y"

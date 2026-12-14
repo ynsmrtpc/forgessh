@@ -1,0 +1,20 @@
+id: ufw
+name: UFW Güvenlik Duvarı
+category: Güvenlik & Ağ
+description: SSH bağlantısını koruyarak UFW güvenlik duvarını etkinleştiren idempotent temel ağ kuralı kurulumu.
+supported_os:
+  - ubuntu-22.04
+  - ubuntu-24.04
+  - debian-12
+min_ram_mb: 128
+ports: []
+detect_cmd: "command -v ufw >/dev/null 2>&1 && sudo ufw status | head -n 1"
+install_steps:
+  - "sudo apt-get update -qq"
+  - "sudo DEBIAN_FRONTEND=noninteractive apt-get install -y ufw"
+  - "sudo ufw default deny incoming"
+  - "sudo ufw default allow outgoing"
+  - "sudo ufw allow 22/tcp"
+  - "sudo ufw --force enable"
+verify_cmd: "sudo ufw status | grep -q 'Status: active'"
+rollback_cmd: "sudo ufw --force disable && sudo apt-get purge -y ufw && sudo apt-get autoremove -y"

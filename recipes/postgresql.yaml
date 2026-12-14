@@ -1,0 +1,18 @@
+id: postgresql
+name: PostgreSQL
+category: Veritabanı & Önbellek
+description: Ubuntu ve Debian resmi paket depolarından idempotent PostgreSQL veritabanı sunucusu kurulumu.
+supported_os:
+  - ubuntu-22.04
+  - ubuntu-24.04
+  - debian-12
+min_ram_mb: 512
+ports:
+  - 5432
+detect_cmd: "command -v psql >/dev/null 2>&1 && psql --version"
+install_steps:
+  - "sudo apt-get update -qq"
+  - "sudo DEBIAN_FRONTEND=noninteractive apt-get install -y postgresql postgresql-contrib"
+  - "sudo systemctl enable --now postgresql"
+verify_cmd: "sudo -u postgres psql -c 'SELECT version();' >/dev/null && sudo systemctl is-active postgresql"
+rollback_cmd: "sudo systemctl stop postgresql && sudo apt-get purge -y 'postgresql*' && sudo apt-get autoremove -y"

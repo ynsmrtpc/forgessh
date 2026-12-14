@@ -1,0 +1,24 @@
+id: nginx-proxy-manager
+name: Nginx Proxy Manager
+category: Ters Vekil & Web
+description: Docker Compose ile çalışan, Let's Encrypt otomatik SSL destekli görsel ters vekil yöneticisi.
+supported_os:
+  - ubuntu-22.04
+  - ubuntu-24.04
+  - debian-12
+min_ram_mb: 512
+ports:
+  - 80
+  - 81
+  - 443
+detect_cmd: "test -f /opt/nginx-proxy-manager/docker-compose.yml && sudo docker ps --format '{{.Names}}' 2>/dev/null | grep -q 'nginx-proxy-manager' && echo 'npm-installed'"
+install_steps:
+  - "sudo apt-get update -qq"
+  - "sudo apt-get install -y curl ca-certificates"
+  - "command -v docker >/dev/null 2>&1 || curl -fsSL https://get.docker.com | sudo sh"
+  - "sudo systemctl enable --now docker"
+  - "sudo mkdir -p /opt/nginx-proxy-manager"
+  - "if [ ! -f /opt/nginx-proxy-manager/docker-compose.yml ]; then printf '%s\\n' 'services:' '  app:' '    image: jc21/nginx-proxy-manager:latest' '    container_name: nginx-proxy-manager' '    restart: unless-stopped' '    ports:' '      - \"80:80\"' '      - \"81:81\"' '      - \"443:443\"' '    volumes:' '      - ./data:/data' '      - ./letsencrypt:/etc/letsencrypt' | sudo tee /opt/nginx-proxy-manager/docker-compose.yml >/dev/null; fi"
+  - "sudo docker compose -f /opt/nginx-proxy-manager/docker-compose.yml up -d"
+verify_cmd: "sudo docker ps --filter 'name=nginx-proxy-manager' --format '{{.Status}}' | grep -q 'Up'"
+rollback_cmd: "sudo docker compose -f /opt/nginx-proxy-manager/docker-compose.yml down 2>/dev/null || true; sudo rm -rf /opt/nginx-proxy-manager"

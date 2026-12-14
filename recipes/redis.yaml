@@ -1,0 +1,18 @@
+id: redis
+name: Redis
+category: Veritabanı & Önbellek
+description: Yüksek performanslı bellek içi önbellek ve veri yapısı deposu Redis kurulumu.
+supported_os:
+  - ubuntu-22.04
+  - ubuntu-24.04
+  - debian-12
+min_ram_mb: 256
+ports:
+  - 6379
+detect_cmd: "command -v redis-server >/dev/null 2>&1 && redis-server --version"
+install_steps:
+  - "sudo apt-get update -qq"
+  - "sudo DEBIAN_FRONTEND=noninteractive apt-get install -y redis-server"
+  - "sudo systemctl enable --now redis-server"
+verify_cmd: "redis-cli ping | grep -q PONG && sudo systemctl is-active redis-server"
+rollback_cmd: "sudo systemctl stop redis-server && sudo apt-get purge -y redis-server redis-tools && sudo apt-get autoremove -y"

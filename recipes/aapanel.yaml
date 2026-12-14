@@ -1,0 +1,21 @@
+id: aapanel
+name: aaPanel
+category: Sunucu Paneli
+description: Web sunucusu, veritabanı, dosya ve SSL yönetimini tek arayüzde sunan barındırma kontrol paneli.
+supported_os:
+  - ubuntu-22.04
+  - ubuntu-24.04
+  - debian-12
+min_ram_mb: 1024
+ports:
+  - 7800
+  - 80
+  - 443
+detect_cmd: "command -v bt >/dev/null 2>&1 && test -d /www/server/panel && echo 'aapanel-installed'"
+install_steps:
+  - "sudo apt-get update -qq"
+  - "sudo apt-get install -y wget curl ca-certificates"
+  - "if [ ! -d /www/server/panel ]; then wget -qO /tmp/aapanel-install.sh https://www.aapanel.com/script/install-ubuntu_6.0_en.sh && echo 'y' | sudo bash /tmp/aapanel-install.sh aapanel; rm -f /tmp/aapanel-install.sh; fi"
+  - "sudo bt status >/dev/null 2>&1 || sudo bt start"
+verify_cmd: "sudo bt status && ss -tln | grep -q ':7800 '"
+rollback_cmd: "sudo bt stop 2>/dev/null || true; sudo update-rc.d -f bt remove 2>/dev/null || true; sudo rm -rf /www/server/panel /etc/init.d/bt /usr/bin/bt"

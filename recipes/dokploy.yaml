@@ -1,0 +1,22 @@
+id: dokploy
+name: Dokploy
+category: PaaS & Dağıtım
+description: Docker Swarm ve Traefik tabanlı, hafif ve açık kaynaklı uygulama dağıtım platformu.
+supported_os:
+  - ubuntu-22.04
+  - ubuntu-24.04
+  - debian-12
+min_ram_mb: 2048
+ports:
+  - 3000
+  - 80
+  - 443
+detect_cmd: "sudo docker service ls --format '{{.Name}}' 2>/dev/null | grep -qx 'dokploy' && echo 'dokploy-installed'"
+install_steps:
+  - "sudo apt-get update -qq"
+  - "sudo apt-get install -y curl ca-certificates"
+  - "command -v docker >/dev/null 2>&1 || curl -fsSL https://get.docker.com | sudo sh"
+  - "sudo systemctl enable --now docker"
+  - "sudo docker service ls --format '{{.Name}}' 2>/dev/null | grep -qx 'dokploy' || curl -sSL https://dokploy.com/install.sh | sudo sh"
+verify_cmd: "sudo docker service ls --filter 'name=dokploy' --format '{{.Name}} {{.Replicas}}' | grep -q 'dokploy'"
+rollback_cmd: "sudo docker service rm dokploy dokploy-postgres dokploy-redis dokploy-traefik 2>/dev/null || true; sudo rm -rf /etc/dokploy"

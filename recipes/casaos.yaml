@@ -1,0 +1,19 @@
+id: casaos
+name: CasaOS
+category: Sunucu Paneli
+description: Kişisel bulut ve ev sunucuları için hafif, Docker destekli web yönetim arayüzü.
+supported_os:
+  - ubuntu-22.04
+  - ubuntu-24.04
+  - debian-12
+min_ram_mb: 1024
+ports:
+  - 80
+detect_cmd: "command -v casaos >/dev/null 2>&1 && systemctl is-active --quiet casaos && echo 'casaos-installed'"
+install_steps:
+  - "sudo apt-get update -qq"
+  - "sudo apt-get install -y curl ca-certificates"
+  - "command -v casaos >/dev/null 2>&1 || curl -fsSL https://get.casaos.io | sudo bash"
+  - "sudo systemctl enable --now casaos"
+verify_cmd: "sudo systemctl is-active --quiet casaos && ss -tln | grep -q ':80 '"
+rollback_cmd: "command -v casaos-uninstall >/dev/null 2>&1 && sudo casaos-uninstall -f || (sudo systemctl disable --now casaos 2>/dev/null || true; sudo rm -rf /etc/casaos /var/lib/casaos)"

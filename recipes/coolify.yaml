@@ -1,0 +1,22 @@
+id: coolify
+name: Coolify
+category: PaaS & Dağıtım
+description: Kendi sunucunuzda barındırılan açık kaynaklı, Docker tabanlı PaaS ve uygulama dağıtım platformu.
+supported_os:
+  - ubuntu-22.04
+  - ubuntu-24.04
+  - debian-12
+min_ram_mb: 2048
+ports:
+  - 8000
+  - 80
+  - 443
+detect_cmd: "test -d /data/coolify/source && sudo docker ps --format '{{.Names}}' 2>/dev/null | grep -qx 'coolify' && echo 'coolify-installed'"
+install_steps:
+  - "sudo apt-get update -qq"
+  - "sudo apt-get install -y curl ca-certificates"
+  - "command -v docker >/dev/null 2>&1 || curl -fsSL https://get.docker.com | sudo sh"
+  - "sudo systemctl enable --now docker"
+  - "[ -d /data/coolify/source ] || curl -fsSL https://cdn.coollabs.io/coolify/install.sh | sudo bash"
+verify_cmd: "sudo docker ps --filter 'name=coolify' --format '{{.Names}}:{{.Status}}' | grep -q 'Up'"
+rollback_cmd: "sudo docker compose -f /data/coolify/source/docker-compose.yml -f /data/coolify/source/docker-compose.prod.yml down 2>/dev/null || true; sudo docker rm -f coolify coolify-db coolify-redis coolify-realtime coolify-proxy 2>/dev/null || true; sudo rm -rf /data/coolify"

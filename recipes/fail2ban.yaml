@@ -1,0 +1,17 @@
+id: fail2ban
+name: Fail2Ban
+category: Güvenlik & Ağ
+description: Kaba kuvvet SSH saldırılarına karşı otomatik IP engelleme sağlayan Fail2Ban kurulumu.
+supported_os:
+  - ubuntu-22.04
+  - ubuntu-24.04
+  - debian-12
+min_ram_mb: 128
+ports: []
+detect_cmd: "command -v fail2ban-client >/dev/null 2>&1 && fail2ban-client --version"
+install_steps:
+  - "sudo apt-get update -qq"
+  - "sudo DEBIAN_FRONTEND=noninteractive apt-get install -y fail2ban"
+  - "sudo systemctl enable --now fail2ban"
+verify_cmd: "sudo fail2ban-client ping | grep -q pong && sudo systemctl is-active fail2ban"
+rollback_cmd: "sudo systemctl stop fail2ban && sudo apt-get purge -y fail2ban && sudo apt-get autoremove -y"

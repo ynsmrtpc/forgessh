@@ -1,0 +1,19 @@
+id: tailscale
+name: Tailscale VPN
+category: Güvenlik & Ağ
+description: WireGuard tabanlı sıfır yapılandırmalı özel mesh ağ bağlantısı için resmi Tailscale kurulumu.
+supported_os:
+  - ubuntu-22.04
+  - ubuntu-24.04
+  - debian-12
+min_ram_mb: 128
+ports:
+  - 41641
+detect_cmd: "command -v tailscale >/dev/null 2>&1 && tailscale version | head -n 1"
+install_steps:
+  - "sudo apt-get update -qq"
+  - "sudo DEBIAN_FRONTEND=noninteractive apt-get install -y curl ca-certificates"
+  - "curl -fsSL https://tailscale.com/install.sh | sudo sh"
+  - "sudo systemctl enable --now tailscaled"
+verify_cmd: "tailscale version >/dev/null && sudo systemctl is-active tailscaled"
+rollback_cmd: "sudo systemctl stop tailscaled && sudo apt-get purge -y tailscale && sudo apt-get autoremove -y"

@@ -1,0 +1,22 @@
+id: caddy
+name: Caddy
+category: Ters Vekil & Web
+description: Otomatik HTTPS ve ACME sertifika yönetimi sunan modern, düşük bellek tüketimli web sunucusu ve ters vekil.
+supported_os:
+  - ubuntu-22.04
+  - ubuntu-24.04
+  - debian-12
+min_ram_mb: 256
+ports:
+  - 80
+  - 443
+detect_cmd: "command -v caddy >/dev/null 2>&1 && caddy version"
+install_steps:
+  - "sudo apt-get update -qq"
+  - "sudo apt-get install -y debian-keyring debian-archive-keyring apt-transport-https curl gnupg"
+  - "sudo install -d -m 0755 /usr/share/keyrings && curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | sudo gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg"
+  - "curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | sudo tee /etc/apt/sources.list.d/caddy-stable.list >/dev/null"
+  - "sudo apt-get update -qq && sudo apt-get install -y caddy"
+  - "sudo systemctl enable --now caddy"
+verify_cmd: "sudo systemctl is-active --quiet caddy && caddy version"
+rollback_cmd: "sudo systemctl disable --now caddy 2>/dev/null || true; sudo apt-get purge -y caddy && sudo apt-get autoremove -y && sudo rm -f /etc/apt/sources.list.d/caddy-stable.list /usr/share/keyrings/caddy-stable-archive-keyring.gpg"

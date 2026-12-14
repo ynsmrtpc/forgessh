@@ -1,0 +1,16 @@
+id: docker-compose
+name: Docker Compose v2
+category: Konteyner & Orkestrasyon
+description: Çoklu konteyner tanımları için idempotent docker-compose-plugin eklentisi kurulumu.
+supported_os:
+  - ubuntu-22.04
+  - ubuntu-24.04
+  - debian-12
+min_ram_mb: 256
+ports: []
+detect_cmd: "docker compose version >/dev/null 2>&1 && docker compose version --short"
+install_steps:
+  - "sudo apt-get update -qq"
+  - "sudo apt-get install -y docker-compose-plugin"
+verify_cmd: "docker compose version --short"
+rollback_cmd: "sudo apt-get purge -y docker-compose-plugin && sudo apt-get autoremove -y"

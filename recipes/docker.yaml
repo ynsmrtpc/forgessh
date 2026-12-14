@@ -1,0 +1,18 @@
+id: docker
+name: Docker Engine
+category: Konteyner & Orkestrasyon
+description: Resmi Docker CE deposundan idempotent Docker Engine, containerd ve CLI kurulumu.
+supported_os:
+  - ubuntu-22.04
+  - ubuntu-24.04
+  - debian-12
+min_ram_mb: 512
+ports: []
+detect_cmd: "command -v docker >/dev/null 2>&1 && docker --version"
+install_steps:
+  - "sudo apt-get update -qq"
+  - "sudo apt-get install -y ca-certificates curl gnupg"
+  - "curl -fsSL https://get.docker.com | sudo sh"
+  - "sudo systemctl enable --now docker"
+verify_cmd: "sudo docker info --format '{{.ServerVersion}}'"
+rollback_cmd: "sudo apt-get purge -y docker-ce docker-ce-cli containerd.io && sudo apt-get autoremove -y"
