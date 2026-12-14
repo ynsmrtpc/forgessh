@@ -1,0 +1,41 @@
+use async_trait::async_trait;
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+
+#[derive(Debug, Error)]
+pub enum SshError {
+    #[error("SSH bağlantısı kurulamadı: {0}")]
+    ConnectionFailed(String),
+    #[error("Kimlik doğrulama başarısız: {0}")]
+    AuthFailed(String),
+    #[error("Komut yürütme hatası: {0}")]
+    CommandFailed(String),
+    #[error("Bağlantı zaman aşımına uğradı")]
+    Timeout,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommandOutput {
+    pub stdout: String,
+    pub stderr: String,
+    pub exit_code: i32,
+}
+
+#[derive(Debug, Clone)]
+pub struct SshConnectionConfig {
+    pub host: String,
+    pub port: u16,
+    pub username: String,
+    pub private_key_path: Option<String>,
+    pub password: Option<String>,
+}
+
+/// Tüm SSH işlemleri (gerçek russh ve izole MockSshTransport) bu trait arkasında çalışır.
+#[async_trait]
+pub trait SshTransport: Send + Sync {
+    async fn connect(&mut self, config: &SshConnectionConfig) -> Result<(), SshError>;
+    async fn exec(&self, command: &str) -> Result<CommandOutput, SshError>;
+    async fn disconnect(&mut self) -> Result<(), SshError>;
+    fn is_connected(&self) -> bool;
+}

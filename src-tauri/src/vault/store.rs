@@ -1,0 +1,551 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use aes_gcm::{
+    aead::{Aead, KeyInit, Payload},
+    Aes256Gcm, Nonce,
+};
+use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
+use rand::{rngs::OsRng, RngCore};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use uuid::Uuid;
+
+use crate::models::{ServerProfile, SshAuthKind, VaultServerInput};
+use crate::ssh::transport::SshConnectionConfig;
+
+const VAULT_FILE_NAME: &str = "vault.enc";
+const KEY_FILE_NAME: &str = ".vault.key";
+const VAULT_AAD: &[u8] = b"forgessh-local-vault-v1";
+const KEY_LEN: usize = 32;
+const NONCE_LEN: usize = 12;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct VaultEntry {
+    profile: ServerProfile,
+    private_key_path: Option<String>,
+    password: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct VaultPlaintext {
+    version: u8,
+    entries: Vec<VaultEntry>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct EncryptedVaultEnvelope {
+    version: u8,
+    key_fingerprint: String,
+    nonce_b64: String,
+    ciphertext_b64: String,
+}
+
+/// Sıfır bulut ilkesiyle çalışan, yerel AES-256-GCM şifreli sunucu kasası.
+#[derive(Debug, Clone)]
+pub struct LocalVault {
+    vault_dir: PathBuf,
+    key: [u8; KEY_LEN],
+    entries: Vec<VaultEntry>,
+}
+
+impl LocalVault {
+    /// Varsayılan yerel veri dizininde (`forgessh/`) kasayı yükler veya başlatır.
+    pub fn load_or_init() -> Self {
+        let vault_dir = default_vault_dir();
+        match Self::load_or_init_at(vault_dir.clone()) {
+            Ok(vault) => vault,
+            Err(err) => {
+                eprintln!("[ForgeSSH Vault] Kasa yüklenemedi ({err}), bellek içi yedek başlatılıyor.");
+                let mut key = [0u8; KEY_LEN];
+                OsRng.fill_bytes(&mut key);
+                Self {
+                    vault_dir,
+                    key,
+                    entries: Vec::new(),
+                }
+            }
+        }
+    }
+
+    /// Belirtilen dizinde kasayı yükler veya boş olarak başlatır.
+    pub fn load_or_init_at(vault_dir: PathBuf) -> Result<Self, String> {
+        fs::create_dir_all(&vault_dir)
+            .map_err(|e| format!("Kasa dizini oluşturulamadı: {e}"))?;
+
+        let key_path = vault_dir.join(KEY_FILE_NAME);
+        let key = load_or_create_key(&key_path)?;
+        let vault_path = vault_dir.join(VAULT_FILE_NAME);
+
+        if vault_path.exists() {
+            let entries = read_and_decrypt_entries(&vault_path, &key)?;
+            return Ok(Self {
+                vault_dir,
+                key,
+                entries,
+            });
+        }
+
+        let vault = Self {
+            vault_dir,
+            key,
+            entries: Vec::new(),
+        };
+        vault.persist()?;
+        Ok(vault)
+    }
+
+    /// Kasadaki tüm sunucu profillerini (gizli kimlik bilgileri hariç) döner.
+    pub fn list_profiles(&self) -> Vec<ServerProfile> {
+        self.entries.iter().map(|e| e.profile.clone()).collect()
+    }
+
+    /// Yeni sunucu ekler veya mevcut sunucuyu günceller, ardından şifreleyip diske yazar.
+    pub fn save_server(&mut self, input: VaultServerInput) -> Result<ServerProfile, String> {
+        let name = input.name.trim().to_string();
+        let host = input.host.trim().to_string();
+        let username = input.username.trim().to_string();
+
+        if name.is_empty() {
+            return Err("Sunucu adı boş olamaz.".to_string());
+        }
+        if host.is_empty() {
+            return Err("Sunucu adresi (host) boş olamaz.".to_string());
+        }
+        if username.is_empty() {
+            return Err("SSH kullanıcı adı boş olamaz.".to_string());
+        }
+        if input.port == 0 {
+            return Err("Geçersiz SSH port numarası (0).".to_string());
+        }
+
+        let provided_key_path = input
+            .private_key_path
+            .map(|p| p.trim().to_string())
+            .filter(|p| !p.is_empty());
+        let provided_password = input.password.filter(|p| !p.is_empty());
+
+        let existing_id = input
+            .id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+
+        let saved_profile = if let Some(target_id) = existing_id {
+            let entry = self
+                .entries
+                .iter_mut()
+                .find(|e| e.profile.id == target_id)
+                .ok_or_else(|| format!("Güncellenecek sunucu bulunamadı: {target_id}"))?;
+
+            let same_auth_kind = entry.profile.auth_kind == input.auth_kind;
+            entry.profile.name = name;
+            entry.profile.host = host;
+            entry.profile.port = input.port;
+            entry.profile.username = username;
+            entry.profile.auth_kind = input.auth_kind.clone();
+
+            match input.auth_kind {
+                SshAuthKind::KeyFile => {
+                    entry.private_key_path = provided_key_path.or_else(|| {
+                        if same_auth_kind {
+                            entry.private_key_path.clone()
+                        } else {
+                            None
+                        }
+                    });
+                    entry.password = provided_password.or_else(|| {
+                        if same_auth_kind {
+                            entry.password.clone()
+                        } else {
+                            None
+                        }
+                    });
+                }
+                SshAuthKind::Password => {
+                    entry.private_key_path = None;
+                    entry.password = provided_password.or_else(|| {
+                        if same_auth_kind {
+                            entry.password.clone()
+                        } else {
+                            None
+                        }
+                    });
+                }
+            }
+
+            entry.profile.clone()
+        } else {
+            let new_id = Uuid::new_v4().to_string();
+            let profile = ServerProfile {
+                id: new_id,
+                name,
+                host,
+                port: input.port,
+                username,
+                auth_kind: input.auth_kind.clone(),
+                os_label: "Keşif bekleniyor".to_string(),
+                arch: "--".to_string(),
+                ram_total_mb: 0,
+                swap_total_mb: 0,
+                connected: false,
+            };
+
+            let (private_key_path, password) = match input.auth_kind {
+                SshAuthKind::KeyFile => (provided_key_path, provided_password),
+                SshAuthKind::Password => (None, provided_password),
+            };
+
+            self.entries.push(VaultEntry {
+                profile: profile.clone(),
+                private_key_path,
+                password,
+            });
+            profile
+        };
+
+        self.persist()?;
+        Ok(saved_profile)
+    }
+
+    /// Belirtilen sunucuyu kasadan siler ve güncel kasayı diske yazar.
+    pub fn delete_server(&mut self, server_id: &str) -> Result<(), String> {
+        let before = self.entries.len();
+        self.entries.retain(|e| e.profile.id != server_id);
+        if self.entries.len() == before {
+            return Err(format!("Silinecek sunucu bulunamadı: {server_id}"));
+        }
+        self.persist()
+    }
+
+    /// SSH taşıyıcı katmanı için kimlik bilgilerini içeren bağlantı yapılandırmasını döner.
+    pub fn get_connection_config(&self, server_id: &str) -> Result<SshConnectionConfig, String> {
+        let entry = self
+            .entries
+            .iter()
+            .find(|e| e.profile.id == server_id)
+            .ok_or_else(|| format!("Sunucu bulunamadı: {server_id}"))?;
+
+        Ok(SshConnectionConfig {
+            host: entry.profile.host.clone(),
+            port: entry.profile.port,
+            username: entry.profile.username.clone(),
+            private_key_path: entry.private_key_path.clone(),
+            password: entry.password.clone(),
+        })
+    }
+
+    /// Keşif veya bağlantı sonrasında sunucu donanım/durum meta verilerini günceller.
+    pub fn update_server_metadata(
+        &mut self,
+        server_id: &str,
+        os_label: String,
+        arch: String,
+        ram_total_mb: u64,
+        swap_total_mb: u64,
+        connected: bool,
+    ) {
+        if let Some(entry) = self.entries.iter_mut().find(|e| e.profile.id == server_id) {
+            entry.profile.os_label = os_label;
+            entry.profile.arch = arch;
+            entry.profile.ram_total_mb = ram_total_mb;
+            entry.profile.swap_total_mb = swap_total_mb;
+            entry.profile.connected = connected;
+            if let Err(err) = self.persist() {
+                eprintln!("[ForgeSSH Vault] Meta veri diske yazılamadı: {err}");
+            }
+        }
+    }
+
+    fn persist(&self) -> Result<(), String> {
+        fs::create_dir_all(&self.vault_dir)
+            .map_err(|e| format!("Kasa dizini oluşturulamadı: {e}"))?;
+
+        let plaintext = VaultPlaintext {
+            version: 1,
+            entries: self.entries.clone(),
+        };
+        let plaintext_bytes = serde_json::to_vec(&plaintext)
+            .map_err(|e| format!("Kasa verisi serileştirilemedi: {e}"))?;
+
+        let mut nonce_bytes = [0u8; NONCE_LEN];
+        OsRng.fill_bytes(&mut nonce_bytes);
+
+        let cipher = Aes256Gcm::new_from_slice(&self.key)
+            .map_err(|e| format!("AES-256-GCM başlatılamadı: {e}"))?;
+        let nonce = Nonce::from_slice(&nonce_bytes);
+
+        let ciphertext = cipher
+            .encrypt(
+                nonce,
+                Payload {
+                    msg: &plaintext_bytes,
+                    aad: VAULT_AAD,
+                },
+            )
+            .map_err(|_| "Kasa şifreleme işlemi başarısız oldu.".to_string())?;
+
+        let envelope = EncryptedVaultEnvelope {
+            version: 1,
+            key_fingerprint: key_fingerprint(&self.key),
+            nonce_b64: BASE64.encode(nonce_bytes),
+            ciphertext_b64: BASE64.encode(ciphertext),
+        };
+        let encoded = serde_json::to_vec_pretty(&envelope)
+            .map_err(|e| format!("Şifreli zarf oluşturulamadı: {e}"))?;
+
+        let vault_path = self.vault_dir.join(VAULT_FILE_NAME);
+        let tmp_path = self.vault_dir.join("vault.enc.tmp");
+        write_restricted_file(&tmp_path, &encoded)?;
+        fs::rename(&tmp_path, &vault_path)
+            .map_err(|e| format!("Şifreli kasa dosyası güncellenemedi: {e}"))?;
+
+        Ok(())
+    }
+}
+
+fn default_vault_dir() -> PathBuf {
+    dirs::data_local_dir()
+        .unwrap_or_else(std::env::temp_dir)
+        .join("forgessh")
+}
+
+fn load_or_create_key(key_path: &Path) -> Result<[u8; KEY_LEN], String> {
+    if key_path.exists() {
+        let raw = fs::read(key_path)
+            .map_err(|e| format!("Cihaz anahtarı okunamadı: {e}"))?;
+        if raw.len() != KEY_LEN {
+            return Err(format!(
+                "Geçersiz cihaz anahtarı uzunluğu: {} bayt (beklenen {KEY_LEN} bayt)",
+                raw.len()
+            ));
+        }
+        ensure_owner_only_permissions(key_path)?;
+        let mut key = [0u8; KEY_LEN];
+        key.copy_from_slice(&raw);
+        return Ok(key);
+    }
+
+    let mut key = [0u8; KEY_LEN];
+    OsRng.fill_bytes(&mut key);
+    write_restricted_new_file(key_path, &key)?;
+    Ok(key)
+}
+
+fn read_and_decrypt_entries(vault_path: &Path, key: &[u8; KEY_LEN]) -> Result<Vec<VaultEntry>, String> {
+    let raw = fs::read(vault_path)
+        .map_err(|e| format!("Şifreli kasa dosyası okunamadı: {e}"))?;
+    let envelope: EncryptedVaultEnvelope = serde_json::from_slice(&raw)
+        .map_err(|e| format!("Şifreli kasa zarfı ayrıştırılamadı: {e}"))?;
+
+    if envelope.version != 1 {
+        return Err(format!("Desteklenmeyen kasa sürümü: {}", envelope.version));
+    }
+
+    let expected_fp = key_fingerprint(key);
+    if envelope.key_fingerprint != expected_fp {
+        return Err("Cihaz anahtarı kasa dosyasıyla eşleşmiyor.".to_string());
+    }
+
+    let nonce_bytes = BASE64
+        .decode(&envelope.nonce_b64)
+        .map_err(|e| format!("Geçersiz nonce kodlaması: {e}"))?;
+    if nonce_bytes.len() != NONCE_LEN {
+        return Err("Geçersiz AES-GCM nonce uzunluğu.".to_string());
+    }
+
+    let ciphertext = BASE64
+        .decode(&envelope.ciphertext_b64)
+        .map_err(|e| format!("Geçersiz şifreli veri kodlaması: {e}"))?;
+
+    let cipher = Aes256Gcm::new_from_slice(key)
+        .map_err(|e| format!("AES-256-GCM başlatılamadı: {e}"))?;
+    let nonce = Nonce::from_slice(&nonce_bytes);
+
+    let plaintext = cipher
+        .decrypt(
+            nonce,
+            Payload {
+                msg: &ciphertext,
+                aad: VAULT_AAD,
+            },
+        )
+        .map_err(|_| "Kasa şifresi çözülemedi (bütünlük doğrulaması başarısız).".to_string())?;
+
+    let parsed: VaultPlaintext = serde_json::from_slice(&plaintext)
+        .map_err(|e| format!("Çözülen kasa JSON verisi okunamadı: {e}"))?;
+    Ok(parsed.entries)
+}
+
+fn key_fingerprint(key: &[u8; KEY_LEN]) -> String {
+    let digest = Sha256::digest(key);
+    BASE64.encode(&digest[..8])
+}
+
+fn write_restricted_new_file(path: &Path, content: &[u8]) -> Result<(), String> {
+    #[cfg(unix)]
+    {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(path)
+            .map_err(|e| format!("Kısıtlı dosya oluşturulamadı ({}): {e}", path.display()))?;
+        file.write_all(content)
+            .map_err(|e| format!("Kısıtlı dosyaya yazılamadı ({}): {e}", path.display()))?;
+        ensure_owner_only_permissions(path)?;
+        Ok(())
+    }
+    #[cfg(not(unix))]
+    {
+        fs::write(path, content)
+            .map_err(|e| format!("Dosyaya yazılamadı ({}): {e}", path.display()))
+    }
+}
+
+fn write_restricted_file(path: &Path, content: &[u8]) -> Result<(), String> {
+    #[cfg(unix)]
+    {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(path)
+            .map_err(|e| format!("Dosya açılamadı ({}): {e}", path.display()))?;
+        file.write_all(content)
+            .map_err(|e| format!("Dosyaya yazılamadı ({}): {e}", path.display()))?;
+        ensure_owner_only_permissions(path)?;
+        Ok(())
+    }
+    #[cfg(not(unix))]
+    {
+        fs::write(path, content)
+            .map_err(|e| format!("Dosyaya yazılamadı ({}): {e}", path.display()))
+    }
+}
+
+fn ensure_owner_only_permissions(path: &Path) -> Result<(), String> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let perms = fs::Permissions::from_mode(0o600);
+        fs::set_permissions(path, perms)
+            .map_err(|e| format!("Dosya izinleri 0600 yapılamadı ({}): {e}", path.display()))?;
+    }
+    let _ = path;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_vault_dir(label: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("forgessh-vault-test-{label}-{}", Uuid::new_v4()));
+        fs::create_dir_all(&dir).expect("geçici test dizini oluşturulabilmeli");
+        dir
+    }
+
+    #[test]
+    fn round_trip_encrypt_decrypt_and_crud() {
+        let dir = temp_vault_dir("roundtrip");
+
+        let mut vault = LocalVault::load_or_init_at(dir.clone()).expect("kasa başlatılabilmeli");
+        let initial = vault.list_profiles();
+        assert!(initial.is_empty());
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let key_mode = fs::metadata(dir.join(KEY_FILE_NAME))
+                .expect("anahtar dosyası bulunmalı")
+                .permissions()
+                .mode()
+                & 0o777;
+            assert_eq!(key_mode, 0o600);
+        }
+
+        let created = vault
+            .save_server(VaultServerInput {
+                id: None,
+                name: "staging-de-03".to_string(),
+                host: "192.168.50.10".to_string(),
+                port: 2222,
+                username: "deploy".to_string(),
+                auth_kind: SshAuthKind::Password,
+                private_key_path: None,
+                password: Some("CokGizliParola!42".to_string()),
+            })
+            .expect("yeni sunucu kaydedilebilmeli");
+
+        // Diskteki şifreli dosyada düz metin sırların geçmediğini doğrula.
+        let encrypted_disk = fs::read_to_string(dir.join(VAULT_FILE_NAME))
+            .expect("vault.enc okunabilmeli");
+        assert!(!encrypted_disk.contains("CokGizliParola!42"));
+        assert!(!encrypted_disk.contains("192.168.50.10"));
+
+        vault.update_server_metadata(
+            &created.id,
+            "Ubuntu 22.04".to_string(),
+            "x86_64".to_string(),
+            8192,
+            2048,
+            true,
+        );
+
+        // Diskten yeniden yükleyip round-trip çözümlemeyi doğrula.
+        let mut reloaded = LocalVault::load_or_init_at(dir.clone()).expect("kasa yeniden yüklenebilmeli");
+        let profiles = reloaded.list_profiles();
+        assert_eq!(profiles.len(), 1);
+        let found = profiles
+            .iter()
+            .find(|p| p.id == created.id)
+            .expect("kaydedilen profil çözülmüş kasada olmalı");
+        assert_eq!(found.os_label, "Ubuntu 22.04");
+        assert_eq!(found.ram_total_mb, 8192);
+        assert!(found.connected);
+
+        let cfg = reloaded
+            .get_connection_config(&created.id)
+            .expect("bağlantı yapılandırması okunabilmeli");
+        assert_eq!(cfg.host, "192.168.50.10");
+        assert_eq!(cfg.port, 2222);
+        assert_eq!(cfg.username, "deploy");
+        assert_eq!(cfg.password.as_deref(), Some("CokGizliParola!42"));
+        assert!(cfg.private_key_path.is_none());
+
+        reloaded
+            .delete_server(&created.id)
+            .expect("sunucu silinebilmeli");
+        let after_delete = LocalVault::load_or_init_at(dir.clone()).expect("silme sonrası yüklenebilmeli");
+        assert!(after_delete.list_profiles().is_empty());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn wrong_key_fails_decryption() {
+        let dir = temp_vault_dir("wrongkey");
+        let _ = LocalVault::load_or_init_at(dir.clone()).expect("kasa başlatılabilmeli");
+
+        let mut other_key = [0u8; KEY_LEN];
+        OsRng.fill_bytes(&mut other_key);
+        fs::write(dir.join(KEY_FILE_NAME), &other_key).expect("sahte anahtar yazılabilmeli");
+
+        let res = LocalVault::load_or_init_at(dir.clone());
+        assert!(res.is_err());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

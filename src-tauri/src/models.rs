@@ -1,0 +1,302 @@
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum SshAuthKind {
+    KeyFile,
+    Password,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerProfile {
+    pub id: String,
+    pub name: String,
+    pub host: String,
+    pub port: u16,
+    pub username: String,
+    pub auth_kind: SshAuthKind,
+    pub os_label: String,
+    pub arch: String,
+    pub ram_total_mb: u64,
+    pub swap_total_mb: u64,
+    pub connected: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultServerInput {
+    pub id: Option<String>,
+    pub name: String,
+    pub host: String,
+    pub port: u16,
+    pub username: String,
+    pub auth_kind: SshAuthKind,
+    pub private_key_path: Option<String>,
+    pub password: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListeningPort {
+    pub port: u16,
+    pub protocol: String,
+    pub process: String,
+    pub bind_address: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstalledSoftware {
+    pub recipe_id: String,
+    pub name: String,
+    pub version: String,
+    pub protected: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerInventory {
+    pub server_id: String,
+    pub os_pretty_name: String,
+    pub kernel: String,
+    pub arch: String,
+    pub cpu_cores: u32,
+    pub cpu_usage_pct: f32,
+    pub ram_used_mb: u64,
+    pub ram_total_mb: u64,
+    pub swap_used_mb: u64,
+    pub swap_total_mb: u64,
+    pub disk_used_gb: f32,
+    pub disk_total_gb: f32,
+    pub listening_ports: Vec<ListeningPort>,
+    pub installed_software: Vec<InstalledSoftware>,
+    pub scanned_at_iso: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RecipeSpec {
+    pub id: String,
+    pub name: String,
+    pub category: String,
+    pub description: String,
+    pub supported_os: Vec<String>,
+    pub min_ram_mb: u64,
+    pub ports: Vec<u16>,
+    pub detect_cmd: String,
+    pub install_steps: Vec<String>,
+    pub verify_cmd: String,
+    pub rollback_cmd: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QueuePlanItem {
+    pub id: String,
+    pub recipe_id: String,
+    pub name: String,
+    pub ports: Vec<u16>,
+    pub port_overrides: HashMap<u16, u16>,
+    pub custom_steps: Option<Vec<String>>,
+    pub injected_by_system: bool,
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PortConflict {
+    pub port: u16,
+    pub source_a: String,
+    pub source_b: String,
+    pub severity: String,
+    pub suggested_port: u16,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DryRunStep {
+    pub item_id: String,
+    pub item_name: String,
+    pub commands: Vec<String>,
+    pub ports: Vec<u16>,
+    pub min_ram_mb: u64,
+    pub injected_by_system: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DryRunPlan {
+    pub server_id: String,
+    pub steps: Vec<DryRunStep>,
+    pub conflicts: Vec<PortConflict>,
+    pub total_min_ram_mb: u64,
+    pub swap_recommended: bool,
+    pub open_ports: Vec<u16>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstallLogEvent {
+    pub server_id: String,
+    pub step_index: usize,
+    pub total_steps: usize,
+    pub item_name: String,
+    pub level: String,
+    pub line: String,
+    pub timestamp: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HardeningConfig {
+    pub copy_ssh_key: bool,
+    pub public_key_content: Option<String>,
+    pub disable_root_login: bool,
+    pub disable_password_auth: bool,
+    pub custom_ssh_port: Option<u16>,
+    pub enable_ufw: bool,
+    pub ufw_allowed_ports: Vec<u16>,
+    pub enable_fail2ban: bool,
+    pub enable_unattended_upgrades: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiDoctorRequest {
+    pub provider: String,
+    pub endpoint: String,
+    pub model: String,
+    pub api_key: Option<String>,
+    pub log_tail: String,
+    pub server_os: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiDoctorDiagnosis {
+    pub summary: String,
+    pub root_cause: String,
+    pub suggested_command: Option<String>,
+    pub warning: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DockerContainer {
+    pub id: String,
+    pub name: String,
+    pub image: String,
+    pub state: String,
+    pub status: String,
+    pub ports: String,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DockerImage {
+    pub id: String,
+    pub repository: String,
+    pub tag: String,
+    pub size: String,
+    pub created_since: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DockerOverview {
+    pub server_id: String,
+    pub docker_installed: bool,
+    pub docker_version: Option<String>,
+    pub containers: Vec<DockerContainer>,
+    pub images: Vec<DockerImage>,
+    pub fetched_at_iso: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DockerRunRequest {
+    pub image: String,
+    pub name: Option<String>,
+    pub ports: Vec<String>,
+    pub env_vars: Vec<String>,
+    pub volumes: Vec<String>,
+    pub restart_policy: String,
+    pub extra_args: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CronJob {
+    pub id: String,
+    pub line_index: usize,
+    pub schedule: String,
+    pub command: String,
+    pub enabled: bool,
+    pub source: String,
+    pub comment: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CronOverview {
+    pub server_id: String,
+    pub user_jobs: Vec<CronJob>,
+    pub system_jobs: Vec<CronJob>,
+    pub fetched_at_iso: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CronJobInput {
+    pub schedule: String,
+    pub command: String,
+    pub comment: Option<String>,
+    pub enabled: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SystemdService {
+    pub unit: String,
+    pub load_state: String,
+    pub active_state: String,
+    pub sub_state: String,
+    pub description: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SystemdOverview {
+    pub server_id: String,
+    pub services: Vec<SystemdService>,
+    pub fetched_at_iso: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteFileEntry {
+    pub name: String,
+    pub path: String,
+    pub is_dir: bool,
+    pub size_bytes: u64,
+    pub permissions: String,
+    pub modified: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteDirListing {
+    pub server_id: String,
+    pub path: String,
+    pub entries: Vec<RemoteFileEntry>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteFileContent {
+    pub path: String,
+    pub content: String,
+    pub size_bytes: u64,
+}

@@ -1,0 +1,765 @@
+pub mod cron;
+pub mod discovery;
+pub mod docker;
+pub mod doctor;
+pub mod files;
+pub mod hardening;
+pub mod models;
+pub mod planner;
+pub mod recipes;
+pub mod ssh;
+pub mod systemd;
+pub mod vault;
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+use tauri::{Emitter, State};
+
+use crate::models::{
+    AiDoctorDiagnosis, AiDoctorRequest, CronJobInput, CronOverview, DockerOverview,
+    DockerRunRequest, DryRunPlan, HardeningConfig, InstallLogEvent, QueuePlanItem, RecipeSpec,
+    RemoteDirListing, RemoteFileContent, ServerInventory, ServerProfile, SystemdOverview,
+    VaultServerInput,
+};
+use crate::ssh::mock::MockSshTransport;
+use crate::ssh::pty::PtyManager;
+use crate::ssh::russh_client::RusshTransport;
+use crate::ssh::transport::SshTransport;
+use crate::vault::store::LocalVault;
+
+/// Uygulama genelinde paylaşılan kasa, envanter önbelleği, mock modu ve PTY yöneticisi durumu.
+pub struct AppState {
+    pub vault: Mutex<LocalVault>,
+    pub inventories: Mutex<HashMap<String, ServerInventory>>,
+    pub mock_mode: AtomicBool,
+    pub pty_manager: PtyManager,
+}
+
+impl Default for AppState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl AppState {
+    /// CLI argümanlarını okuyarak varsayılan uygulama durumunu başlatır.
+    pub fn new() -> Self {
+        Self::with_vault(LocalVault::load_or_init(), resolve_initial_mock_mode())
+    }
+
+    /// Belirtilen kasa ve mock modu ile uygulama durumu oluşturur.
+    pub fn with_vault(vault: LocalVault, mock_mode: bool) -> Self {
+        Self {
+            vault: Mutex::new(vault),
+            inventories: Mutex::new(HashMap::new()),
+            mock_mode: AtomicBool::new(mock_mode),
+            pty_manager: PtyManager::new(),
+        }
+    }
+}
+
+fn resolve_initial_mock_mode() -> bool {
+    std::env::args().any(|arg| arg == "--mock")
+}
+
+fn make_transport(mock_mode: bool) -> Box<dyn SshTransport> {
+    if mock_mode {
+        Box::new(MockSshTransport::new())
+    } else {
+        Box::new(RusshTransport::new())
+    }
+}
+
+async fn connect_transport_for_server(
+    state: &AppState,
+    server_id: &str,
+) -> Result<Box<dyn SshTransport>, String> {
+    let config = {
+        let vault = state
+            .vault
+            .lock()
+            .map_err(|e| format!("Kasa kilidi hatası: {e}"))?;
+        vault.get_connection_config(server_id)?
+    };
+    let is_mock = state.mock_mode.load(Ordering::Relaxed);
+    let mut transport = make_transport(is_mock);
+    transport
+        .connect(&config)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(transport)
+}
+
+fn cache_inventory_and_metadata(state: &AppState, server_id: &str, inventory: &ServerInventory) -> Result<(), String> {
+    {
+        let mut inventories = state
+            .inventories
+            .lock()
+            .map_err(|e| format!("Envanter kilidi hatası: {e}"))?;
+        inventories.insert(server_id.to_string(), inventory.clone());
+    }
+    {
+        let mut vault = state
+            .vault
+            .lock()
+            .map_err(|e| format!("Kasa kilidi hatası: {e}"))?;
+        vault.update_server_metadata(
+            server_id,
+            inventory.os_pretty_name.clone(),
+            inventory.arch.clone(),
+            inventory.ram_total_mb,
+            inventory.swap_total_mb,
+            true,
+        );
+    }
+    Ok(())
+}
+
+async fn discover_with_state(state: &AppState, server_id: &str) -> Result<ServerInventory, String> {
+    let config = {
+        let vault = state
+            .vault
+            .lock()
+            .map_err(|e| format!("Kasa kilidi hatası: {e}"))?;
+        vault.get_connection_config(server_id)?
+    };
+    let recipes = recipes::load_all_recipes()?;
+    let is_mock = state.mock_mode.load(Ordering::Relaxed);
+    let mut transport = make_transport(is_mock);
+
+    transport
+        .connect(&config)
+        .await
+        .map_err(|e| e.to_string())?;
+
+    let scan_result = discovery::scanner::scan_server(transport.as_ref(), server_id, &recipes).await;
+    let _ = transport.disconnect().await;
+
+    let inventory = scan_result.map_err(|e| e.to_string())?;
+    cache_inventory_and_metadata(state, server_id, &inventory)?;
+    Ok(inventory)
+}
+
+async fn get_or_discover_inventory(state: &AppState, server_id: &str) -> Result<ServerInventory, String> {
+    let cached = {
+        let inventories = state
+            .inventories
+            .lock()
+            .map_err(|e| format!("Envanter kilidi hatası: {e}"))?;
+        inventories.get(server_id).cloned()
+    };
+
+    if let Some(inventory) = cached {
+        return Ok(inventory);
+    }
+
+    discover_with_state(state, server_id).await
+}
+
+async fn execute_queue_with_state<F>(
+    state: &AppState,
+    server_id: &str,
+    items: Vec<QueuePlanItem>,
+    on_log: F,
+) -> Result<ServerInventory, String>
+where
+    F: FnMut(InstallLogEvent),
+{
+    let recipes = recipes::load_all_recipes()?;
+    let inventory = get_or_discover_inventory(state, server_id).await?;
+    let plan = planner::build_dry_run_plan(&inventory, &items, &recipes);
+
+    let config = {
+        let vault = state
+            .vault
+            .lock()
+            .map_err(|e| format!("Kasa kilidi hatası: {e}"))?;
+        vault.get_connection_config(server_id)?
+    };
+    let is_mock = state.mock_mode.load(Ordering::Relaxed);
+    let mut transport = make_transport(is_mock);
+
+    transport
+        .connect(&config)
+        .await
+        .map_err(|e| e.to_string())?;
+
+    let exec_res = planner::execute_plan(transport.as_ref(), &plan, on_log).await;
+    if let Err(err) = exec_res {
+        let _ = transport.disconnect().await;
+        return Err(err.to_string());
+    }
+
+    let scan_result = discovery::scanner::scan_server(transport.as_ref(), server_id, &recipes).await;
+    let _ = transport.disconnect().await;
+
+    let updated_inventory = scan_result.map_err(|e| e.to_string())?;
+    cache_inventory_and_metadata(state, server_id, &updated_inventory)?;
+    Ok(updated_inventory)
+}
+
+#[derive(Default)]
+struct PtyEmitBuffer {
+    session_id: Option<String>,
+    pending_chunks: Vec<String>,
+}
+
+#[tauri::command]
+fn ping_backend() -> String {
+    "forgessh-core-ready".to_string()
+}
+
+#[tauri::command]
+fn get_mock_mode(state: State<'_, AppState>) -> bool {
+    state.mock_mode.load(Ordering::Relaxed)
+}
+
+#[tauri::command]
+fn set_mock_mode(state: State<'_, AppState>, enabled: bool) -> bool {
+    state.mock_mode.store(enabled, Ordering::Relaxed);
+    enabled
+}
+
+#[tauri::command]
+fn list_servers(state: State<'_, AppState>) -> Result<Vec<ServerProfile>, String> {
+    let vault = state
+        .vault
+        .lock()
+        .map_err(|e| format!("Kasa kilidi hatası: {e}"))?;
+    Ok(vault.list_profiles())
+}
+
+#[tauri::command]
+fn save_server(state: State<'_, AppState>, input: VaultServerInput) -> Result<ServerProfile, String> {
+    let mut vault = state
+        .vault
+        .lock()
+        .map_err(|e| format!("Kasa kilidi hatası: {e}"))?;
+    vault.save_server(input)
+}
+
+#[tauri::command]
+fn delete_server(state: State<'_, AppState>, server_id: String) -> Result<(), String> {
+    {
+        let mut vault = state
+            .vault
+            .lock()
+            .map_err(|e| format!("Kasa kilidi hatası: {e}"))?;
+        vault.delete_server(&server_id)?;
+    }
+    if let Ok(mut inventories) = state.inventories.lock() {
+        inventories.remove(&server_id);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn discover_server(state: State<'_, AppState>, server_id: String) -> Result<ServerInventory, String> {
+    discover_with_state(&state, &server_id).await
+}
+
+#[tauri::command]
+fn load_recipes() -> Result<Vec<RecipeSpec>, String> {
+    recipes::load_all_recipes()
+}
+
+#[tauri::command]
+async fn build_dry_run_plan(
+    state: State<'_, AppState>,
+    server_id: String,
+    items: Vec<QueuePlanItem>,
+) -> Result<DryRunPlan, String> {
+    let recipes = recipes::load_all_recipes()?;
+    let inventory = get_or_discover_inventory(&state, &server_id).await?;
+    Ok(planner::build_dry_run_plan(&inventory, &items, &recipes))
+}
+
+#[tauri::command]
+async fn execute_queue_plan(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    server_id: String,
+    items: Vec<QueuePlanItem>,
+) -> Result<ServerInventory, String> {
+    execute_queue_with_state(&state, &server_id, items, |event| {
+        let _ = app.emit("install-log", event);
+    })
+    .await
+}
+
+#[tauri::command]
+fn generate_hardening_steps(config: HardeningConfig) -> Vec<String> {
+    hardening::generate_hardening_steps(&config)
+}
+
+#[tauri::command]
+async fn analyze_logs(request: AiDoctorRequest) -> Result<AiDoctorDiagnosis, String> {
+    doctor::analyze_logs(&request).await
+}
+
+#[tauri::command]
+async fn pty_open(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    server_id: String,
+    cols: u32,
+    rows: u32,
+) -> Result<String, String> {
+    let config = {
+        let vault = state
+            .vault
+            .lock()
+            .map_err(|e| format!("Kasa kilidi hatası: {e}"))?;
+        vault.get_connection_config(&server_id)?
+    };
+    let is_mock = state.mock_mode.load(Ordering::Relaxed);
+
+    let emit_buffer = Arc::new(Mutex::new(PtyEmitBuffer::default()));
+    let emit_buffer_cb = Arc::clone(&emit_buffer);
+    let app_cb = app.clone();
+
+    let sid = state
+        .pty_manager
+        .open_session(&config, is_mock, cols, rows, move |chunk| {
+            let sid_opt = {
+                let mut guard = emit_buffer_cb.lock().unwrap_or_else(|e| e.into_inner());
+                if let Some(ref sid) = guard.session_id {
+                    Some(sid.clone())
+                } else {
+                    guard.pending_chunks.push(chunk.clone());
+                    None
+                }
+            };
+            if let Some(sid) = sid_opt {
+                let _ = app_cb.emit(
+                    "pty-output",
+                    serde_json::json!({ "sessionId": sid, "data": chunk }),
+                );
+            }
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+
+    let pending_chunks = {
+        let mut guard = emit_buffer.lock().unwrap_or_else(|e| e.into_inner());
+        guard.session_id = Some(sid.clone());
+        std::mem::take(&mut guard.pending_chunks)
+    };
+    for chunk in pending_chunks {
+        let _ = app.emit(
+            "pty-output",
+            serde_json::json!({ "sessionId": &sid, "data": chunk }),
+        );
+    }
+
+    Ok(sid)
+}
+
+#[tauri::command]
+async fn pty_write(
+    state: State<'_, AppState>,
+    session_id: String,
+    data: String,
+) -> Result<(), String> {
+    state
+        .pty_manager
+        .write(&session_id, &data)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn pty_resize(
+    state: State<'_, AppState>,
+    session_id: String,
+    cols: u32,
+    rows: u32,
+) -> Result<(), String> {
+    state
+        .pty_manager
+        .resize(&session_id, cols, rows)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn pty_close(state: State<'_, AppState>, session_id: String) -> Result<(), String> {
+    state
+        .pty_manager
+        .close(&session_id)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn docker_list(state: State<'_, AppState>, server_id: String) -> Result<DockerOverview, String> {
+    let mut transport = connect_transport_for_server(&state, &server_id).await?;
+    let res = docker::fetch_docker_overview(transport.as_ref(), &server_id).await;
+    let _ = transport.disconnect().await;
+    res.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn docker_action(
+    state: State<'_, AppState>,
+    server_id: String,
+    container_id: String,
+    action: String,
+) -> Result<String, String> {
+    let mut transport = connect_transport_for_server(&state, &server_id).await?;
+    let res = docker::run_container_action(transport.as_ref(), &container_id, &action).await;
+    let _ = transport.disconnect().await;
+    res
+}
+
+#[tauri::command]
+async fn docker_logs(
+    state: State<'_, AppState>,
+    server_id: String,
+    container_id: String,
+    tail: Option<u32>,
+) -> Result<String, String> {
+    let mut transport = connect_transport_for_server(&state, &server_id).await?;
+    let res = docker::fetch_container_logs(transport.as_ref(), &container_id, tail.unwrap_or(120)).await;
+    let _ = transport.disconnect().await;
+    res
+}
+
+#[tauri::command]
+async fn docker_run(
+    state: State<'_, AppState>,
+    server_id: String,
+    request: DockerRunRequest,
+) -> Result<String, String> {
+    let mut transport = connect_transport_for_server(&state, &server_id).await?;
+    let res = docker::run_new_container(transport.as_ref(), &request).await;
+    let _ = transport.disconnect().await;
+    res
+}
+
+#[tauri::command]
+async fn cron_list(state: State<'_, AppState>, server_id: String) -> Result<CronOverview, String> {
+    let mut transport = connect_transport_for_server(&state, &server_id).await?;
+    let res = cron::fetch_cron_overview(transport.as_ref(), &server_id).await;
+    let _ = transport.disconnect().await;
+    res.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn cron_save(
+    state: State<'_, AppState>,
+    server_id: String,
+    line_index: Option<usize>,
+    input: CronJobInput,
+) -> Result<CronOverview, String> {
+    let mut transport = connect_transport_for_server(&state, &server_id).await?;
+    let res = cron::save_cron_job(transport.as_ref(), &server_id, line_index, &input).await;
+    let _ = transport.disconnect().await;
+    res
+}
+
+#[tauri::command]
+async fn cron_toggle(
+    state: State<'_, AppState>,
+    server_id: String,
+    line_index: usize,
+) -> Result<CronOverview, String> {
+    let mut transport = connect_transport_for_server(&state, &server_id).await?;
+    let res = cron::toggle_cron_job(transport.as_ref(), &server_id, line_index).await;
+    let _ = transport.disconnect().await;
+    res
+}
+
+#[tauri::command]
+async fn cron_delete(
+    state: State<'_, AppState>,
+    server_id: String,
+    line_index: usize,
+) -> Result<CronOverview, String> {
+    let mut transport = connect_transport_for_server(&state, &server_id).await?;
+    let res = cron::delete_cron_job(transport.as_ref(), &server_id, line_index).await;
+    let _ = transport.disconnect().await;
+    res
+}
+
+#[tauri::command]
+async fn systemd_list(
+    state: State<'_, AppState>,
+    server_id: String,
+) -> Result<SystemdOverview, String> {
+    let mut transport = connect_transport_for_server(&state, &server_id).await?;
+    let res = systemd::fetch_systemd_overview(transport.as_ref(), &server_id).await;
+    let _ = transport.disconnect().await;
+    res.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn systemd_action(
+    state: State<'_, AppState>,
+    server_id: String,
+    unit: String,
+    action: String,
+) -> Result<String, String> {
+    let mut transport = connect_transport_for_server(&state, &server_id).await?;
+    let res = systemd::run_systemd_action(transport.as_ref(), &unit, &action).await;
+    let _ = transport.disconnect().await;
+    res
+}
+
+#[tauri::command]
+async fn systemd_logs(
+    state: State<'_, AppState>,
+    server_id: String,
+    unit: String,
+    lines: Option<u32>,
+) -> Result<String, String> {
+    let mut transport = connect_transport_for_server(&state, &server_id).await?;
+    let res = systemd::fetch_systemd_logs(transport.as_ref(), &unit, lines.unwrap_or(120)).await;
+    let _ = transport.disconnect().await;
+    res
+}
+
+#[tauri::command]
+async fn files_list(
+    state: State<'_, AppState>,
+    server_id: String,
+    path: String,
+) -> Result<RemoteDirListing, String> {
+    let mut transport = connect_transport_for_server(&state, &server_id).await?;
+    let res = files::list_remote_dir(transport.as_ref(), &server_id, &path).await;
+    let _ = transport.disconnect().await;
+    res
+}
+
+#[tauri::command]
+async fn files_read(
+    state: State<'_, AppState>,
+    server_id: String,
+    path: String,
+) -> Result<RemoteFileContent, String> {
+    let mut transport = connect_transport_for_server(&state, &server_id).await?;
+    let res = files::read_remote_file(transport.as_ref(), &path).await;
+    let _ = transport.disconnect().await;
+    res
+}
+
+#[tauri::command]
+async fn files_write(
+    state: State<'_, AppState>,
+    server_id: String,
+    path: String,
+    content: String,
+    create_backup: Option<bool>,
+) -> Result<String, String> {
+    let mut transport = connect_transport_for_server(&state, &server_id).await?;
+    let res = files::write_remote_file(
+        transport.as_ref(),
+        &path,
+        &content,
+        create_backup.unwrap_or(true),
+    )
+    .await;
+    let _ = transport.disconnect().await;
+    res
+}
+
+#[tauri::command]
+async fn files_mkdir(
+    state: State<'_, AppState>,
+    server_id: String,
+    path: String,
+) -> Result<(), String> {
+    let mut transport = connect_transport_for_server(&state, &server_id).await?;
+    let res = files::create_remote_dir(transport.as_ref(), &path).await;
+    let _ = transport.disconnect().await;
+    res
+}
+
+#[tauri::command]
+async fn files_delete(
+    state: State<'_, AppState>,
+    server_id: String,
+    path: String,
+) -> Result<(), String> {
+    let mut transport = connect_transport_for_server(&state, &server_id).await?;
+    let res = files::delete_remote_path(transport.as_ref(), &path).await;
+    let _ = transport.disconnect().await;
+    res
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .manage(AppState::new())
+        .invoke_handler(tauri::generate_handler![
+            ping_backend,
+            get_mock_mode,
+            set_mock_mode,
+            list_servers,
+            save_server,
+            delete_server,
+            discover_server,
+            load_recipes,
+            build_dry_run_plan,
+            execute_queue_plan,
+            generate_hardening_steps,
+            analyze_logs,
+            pty_open,
+            pty_write,
+            pty_resize,
+            pty_close,
+            docker_list,
+            docker_action,
+            docker_logs,
+            docker_run,
+            cron_list,
+            cron_save,
+            cron_toggle,
+            cron_delete,
+            systemd_list,
+            systemd_action,
+            systemd_logs,
+            files_list,
+            files_read,
+            files_write,
+            files_mkdir,
+            files_delete,
+        ])
+        .run(tauri::generate_context!())
+        .expect("ForgeSSH Tauri uygulaması başlatılamadı");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::SshAuthKind;
+    use std::fs;
+    use std::path::PathBuf;
+    use uuid::Uuid;
+
+    fn temp_test_state(mock_mode: bool) -> (AppState, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("forgessh-lib-test-{}", Uuid::new_v4()));
+        let vault = LocalVault::load_or_init_at(dir.clone()).expect("test kasası oluşturulabilmeli");
+        (AppState::with_vault(vault, mock_mode), dir)
+    }
+
+    fn save_test_server(state: &AppState) -> ServerProfile {
+        state
+            .vault
+            .lock()
+            .unwrap()
+            .save_server(VaultServerInput {
+                id: None,
+                name: "test-ubuntu-01".to_string(),
+                host: "10.42.10.14".to_string(),
+                port: 22,
+                username: "ubuntu".to_string(),
+                auth_kind: SshAuthKind::KeyFile,
+                private_key_path: Some("~/.ssh/id_ed25519".to_string()),
+                password: None,
+            })
+            .expect("test sunucusu kaydedilebilmeli")
+    }
+
+    #[test]
+    fn ping_and_mock_mode_defaults() {
+        assert_eq!(ping_backend(), "forgessh-core-ready");
+        assert!(!resolve_initial_mock_mode());
+
+        let (state, dir) = temp_test_state(resolve_initial_mock_mode());
+        assert!(!state.mock_mode.load(Ordering::Relaxed));
+        assert!(state.vault.lock().unwrap().list_profiles().is_empty());
+
+        state.mock_mode.store(true, Ordering::Relaxed);
+        assert!(state.mock_mode.load(Ordering::Relaxed));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn discover_and_execute_queue_updates_inventory_and_emits_logs() {
+        let (state, dir) = temp_test_state(true);
+        let server = save_test_server(&state);
+
+        let inventory = discover_with_state(&state, &server.id)
+            .await
+            .expect("mock keşif başarılı olmalı");
+        assert_eq!(inventory.server_id, server.id);
+        assert!(inventory.os_pretty_name.contains("Ubuntu"));
+        assert!(!inventory.listening_ports.is_empty());
+
+        let recipes = recipes::load_all_recipes().expect("reçeteler okunabilmeli");
+        let items = vec![QueuePlanItem {
+            id: "q-caddy".to_string(),
+            recipe_id: "caddy".to_string(),
+            name: "Caddy".to_string(),
+            ports: vec![80, 443],
+            port_overrides: HashMap::new(),
+            custom_steps: None,
+            injected_by_system: false,
+            reason: None,
+        }];
+        let plan = planner::build_dry_run_plan(&inventory, &items, &recipes);
+        assert!(!plan.steps.is_empty());
+
+        let mut logs = Vec::new();
+        let updated = execute_queue_with_state(&state, &server.id, items, |ev| logs.push(ev))
+            .await
+            .expect("mock kuyruk yürütme başarılı olmalı");
+
+        assert_eq!(updated.server_id, server.id);
+        assert!(!logs.is_empty());
+
+        let profiles = state.vault.lock().unwrap().list_profiles();
+        let prod = profiles.iter().find(|p| p.id == server.id).unwrap();
+        assert!(prod.connected);
+
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn mock_pty_session_lifecycle_works() {
+        let (state, dir) = temp_test_state(true);
+        let server = save_test_server(&state);
+        let config = state
+            .vault
+            .lock()
+            .unwrap()
+            .get_connection_config(&server.id)
+            .expect("sunucu yapılandırması bulunmalı");
+
+        let chunks = Arc::new(Mutex::new(Vec::new()));
+        let chunks_cb = Arc::clone(&chunks);
+        let sid = state
+            .pty_manager
+            .open_session(&config, true, 80, 24, move |chunk| {
+                chunks_cb.lock().unwrap().push(chunk);
+            })
+            .await
+            .expect("mock pty açılabilmeli");
+
+        state
+            .pty_manager
+            .write(&sid, "whoami\r")
+            .await
+            .expect("pty yazma başarılı olmalı");
+        state
+            .pty_manager
+            .resize(&sid, 120, 40)
+            .await
+            .expect("pty boyutlandırma başarılı olmalı");
+
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        let output = chunks.lock().unwrap().join("");
+        assert!(output.contains("ubuntu"));
+
+        state
+            .pty_manager
+            .close(&sid)
+            .await
+            .expect("pty kapatma başarılı olmalı");
+
+        let _ = fs::remove_dir_all(dir);
+    }
+}
