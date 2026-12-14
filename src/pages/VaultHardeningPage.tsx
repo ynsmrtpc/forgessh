@@ -1,0 +1,954 @@
+import { useMemo, useState, type FormEvent } from "react";
+import {
+  AlertIcon,
+  AlertStrip,
+  ArrowRightIcon,
+  Button,
+  CheckIcon,
+  Led,
+  LockIcon,
+  Panel,
+  PanelBody,
+  PanelHeader,
+  PlusIcon,
+  QueueIcon,
+  ServerIcon,
+  ShieldIcon,
+  Tag,
+} from "../components/ui";
+import { ipcGenerateHardeningSteps, isTauriRuntime } from "../lib/ipc";
+import type { HardeningConfig, SshAuthKind } from "../lib/types";
+import { useAppStore } from "../store/useAppStore";
+
+const DAY0_RECIPE_ID = "day0-hardening";
+
+interface CheckboxRowProps {
+  id: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  title: string;
+  description: string;
+  badge?: string;
+}
+
+function CheckboxRow({
+  id,
+  checked,
+  onChange,
+  title,
+  description,
+  badge,
+}: CheckboxRowProps) {
+  return (
+    <label
+      htmlFor={id}
+      className={`flex cursor-pointer items-start gap-3 rounded-[2px] border px-3 py-2.5 transition-colors duration-100 ${
+        checked
+          ? "border-hard bg-hover"
+          : "border-hairline bg-surface hover:border-hard"
+      }`}
+    >
+      <input
+        id={id}
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        className="peer sr-only"
+      />
+      <span
+        aria-hidden="true"
+        className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-[2px] border transition-colors duration-100 peer-focus-visible:outline peer-focus-visible:outline-1 peer-focus-visible:outline-accent ${
+          checked
+            ? "border-accent bg-accent text-accent-ink"
+            : "border-hard bg-card text-transparent"
+        }`}
+      >
+        <CheckIcon size={11} />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="flex flex-wrap items-center gap-2">
+          <span className="font-display text-[13px] font-bold text-ink">
+            {title}
+          </span>
+          {badge && (
+            <span className="rounded-[2px] border border-hairline bg-card px-1.5 py-[1px] font-mono text-[10px] text-ink-secondary">
+              {badge}
+            </span>
+          )}
+        </span>
+        <span className="text-[12px] leading-snug text-ink-secondary">
+          {description}
+        </span>
+      </span>
+    </label>
+  );
+}
+
+function parsePortList(raw: string): number[] {
+  const unique = new Set<number>();
+  for (const token of raw.split(/[\s,;]+/)) {
+    const trimmed = token.trim();
+    if (!trimmed) continue;
+    const parsed = Number(trimmed);
+    if (Number.isInteger(parsed) && parsed >= 1 && parsed <= 65535) {
+      unique.add(parsed);
+    }
+  }
+  return Array.from(unique);
+}
+
+function buildFallbackHardeningSteps(config: HardeningConfig): string[] {
+  const steps: string[] = [];
+  const sshPort =
+    config.customSshPort && config.customSshPort >= 1 && config.customSshPort <= 65535
+      ? config.customSshPort
+      : 22;
+
+  if (config.copySshKey && config.publicKeyContent?.trim()) {
+    const escapedKey = config.publicKeyContent.trim().replace(/'/g, "'\\''");
+    steps.push("mkdir -p ~/.ssh && chmod 700 ~/.ssh");
+    steps.push(
+      `grep -qxF '${escapedKey}' ~/.ssh/authorized_keys 2>/dev/null || printf '%s\\n' '${escapedKey}' >> ~/.ssh/authorized_keys`
+    );
+    steps.push("chmod 600 ~/.ssh/authorized_keys");
+  }
+
+  const sshdLines: string[] = [];
+  if (config.disableRootLogin) {
+    sshdLines.push("PermitRootLogin no");
+  }
+  if (config.disablePasswordAuth) {
+    sshdLines.push("PasswordAuthentication no");
+    sshdLines.push("KbdInteractiveAuthentication no");
+  }
+  if (config.customSshPort) {
+    sshdLines.push(`Port ${sshPort}`);
+  }
+
+  if (sshdLines.length > 0) {
+    const joined = sshdLines.join("\\n");
+    steps.push(
+      `mkdir -p /etc/ssh/sshd_config.d && printf '${joined}\\n' > /etc/ssh/sshd_config.d/99-forgessh-hardening.conf`
+    );
+    steps.push("sshd -t && (systemctl reload ssh || systemctl reload sshd)");
+  }
+
+  if (config.enableUfw) {
+    steps.push("DEBIAN_FRONTEND=noninteractive apt-get install -y ufw");
+    steps.push("ufw default deny incoming && ufw default allow outgoing");
+    steps.push(`ufw allow ${sshPort}/tcp`);
+    for (const port of config.ufwAllowedPorts) {
+      if (port !== sshPort) {
+        steps.push(`ufw allow ${port}/tcp`);
+      }
+    }
+    steps.push("ufw --force enable");
+  }
+
+  if (config.enableFail2ban) {
+    steps.push("DEBIAN_FRONTEND=noninteractive apt-get install -y fail2ban");
+    steps.push(
+      `printf '[sshd]\\nenabled = true\\nport = ${sshPort}\\nmaxretry = 5\\nbantime = 1h\\n' > /etc/fail2ban/jail.local`
+    );
+    steps.push("systemctl enable --now fail2ban");
+  }
+
+  if (config.enableUnattendedUpgrades) {
+    steps.push(
+      "DEBIAN_FRONTEND=noninteractive apt-get install -y unattended-upgrades"
+    );
+    steps.push("dpkg-reconfigure -f noninteractive unattended-upgrades");
+  }
+
+  return steps;
+}
+
+export function VaultHardeningPage() {
+  const servers = useAppStore((s) => s.servers);
+  const activeServerId = useAppStore((s) => s.activeServerId);
+  const setActiveServerId = useAppStore((s) => s.setActiveServerId);
+  const saveServer = useAppStore((s) => s.saveServer);
+  const deleteServer = useAppStore((s) => s.deleteServer);
+  const queue = useAppStore((s) => s.queue);
+  const addToQueue = useAppStore((s) => s.addToQueue);
+  const removeFromQueue = useAppStore((s) => s.removeFromQueue);
+  const setActivePage = useAppStore((s) => s.setActivePage);
+
+  // Sunucu Kasası formu
+  const [serverName, setServerName] = useState("");
+  const [host, setHost] = useState("");
+  const [portInput, setPortInput] = useState("22");
+  const [username, setUsername] = useState("root");
+  const [authKind, setAuthKind] = useState<SshAuthKind>("key_file");
+  const [privateKeyPath, setPrivateKeyPath] = useState("~/.ssh/id_ed25519");
+  const [password, setPassword] = useState("");
+  const [savingServer, setSavingServer] = useState(false);
+  const [deletingServerId, setDeletingServerId] = useState<string | null>(null);
+  const [vaultFeedback, setVaultFeedback] = useState<{
+    type: "ok" | "err";
+    text: string;
+  } | null>(null);
+
+  // İlk Gün Zırhlama (Day-0) ayarları
+  const [copySshKey, setCopySshKey] = useState(false);
+  const [publicKeyContent, setPublicKeyContent] = useState("");
+  const [disableRootLogin, setDisableRootLogin] = useState(true);
+  const [disablePasswordAuth, setDisablePasswordAuth] = useState(true);
+  const [useCustomSshPort, setUseCustomSshPort] = useState(true);
+  const [customSshPortInput, setCustomSshPortInput] = useState("2222");
+  const [enableUfw, setEnableUfw] = useState(true);
+  const [ufwPortsInput, setUfwPortsInput] = useState("80, 443");
+  const [enableFail2ban, setEnableFail2ban] = useState(true);
+  const [enableUnattendedUpgrades, setEnableUnattendedUpgrades] = useState(true);
+
+  const [queueingPlan, setQueueingPlan] = useState(false);
+  const [hardeningError, setHardeningError] = useState<string | null>(null);
+
+  const activeServer =
+    servers.find((item) => item.id === activeServerId) ?? servers[0];
+  const isHardeningQueued = queue.some((item) => item.recipeId === DAY0_RECIPE_ID);
+
+  const parsedCustomSshPort = Number(customSshPortInput.trim());
+  const isCustomPortValid =
+    !useCustomSshPort ||
+    (Number.isInteger(parsedCustomSshPort) &&
+      parsedCustomSshPort >= 1 &&
+      parsedCustomSshPort <= 65535);
+
+  const parsedUfwPorts = useMemo(
+    () => parsePortList(ufwPortsInput),
+    [ufwPortsInput]
+  );
+
+  const hardeningConfig = useMemo<HardeningConfig>(
+    () => ({
+      copySshKey,
+      publicKeyContent: copySshKey ? publicKeyContent.trim() : undefined,
+      disableRootLogin,
+      disablePasswordAuth,
+      customSshPort:
+        useCustomSshPort &&
+        Number.isInteger(parsedCustomSshPort) &&
+        parsedCustomSshPort >= 1 &&
+        parsedCustomSshPort <= 65535
+          ? parsedCustomSshPort
+          : undefined,
+      enableUfw,
+      ufwAllowedPorts: parsedUfwPorts,
+      enableFail2ban,
+      enableUnattendedUpgrades,
+    }),
+    [
+      copySshKey,
+      publicKeyContent,
+      disableRootLogin,
+      disablePasswordAuth,
+      useCustomSshPort,
+      parsedCustomSshPort,
+      enableUfw,
+      parsedUfwPorts,
+      enableFail2ban,
+      enableUnattendedUpgrades,
+    ]
+  );
+
+  const previewSteps = useMemo(
+    () => buildFallbackHardeningSteps(hardeningConfig),
+    [hardeningConfig]
+  );
+
+  async function handleSaveServer(e: FormEvent) {
+    e.preventDefault();
+    setVaultFeedback(null);
+
+    const trimmedName = serverName.trim();
+    const trimmedHost = host.trim();
+    const trimmedUsername = username.trim() || "root";
+    const parsedPort = Number(portInput.trim() || "22");
+
+    if (!trimmedName) {
+      setVaultFeedback({ type: "err", text: "Sunucu adı zorunludur." });
+      return;
+    }
+    if (!trimmedHost) {
+      setVaultFeedback({ type: "err", text: "Host veya IP adresi zorunludur." });
+      return;
+    }
+    if (!Number.isInteger(parsedPort) || parsedPort < 1 || parsedPort > 65535) {
+      setVaultFeedback({
+        type: "err",
+        text: "Port 1 ile 65535 arasında geçerli bir tam sayı olmalıdır.",
+      });
+      return;
+    }
+    if (authKind === "key_file" && !privateKeyPath.trim()) {
+      setVaultFeedback({
+        type: "err",
+        text: "SSH anahtar dosya yolu boş bırakılamaz.",
+      });
+      return;
+    }
+    if (authKind === "password" && !password) {
+      setVaultFeedback({
+        type: "err",
+        text: "Parola doğrulaması için parola girilmelidir.",
+      });
+      return;
+    }
+
+    setSavingServer(true);
+    try {
+      const saved = await saveServer({
+        name: trimmedName,
+        host: trimmedHost,
+        port: parsedPort,
+        username: trimmedUsername,
+        authKind,
+        privateKeyPath:
+          authKind === "key_file" ? privateKeyPath.trim() : undefined,
+        password: authKind === "password" ? password : undefined,
+      });
+      setServerName("");
+      setHost("");
+      setPortInput("22");
+      setUsername("root");
+      setPassword("");
+      setVaultFeedback({
+        type: "ok",
+        text: `${saved.name} yerel kasaya şifrelenerek kaydedildi ve aktif seçildi.`,
+      });
+    } catch (err) {
+      setVaultFeedback({
+        type: "err",
+        text:
+          err instanceof Error
+            ? err.message
+            : "Sunucu kasaya kaydedilirken hata oluştu.",
+      });
+    } finally {
+      setSavingServer(false);
+    }
+  }
+
+  async function handleDeleteServer(id: string) {
+    if (deletingServerId) return;
+    setVaultFeedback(null);
+    setDeletingServerId(id);
+    try {
+      await deleteServer(id);
+    } catch (err) {
+      setVaultFeedback({
+        type: "err",
+        text:
+          err instanceof Error
+            ? err.message
+            : "Sunucu kasadan silinirken hata oluştu.",
+      });
+    } finally {
+      setDeletingServerId(null);
+    }
+  }
+
+  async function handleQueueHardening() {
+    setHardeningError(null);
+
+    if (copySshKey && !publicKeyContent.trim()) {
+      setHardeningError(
+        "SSH açık anahtar kopyalama seçili; lütfen geçerli bir açık anahtar (id_ed25519.pub) yapıştırın."
+      );
+      return;
+    }
+    if (!isCustomPortValid) {
+      setHardeningError(
+        "Özel SSH portu 1 ile 65535 arasında geçerli bir tam sayı olmalıdır."
+      );
+      return;
+    }
+
+    setQueueingPlan(true);
+    try {
+      let steps: string[] = [];
+      if (isTauriRuntime()) {
+        const backendSteps = await ipcGenerateHardeningSteps(hardeningConfig);
+        steps =
+          backendSteps.length > 0
+            ? backendSteps
+            : buildFallbackHardeningSteps(hardeningConfig);
+      } else {
+        steps = buildFallbackHardeningSteps(hardeningConfig);
+      }
+
+      if (steps.length === 0) {
+        setHardeningError(
+          "Kuyruğa eklenecek en az bir Day-0 zırhlama adımı seçmelisiniz."
+        );
+        return;
+      }
+
+      if (isHardeningQueued) {
+        removeFromQueue(DAY0_RECIPE_ID);
+      }
+
+      addToQueue({
+        id: DAY0_RECIPE_ID,
+        recipeId: DAY0_RECIPE_ID,
+        name: "İlk Gün Zırhlama (Day-0)",
+        ports: [],
+        customSteps: steps,
+      });
+    } catch (err) {
+      setHardeningError(
+        err instanceof Error
+          ? err.message
+          : "Zırhlama adımları oluşturulurken hata oluştu."
+      );
+    } finally {
+      setQueueingPlan(false);
+    }
+  }
+
+  const inputClassName =
+    "w-full rounded-[2px] border border-hairline bg-surface px-2.5 py-[7px] font-sans text-[12.5px] text-ink placeholder:text-ink-muted focus:border-hard focus:outline-none";
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-hairline pb-3">
+        <div>
+          <div className="font-mono text-[10.5px] uppercase tracking-[0.1em] text-ink-muted">
+            06 / SUNUCU KASASI & İLK GÜN ZIRHLAMA
+          </div>
+          <h1 className="mt-0.5 font-display text-[20px] font-bold tracking-[-0.01em] text-ink">
+            Sunucu Kasası & İlk Gün Zırhlama
+          </h1>
+        </div>
+
+        <div className="inline-flex items-center gap-1.5 rounded-[2px] border border-hairline bg-surface px-2.5 py-1 font-mono text-[11px] font-semibold text-ink">
+          <Led variant="ok" />
+          <span>GERÇEK SSH (RUSSH)</span>
+        </div>
+      </div>
+
+      <AlertStrip
+        variant="protected"
+        right={
+          <Tag variant="protected">AES-256-GCM YEREL KASA · SIFIR BULUT</Tag>
+        }
+      >
+        <LockIcon size={15} className="shrink-0 text-status-ok" />
+        <div className="min-w-0 text-[12.5px] text-ink">
+          <span className="font-semibold">Sıfır Güven Yerel Depolama:</span>{" "}
+          <span className="text-ink-secondary">
+            SSH özel anahtarları, parolalar ve sunucu bilgileri yalnızca yerel
+            OS Keychain / AES-256-GCM kasasında saklanır; hiçbir veri buluta
+            gönderilmez.
+          </span>
+        </div>
+      </AlertStrip>
+
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+        {/* SOL BÖLÜM: SUNUCU KASASI */}
+        <div className="flex flex-col gap-4 xl:col-span-5">
+          <Panel>
+            <PanelHeader
+              title={
+                <span className="inline-flex items-center gap-2">
+                  <ServerIcon size={14} className="text-ink-secondary" />
+                  <span>KAYITLI SUNUCULAR</span>
+                </span>
+              }
+              right={<Tag variant="default">{servers.length} KAYIT</Tag>}
+            />
+            <PanelBody className="flex flex-col gap-2.5">
+              {servers.length === 0 ? (
+                <div className="rounded-[2px] border border-hairline bg-surface px-3 py-4 text-center text-[12.5px] text-ink-secondary">
+                  Kasada henüz kayıtlı sunucu yok. Aşağıdaki formdan yeni bir
+                  Ubuntu 22.04/24.04 veya Debian 12 sunucusu ekleyin.
+                </div>
+              ) : (
+                servers.map((srv) => {
+                  const isSelected = srv.id === activeServer?.id;
+                  const isDeleting = deletingServerId === srv.id;
+                  return (
+                    <div
+                      key={srv.id}
+                      className={`flex flex-wrap items-center justify-between gap-3 rounded-[2px] border px-3 py-2.5 ${
+                        isSelected
+                          ? "border-hard bg-hover"
+                          : "border-hairline bg-surface"
+                      }`}
+                    >
+                      <div className="flex min-w-0 flex-1 flex-col gap-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Led variant={srv.connected ? "ok" : "warn"} />
+                          <span className="font-display text-[14px] font-bold text-ink">
+                            {srv.name}
+                          </span>
+                          {isSelected && <Tag variant="accent">AKTİF</Tag>}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5 tabular-mono text-[11px] text-ink-secondary">
+                          <span>
+                            {srv.username}@{srv.host}:{srv.port}
+                          </span>
+                          <span>·</span>
+                          <span>{srv.osLabel}</span>
+                          <span>·</span>
+                          <span>
+                            {srv.authKind === "key_file"
+                              ? "SSH Anahtarı"
+                              : "Parola"}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <Button
+                          size="sm"
+                          variant={isSelected ? "default" : "primary"}
+                          disabled={isSelected || isDeleting}
+                          onClick={() => setActiveServerId(srv.id)}
+                        >
+                          {isSelected ? "Seçili" : "Seç"}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="default"
+                          disabled={isDeleting}
+                          onClick={() => void handleDeleteServer(srv.id)}
+                        >
+                          {isDeleting ? "Siliniyor..." : "Sil"}
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </PanelBody>
+          </Panel>
+
+          <Panel>
+            <PanelHeader
+              title={
+                <span className="inline-flex items-center gap-2">
+                  <PlusIcon size={14} className="text-ink-secondary" />
+                  <span>YENİ SUNUCU EKLE</span>
+                </span>
+              }
+              right={<Tag variant="protected">YEREL KASA</Tag>}
+            />
+            <PanelBody>
+              <form
+                onSubmit={(e) => void handleSaveServer(e)}
+                className="flex flex-col gap-3"
+              >
+                <div className="flex flex-col gap-1">
+                  <label
+                    htmlFor="vault-srv-name"
+                    className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-ink-secondary"
+                  >
+                    Sunucu Adı
+                  </label>
+                  <input
+                    id="vault-srv-name"
+                    type="text"
+                    value={serverName}
+                    onChange={(e) => setServerName(e.target.value)}
+                    placeholder="Örn. Üretim API-01"
+                    className={inputClassName}
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <label
+                    htmlFor="vault-srv-host"
+                    className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-ink-secondary"
+                  >
+                    Host / IP Adresi
+                  </label>
+                  <input
+                    id="vault-srv-host"
+                    type="text"
+                    value={host}
+                    onChange={(e) => setHost(e.target.value)}
+                    placeholder="192.168.1.50 veya sunucu.alanadi.com"
+                    className={`${inputClassName} font-mono`}
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="vault-srv-port"
+                      className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-ink-secondary"
+                    >
+                      SSH Portu
+                    </label>
+                    <input
+                      id="vault-srv-port"
+                      type="number"
+                      min={1}
+                      max={65535}
+                      value={portInput}
+                      onChange={(e) => setPortInput(e.target.value)}
+                      className={`${inputClassName} tabular-mono`}
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="vault-srv-user"
+                      className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-ink-secondary"
+                    >
+                      Kullanıcı Adı
+                    </label>
+                    <input
+                      id="vault-srv-user"
+                      type="text"
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      placeholder="root"
+                      className={`${inputClassName} font-mono`}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <span className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-ink-secondary">
+                    Kimlik Doğrulama Türü
+                  </span>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setAuthKind("key_file")}
+                      className={`cursor-pointer rounded-[2px] border px-2.5 py-[7px] text-left font-mono text-[11px] font-semibold transition-colors duration-100 ${
+                        authKind === "key_file"
+                          ? "border-hard bg-hover text-ink"
+                          : "border-hairline bg-surface text-ink-secondary hover:border-hard"
+                      }`}
+                    >
+                      SSH Anahtarı (key_file)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAuthKind("password")}
+                      className={`cursor-pointer rounded-[2px] border px-2.5 py-[7px] text-left font-mono text-[11px] font-semibold transition-colors duration-100 ${
+                        authKind === "password"
+                          ? "border-hard bg-hover text-ink"
+                          : "border-hairline bg-surface text-ink-secondary hover:border-hard"
+                      }`}
+                    >
+                      Parola (password)
+                    </button>
+                  </div>
+                </div>
+
+                {authKind === "key_file" ? (
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="vault-srv-keypath"
+                      className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-ink-secondary"
+                    >
+                      SSH Özel Anahtar Dosya Yolu
+                    </label>
+                    <input
+                      id="vault-srv-keypath"
+                      type="text"
+                      value={privateKeyPath}
+                      onChange={(e) => setPrivateKeyPath(e.target.value)}
+                      placeholder="~/.ssh/id_ed25519"
+                      className={`${inputClassName} font-mono`}
+                    />
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="vault-srv-password"
+                      className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-ink-secondary"
+                    >
+                      SSH Parolası
+                    </label>
+                    <input
+                      id="vault-srv-password"
+                      type="password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Yerel kasada AES-256-GCM ile şifrelenir"
+                      className={inputClassName}
+                    />
+                  </div>
+                )}
+
+                {vaultFeedback && (
+                  <div
+                    className={`rounded-[2px] border px-2.5 py-2 text-[12px] ${
+                      vaultFeedback.type === "ok"
+                        ? "border-status-ok bg-status-ok-soft text-status-ok"
+                        : "border-status-err bg-status-err-soft text-status-err"
+                    }`}
+                  >
+                    {vaultFeedback.text}
+                  </div>
+                )}
+
+                <div className="pt-1">
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    fullWidth
+                    disabled={savingServer}
+                  >
+                    <LockIcon size={13} />
+                    <span>
+                      {savingServer
+                        ? "Kasaya Kaydediliyor..."
+                        : "Sunucuyu Kasaya Kaydet"}
+                    </span>
+                  </Button>
+                </div>
+              </form>
+            </PanelBody>
+          </Panel>
+        </div>
+
+        {/* SAĞ BÖLÜM: İLK GÜN ZIRHLAMA SİHİRBAZI */}
+        <div className="flex flex-col gap-4 xl:col-span-7">
+          <Panel>
+            <PanelHeader
+              title={
+                <span className="inline-flex items-center gap-2">
+                  <ShieldIcon size={14} className="text-ink-secondary" />
+                  <span>İLK GÜN ZIRHLAMA SİHİRBAZI (DAY-0 HARDENING)</span>
+                </span>
+              }
+              right={
+                <div className="flex items-center gap-2">
+                  {activeServer && (
+                    <Tag variant="default">{activeServer.name}</Tag>
+                  )}
+                  {isHardeningQueued && (
+                    <Tag variant="ok">KUYRUKTA</Tag>
+                  )}
+                </div>
+              }
+            />
+            <PanelBody className="flex flex-col gap-3">
+              <div className="flex flex-col gap-2">
+                <CheckboxRow
+                  id="hardening-copy-key"
+                  checked={copySshKey}
+                  onChange={setCopySshKey}
+                  title="SSH Açık Anahtarını Kopyala"
+                  description="Belirtilen açık anahtarı ~/.ssh/authorized_keys dosyasına tekrar etmeyecek biçimde ekler."
+                  badge="authorized_keys"
+                />
+
+                {copySshKey && (
+                  <div className="rounded-[2px] border border-hairline bg-surface p-3">
+                    <label
+                      htmlFor="hardening-pubkey-textarea"
+                      className="block font-mono text-[10.5px] uppercase tracking-[0.06em] text-ink-secondary"
+                    >
+                      Açık Anahtar İçeriği (.pub)
+                    </label>
+                    <textarea
+                      id="hardening-pubkey-textarea"
+                      rows={3}
+                      value={publicKeyContent}
+                      onChange={(e) => setPublicKeyContent(e.target.value)}
+                      placeholder="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI... kullanici@atolye"
+                      className="mt-1.5 w-full rounded-[2px] border border-hairline bg-card p-2 font-mono text-[11.5px] text-ink placeholder:text-ink-muted focus:border-hard focus:outline-none"
+                    />
+                  </div>
+                )}
+
+                <CheckboxRow
+                  id="hardening-root-login"
+                  checked={disableRootLogin}
+                  onChange={setDisableRootLogin}
+                  title="PermitRootLogin no"
+                  description="Root kullanıcısının SSH üzerinden doğrudan oturum açmasını engeller."
+                  badge="sshd_config.d"
+                />
+
+                <CheckboxRow
+                  id="hardening-password-auth"
+                  checked={disablePasswordAuth}
+                  onChange={setDisablePasswordAuth}
+                  title="Parola ile SSH Girişini Kapat"
+                  description="PasswordAuthentication ve etkileşimli parola girişini kapatır; yalnızca SSH anahtarı kabul edilir."
+                  badge="ANAHTAR ZORUNLU"
+                />
+
+                {disablePasswordAuth && !copySshKey && (
+                  <div className="flex items-center gap-2 rounded-[2px] border border-status-warn bg-status-warn-soft px-3 py-2 text-[11.5px] text-status-warn">
+                    <AlertIcon size={14} className="shrink-0" />
+                    <span>
+                      Parola girişi kapatılıyor ve açık anahtar kopyalama
+                      seçili değil. Hedef sunucuda halihazırda geçerli bir SSH
+                      anahtarınızın bulunduğundan emin olun.
+                    </span>
+                  </div>
+                )}
+
+                <div className="flex flex-col gap-2 rounded-[2px] border border-hairline bg-surface p-3">
+                  <CheckboxRow
+                    id="hardening-custom-port"
+                    checked={useCustomSshPort}
+                    onChange={setUseCustomSshPort}
+                    title="Özel SSH Portu Ata"
+                    description="Varsayılan 22 portu yerine otomatik taramalara karşı özel bir SSH portu tanımlar."
+                    badge={
+                      useCustomSshPort
+                        ? `PORT ${customSshPortInput || "2222"}`
+                        : "VARSAYILAN 22"
+                    }
+                  />
+                  {useCustomSshPort && (
+                    <div className="flex flex-wrap items-center gap-3 pl-7">
+                      <label
+                        htmlFor="hardening-ssh-port-input"
+                        className="font-mono text-[11px] text-ink-secondary"
+                      >
+                        Hedef SSH Portu:
+                      </label>
+                      <input
+                        id="hardening-ssh-port-input"
+                        type="number"
+                        min={1}
+                        max={65535}
+                        value={customSshPortInput}
+                        onChange={(e) => setCustomSshPortInput(e.target.value)}
+                        className="w-28 rounded-[2px] border border-hairline bg-card px-2.5 py-1 tabular-mono text-[12px] text-ink focus:border-hard focus:outline-none"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex flex-col gap-2 rounded-[2px] border border-hairline bg-surface p-3">
+                  <CheckboxRow
+                    id="hardening-ufw"
+                    checked={enableUfw}
+                    onChange={setEnableUfw}
+                    title="UFW Güvenlik Duvarı Varsayılan Kuralları"
+                    description="Gelen tüm trafiği varsayılan olarak engeller; yalnızca etkin SSH portu ve aşağıdaki izinli portları açar."
+                    badge="UFW"
+                  />
+                  {enableUfw && (
+                    <div className="flex flex-col gap-1.5 pl-7">
+                      <label
+                        htmlFor="hardening-ufw-ports"
+                        className="font-mono text-[11px] text-ink-secondary"
+                      >
+                        İzinli Ek TCP Portları (virgülle ayırın):
+                      </label>
+                      <input
+                        id="hardening-ufw-ports"
+                        type="text"
+                        value={ufwPortsInput}
+                        onChange={(e) => setUfwPortsInput(e.target.value)}
+                        placeholder="80, 443"
+                        className="w-full rounded-[2px] border border-hairline bg-card px-2.5 py-1.5 font-mono text-[12px] text-ink focus:border-hard focus:outline-none"
+                      />
+                      <span className="font-mono text-[10.5px] text-ink-muted">
+                        Aktif SSH portu (
+                        {hardeningConfig.customSshPort ?? 22}/tcp) kilitlenmeyi
+                        önlemek için otomatik olarak izin listesine eklenir.
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <CheckboxRow
+                  id="hardening-fail2ban"
+                  checked={enableFail2ban}
+                  onChange={setEnableFail2ban}
+                  title="Fail2ban Kurulumu"
+                  description="SSH için jail.local yapılandırmasını kurar ve tekrarlayan başarısız oturum denemelerini engeller."
+                  badge="fail2ban"
+                />
+
+                <CheckboxRow
+                  id="hardening-unattended"
+                  checked={enableUnattendedUpgrades}
+                  onChange={setEnableUnattendedUpgrades}
+                  title="Otomatik Güvenlik Güncellemeleri"
+                  description="Ubuntu/Debian güvenlik deposu yamalarını arka planda otomatik uygular."
+                  badge="unattended-upgrades"
+                />
+              </div>
+
+              {/* İdempotent Komut Ön İzlemesi */}
+              <div className="rounded-[2px] border border-hairline bg-surface p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-2">
+                  <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-ink-secondary">
+                    ÜRETİLECEK İDEMPOTENT KOMUT PLANI
+                  </span>
+                  <Tag variant="default">{previewSteps.length} ADIM</Tag>
+                </div>
+                {previewSteps.length === 0 ? (
+                  <p className="mt-2 text-[12px] text-ink-muted">
+                    Ön izleme için yukarıdan en az bir zırhlama kuralı seçin.
+                  </p>
+                ) : (
+                  <ol className="mt-2 flex flex-col gap-1.5">
+                    {previewSteps.map((step, index) => (
+                      <li
+                        key={`${index}-${step}`}
+                        className="flex items-start gap-2 font-mono text-[11px] leading-relaxed text-ink"
+                      >
+                        <span className="shrink-0 tabular-mono text-ink-muted">
+                          {String(index + 1).padStart(2, "0")}.
+                        </span>
+                        <span className="break-all text-ink-secondary">
+                          {step}
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </div>
+
+              {hardeningError && (
+                <div className="rounded-[2px] border border-status-err bg-status-err-soft px-3 py-2 text-[12px] text-status-err">
+                  {hardeningError}
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-3">
+                <div className="text-[11.5px] text-ink-secondary">
+                  Hedef Sunucu:{" "}
+                  <span className="font-mono font-semibold text-ink">
+                    {activeServer ? activeServer.name : "Seçilmedi"}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {isHardeningQueued && (
+                    <Button
+                      variant="default"
+                      onClick={() => setActivePage("queue")}
+                    >
+                      <QueueIcon size={13} />
+                      <span>Kuyruğu Aç (04)</span>
+                      <ArrowRightIcon size={13} />
+                    </Button>
+                  )}
+                  <Button
+                    variant="primary"
+                    disabled={queueingPlan}
+                    onClick={() => void handleQueueHardening()}
+                  >
+                    <ShieldIcon size={13} />
+                    <span>
+                      {queueingPlan
+                        ? "Adımlar Üretiliyor..."
+                        : isHardeningQueued
+                          ? "Zırhlama Planını Kuyrukta Güncelle"
+                          : "Zırhlama Planını Kuyruğa Ekle"}
+                    </span>
+                  </Button>
+                </div>
+              </div>
+            </PanelBody>
+          </Panel>
+        </div>
+      </div>
+    </div>
+  );
+}

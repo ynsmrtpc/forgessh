@@ -1,0 +1,154 @@
+import type { ReactNode, SVGProps } from "react";
+
+export interface IconProps extends SVGProps<SVGSVGElement> {
+  size?: number | string;
+}
+
+function TechnicalIcon({
+  size = 15,
+  className = "",
+  children,
+  ...props
+}: IconProps & { children: ReactNode }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.5}
+      strokeLinecap="square"
+      strokeLinejoin="miter"
+      aria-hidden="true"
+      className={`shrink-0 ${className}`.trim()}
+      {...props}
+    >
+      {children}
+    </svg>
+  );
+}
+
+export function ServerIcon(props: IconProps) {
+  return (
+    <TechnicalIcon {...props}>
+      <rect x="2" y="2.5" width="12" height="4.5" />
+      <rect x="2" y="9" width="12" height="4.5" />
+      <path d="M4.5 4.75H5.5M4.5 11.25H5.5M10.5 4.75H11.5M10.5 11.25H11.5" />
+    </TechnicalIcon>
+  );
+}
+
+export function PackageIcon(props: IconProps) {
+  return (
+    <TechnicalIcon {...props}>
+      <path d="M8 1.75L13.5 4.75V11.25L8 14.25L2.5 11.25V4.75L8 1.75Z" />
+      <path d="M2.5 4.75L8 7.75L13.5 4.75M8 7.75V14.25" />
+    </TechnicalIcon>
+  );
+}
+
+export function LayersIcon(props: IconProps) {
+  return (
+    <TechnicalIcon {...props}>
+      <path d="M8 2L14 5.25L8 8.5L2 5.25L8 2Z" />
+      <path d="M2 8.25L8 11.5L14 8.25" />
+      <path d="M2 11.25L8 14.5L14 11.25" />
+    </TechnicalIcon>
+  );
+}
+
+export function QueueIcon(props: IconProps) {
+  return (
+    <TechnicalIcon {...props}>
+      <path d="M2.5 3.5H13.5M2.5 8H10.5M2.5 12.5H8" />
+      <path d="M11.5 10.5L13.5 12.5L11.5 14.5" />
+    </TechnicalIcon>
+  );
+}
+
+export function TerminalIcon(props: IconProps) {
+  return (
+    <TechnicalIcon {...props}>
+      <rect x="1.75" y="2.5" width="12.5" height="11" />
+      <path d="M4.5 6L6.75 8L4.5 10M8.25 10H11.5" />
+    </TechnicalIcon>
+  );
+}
+
+export function ShieldIcon(props: IconProps) {
+  return (
+    <TechnicalIcon {...props}>
+      <path d="M8 1.75L13 3.75V7.75C13 11 10.8 13.2 8 14.25C5.2 13.2 3 11 3 7.75V3.75L8 1.75Z" />
+      <path d="M5.75 8L7.25 9.5L10.25 6.5" />
+    </TechnicalIcon>
+  );
+}
+
+export function LockIcon(props: IconProps) {
+  return (
+    <TechnicalIcon {...props}>
+      <rect x="3" y="7" width="10" height="7" />
+      <path d="M5.25 7V4.75C5.25 3.23 6.48 2 8 2C9.52 2 10.75 3.23 10.75 4.75V7" />
+      <path d="M8 9.75V11.5" />
+    </TechnicalIcon>
+  );
+}
+
+export function ChevronDownIcon(props: IconProps) {
+  return (
+    <TechnicalIcon {...props}>
+      <path d="M3.5 6L8 10.5L12.5 6" />
+    </TechnicalIcon>
+  );
+}
+
+export function ArrowUpRightIcon(props: IconProps) {
+  return (
+    <TechnicalIcon {...props}>
+      <path d="M4.5 11.5L11.5 4.5M6 4.5H11.5V10" />
+    </TechnicalIcon>
+  );
+}
+
+export function ArrowRightIcon(props: IconProps) {
+  return (
+    <TechnicalIcon {...props}>
+      <path d="M3 8H13M9 4L13 8L9 12" />
+    </TechnicalIcon>
+  );
+}
+
+export function CheckIcon(props: IconProps) {
+  return (
+    <TechnicalIcon {...props}>
+      <path d="M3 8.25L6.5 11.75L13 4.5" />
+    </TechnicalIcon>
+  );
+}
+
+export function AlertIcon(props: IconProps) {
+  return (
+    <TechnicalIcon {...props}>
+      <path d="M8 2L14.25 13.25H1.75L8 2Z" />
+      <path d="M8 6.25V9.25M8 11.25V11.35" />
+    </TechnicalIcon>
+  );
+}
+
+export function PlusIcon(props: IconProps) {
+  return (
+    <TechnicalIcon {...props}>
+      <path d="M8 3V13M3 8H13" />
+    </TechnicalIcon>
+  );
+}
+
+export function RefreshIcon(props: IconProps) {
+  return (
+    <TechnicalIcon {...props}>
+      <path d="M13 4.5V7.5H10" />
+      <path d="M12.5 7.5A4.75 4.75 0 1 0 11.75 11" />
+    </TechnicalIcon>
+  );
+}

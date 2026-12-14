@@ -1,0 +1,281 @@
+import { useCallback } from "react";
+import { useAppStore } from "../store/useAppStore";
+import type { Locale, PageId } from "./types";
+
+const LOCALE_STORAGE_KEY = "forgessh.locale";
+
+/**
+ * Resolves the initial UI locale from persisted preference or system language.
+ * Defaults to Turkish when the primary system language starts with "tr", otherwise English.
+ */
+export function detectSystemLocale(): Locale {
+  try {
+    if (typeof localStorage !== "undefined") {
+      const stored = localStorage.getItem(LOCALE_STORAGE_KEY);
+      if (stored === "tr" || stored === "en") {
+        return stored;
+      }
+    }
+  } catch {
+    // Ignore storage access errors in restricted contexts.
+  }
+
+  if (typeof navigator !== "undefined") {
+    const candidates = [
+      ...(Array.isArray(navigator.languages) ? navigator.languages : []),
+      navigator.language,
+    ].filter((lang): lang is string => Boolean(lang));
+
+    const primary = candidates[0] ?? "";
+    if (primary.toLowerCase().startsWith("tr")) {
+      return "tr";
+    }
+  }
+
+  return "en";
+}
+
+/**
+ * Applies the active locale to `<html lang>` and persists it in localStorage.
+ */
+export function applyLocaleAttribute(locale: Locale): void {
+  if (typeof document !== "undefined") {
+    document.documentElement.lang = locale;
+  }
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(LOCALE_STORAGE_KEY, locale);
+    }
+  } catch {
+    // Ignore storage access errors in restricted contexts.
+  }
+}
+
+export const NAV_LABELS: Record<
+  Locale,
+  Record<PageId, { label: string; shortTitle: string }>
+> = {
+  tr: {
+    overview: { label: "Genel Bakış", shortTitle: "Genel Bakış & Envanter" },
+    catalog: { label: "Paket Kataloğu", shortTitle: "Paket Kataloğu" },
+    profiles: { label: "Yığın Profilleri", shortTitle: "Yığın Profilleri" },
+    queue: { label: "Kurulum Kuyruğu", shortTitle: "Kurulum Kuyruğu" },
+    terminal: { label: "Canlı Terminal", shortTitle: "Canlı Terminal & Hata Doktoru" },
+    vault: { label: "Kasa & Zırhlama", shortTitle: "Sunucu Kasası & İlk Gün Zırhlama" },
+    docker: { label: "Docker Yönetimi", shortTitle: "Docker Konteyner & İmaj Yönetimi" },
+    cron: { label: "Cron & Zamanlayıcı", shortTitle: "Cron Görevleri & Zamanlayıcı" },
+    systemd: { label: "Systemd Servisler", shortTitle: "Systemd Servis & Journald Logları" },
+    files: { label: "Dosya & Konfigürasyon", shortTitle: "Uzak Dosya & Konfigürasyon Editörü" },
+  },
+  en: {
+    overview: { label: "Overview", shortTitle: "Overview & Inventory" },
+    catalog: { label: "Package Catalog", shortTitle: "Package Catalog" },
+    profiles: { label: "Stack Profiles", shortTitle: "Stack Profiles" },
+    queue: { label: "Install Queue", shortTitle: "Install Queue" },
+    terminal: { label: "Live Terminal", shortTitle: "Live Terminal & AI Doctor" },
+    vault: { label: "Vault & Hardening", shortTitle: "Server Vault & First-Day Hardening" },
+    docker: { label: "Docker Manager", shortTitle: "Docker Containers & Images" },
+    cron: { label: "Cron & Scheduler", shortTitle: "Cron Jobs & Scheduler" },
+    systemd: { label: "Systemd Services", shortTitle: "Systemd Services & Journald Logs" },
+    files: { label: "Files & Config", shortTitle: "Remote File & Config Editor" },
+  },
+};
+
+export const TRANSLATIONS: Record<Locale, Record<string, string>> = {
+  tr: {
+    // Sidebar
+    "sidebar.ariaLabel": "Yan Menü",
+    "sidebar.activeServer": "AKTİF SUNUCU",
+    "sidebar.connected": "BAĞLI",
+    "sidebar.ready": "HAZIR",
+    "sidebar.noServers": "Kayıtlı sunucu yok",
+    "sidebar.addServer": "Sunucu Ekle",
+    "sidebar.selectServerAria": "Aktif sunucu seçimi",
+    "sidebar.os": "OS",
+    "sidebar.arch": "MİMARİ",
+    "sidebar.ram": "RAM",
+    "sidebar.navAria": "Çalışma Alanı Menüsü",
+    "sidebar.workspace": "ÇALIŞMA ALANI",
+    "sidebar.sshReady": "SSH Oturumu Hazır",
+    "sidebar.sshDisconnected": "SSH Bağlı Değil",
+    "sidebar.localVault": "YEREL KASA · SIFIR BULUT",
+    "sidebar.lang": "DİL",
+    "sidebar.langAria": "Dil Seçici",
+    "sidebar.langTr": "TR",
+    "sidebar.langEn": "EN",
+    "sidebar.theme": "TEMA",
+    "sidebar.themeAria": "Tema Seçici",
+    "sidebar.themeWorkshop": "ATÖLYE",
+    "sidebar.themeCarbon": "KARBON",
+
+    // Topbar
+    "topbar.openMenuAria": "Menüyü Aç",
+    "topbar.noServer": "SUNUCU YOK",
+    "topbar.queue": "KUYRUK",
+    "topbar.queueTitle": "Kurulum Kuyruğuna Git (Kısayol: Q)",
+
+    // Queue Toast
+    "toast.queueUpdated": "KUYRUK GÜNCELLENDİ",
+    "toast.addedSuffix": "kurulum kuyruğuna eklendi",
+    "toast.goToQueue": "Kuyruğa Git (Q) →",
+    "toast.dismissAria": "Bildirimi Kapat",
+
+    // Common Buttons & Actions
+    "common.save": "Kaydet",
+    "common.cancel": "İptal",
+    "common.delete": "Sil",
+    "common.edit": "Düzenle",
+    "common.refresh": "Yenile",
+    "common.loading": "Yükleniyor...",
+    "common.search": "Ara",
+    "common.filter": "Filtrele",
+    "common.clear": "Temizle",
+    "common.close": "Kapat",
+    "common.apply": "Uygula",
+    "common.run": "Çalıştır",
+    "common.stop": "Durdur",
+    "common.start": "Başlat",
+    "common.restart": "Yeniden Başlat",
+    "common.reload": "Yeniden Yükle",
+    "common.copy": "Kopyala",
+    "common.copied": "Kopyalandı",
+    "common.back": "Geri",
+    "common.confirm": "Onayla",
+    "common.add": "Ekle",
+    "common.remove": "Kaldır",
+    "common.create": "Oluştur",
+
+    // Empty States
+    "empty.noData": "Veri bulunamadı",
+    "empty.noServerSelected": "Seçili sunucu yok",
+    "empty.connectFirst": "Önce Kasa sekmesinden bir sunucu ekleyin veya seçin.",
+    "empty.queue": "Kurulum kuyruğu boş",
+
+    // Status Labels
+    "status.connected": "BAĞLI",
+    "status.disconnected": "BAĞLI DEĞİL",
+    "status.active": "AKTİF",
+    "status.inactive": "PASİF",
+    "status.running": "ÇALIŞIYOR",
+    "status.stopped": "DURDU",
+    "status.installed": "KURULU",
+    "status.conflict": "ÇAKIŞMA",
+    "status.ready": "HAZIR",
+    "status.error": "HATA",
+    "status.warning": "UYARI",
+    "status.ok": "TAMAM",
+  },
+  en: {
+    // Sidebar
+    "sidebar.ariaLabel": "Sidebar Navigation",
+    "sidebar.activeServer": "ACTIVE SERVER",
+    "sidebar.connected": "CONNECTED",
+    "sidebar.ready": "READY",
+    "sidebar.noServers": "No saved servers",
+    "sidebar.addServer": "Add Server",
+    "sidebar.selectServerAria": "Select active server",
+    "sidebar.os": "OS",
+    "sidebar.arch": "ARCH",
+    "sidebar.ram": "RAM",
+    "sidebar.navAria": "Workspace Menu",
+    "sidebar.workspace": "WORKSPACE",
+    "sidebar.sshReady": "SSH Session Ready",
+    "sidebar.sshDisconnected": "SSH Disconnected",
+    "sidebar.localVault": "LOCAL VAULT · ZERO CLOUD",
+    "sidebar.lang": "LANG",
+    "sidebar.langAria": "Language Selector",
+    "sidebar.langTr": "TR",
+    "sidebar.langEn": "EN",
+    "sidebar.theme": "THEME",
+    "sidebar.themeAria": "Theme Selector",
+    "sidebar.themeWorkshop": "WORKSHOP",
+    "sidebar.themeCarbon": "CARBON",
+
+    // Topbar
+    "topbar.openMenuAria": "Open Menu",
+    "topbar.noServer": "NO SERVER",
+    "topbar.queue": "QUEUE",
+    "topbar.queueTitle": "Go to Install Queue (Shortcut: Q)",
+
+    // Queue Toast
+    "toast.queueUpdated": "QUEUE UPDATED",
+    "toast.addedSuffix": "added to install queue",
+    "toast.goToQueue": "Go to Queue (Q) →",
+    "toast.dismissAria": "Dismiss Notification",
+
+    // Common Buttons & Actions
+    "common.save": "Save",
+    "common.cancel": "Cancel",
+    "common.delete": "Delete",
+    "common.edit": "Edit",
+    "common.refresh": "Refresh",
+    "common.loading": "Loading...",
+    "common.search": "Search",
+    "common.filter": "Filter",
+    "common.clear": "Clear",
+    "common.close": "Close",
+    "common.apply": "Apply",
+    "common.run": "Run",
+    "common.stop": "Stop",
+    "common.start": "Start",
+    "common.restart": "Restart",
+    "common.reload": "Reload",
+    "common.copy": "Copy",
+    "common.copied": "Copied",
+    "common.back": "Back",
+    "common.confirm": "Confirm",
+    "common.add": "Add",
+    "common.remove": "Remove",
+    "common.create": "Create",
+
+    // Empty States
+    "empty.noData": "No data found",
+    "empty.noServerSelected": "No server selected",
+    "empty.connectFirst": "Add or select a server from the Vault first.",
+    "empty.queue": "Install queue is empty",
+
+    // Status Labels
+    "status.connected": "CONNECTED",
+    "status.disconnected": "DISCONNECTED",
+    "status.active": "ACTIVE",
+    "status.inactive": "INACTIVE",
+    "status.running": "RUNNING",
+    "status.stopped": "STOPPED",
+    "status.installed": "INSTALLED",
+    "status.conflict": "CONFLICT",
+    "status.ready": "READY",
+    "status.error": "ERROR",
+    "status.warning": "WARNING",
+    "status.ok": "OK",
+  },
+};
+
+export type TranslationKey = keyof (typeof TRANSLATIONS)["tr"];
+
+/**
+ * Helper for non-hook consumers (e.g. Zustand actions) to resolve a translation key.
+ */
+export function translate(locale: Locale, key: string, fallback?: string): string {
+  return TRANSLATIONS[locale][key] ?? TRANSLATIONS.tr[key] ?? fallback ?? key;
+}
+
+/**
+ * React hook exposing active locale, locale setter, translation helper `t`, and navigation labels `nav`.
+ */
+export function useI18n() {
+  const locale = useAppStore((s) => s.locale);
+  const setLocale = useAppStore((s) => s.setLocale);
+
+  const t = useCallback(
+    (key: string, fallback?: string): string => translate(locale, key, fallback),
+    [locale]
+  );
+
+  const nav = useCallback(
+    (pageId: PageId): { label: string; shortTitle: string } =>
+      NAV_LABELS[locale][pageId],
+    [locale]
+  );
+
+  return { locale, setLocale, t, nav };
+}
