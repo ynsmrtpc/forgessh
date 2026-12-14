@@ -1,0 +1,3005 @@
+<!DOCTYPE html>
+<html lang="tr" data-theme="atolye">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ForgeSSH — Yerel SSH Sunucu Keşif & Orkestratör</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+        href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
+        rel="stylesheet" />
+    <style>
+        /* =========================================================================
+       FORGESSH — SWISS INDUSTRIAL / ARCHITECTURAL DRAFTSMAN DESIGN SYSTEM
+       Zero glassmorphism, zero neon gradients, zero bubbly cards.
+       ========================================================================= */
+        :root,
+        [data-theme="atolye"] {
+            --bg-canvas: #F2F0E9;
+            --bg-sidebar: #E9E6DC;
+            --bg-surface: #FAF9F5;
+            --bg-card: #FFFFFF;
+            --bg-hover: #EFECE3;
+            --ink-primary: #141412;
+            --ink-secondary: #5E5B52;
+            --ink-muted: #848075;
+            --border-hairline: #D2CEC2;
+            --border-hard: #141412;
+
+            --accent: #D9411E;
+            --accent-hover: #BF3515;
+            --accent-ink: #FFFFFF;
+            --accent-soft: rgba(217, 65, 30, 0.09);
+
+            --status-ok: #1B6B47;
+            --status-ok-soft: rgba(27, 107, 71, 0.10);
+            --status-warn: #B06A00;
+            --status-warn-soft: rgba(176, 106, 0, 0.11);
+            --status-err: #B91C1C;
+            --status-err-soft: rgba(185, 28, 28, 0.09);
+
+            --hatch-protected: repeating-linear-gradient(-45deg,
+                    transparent,
+                    transparent 5px,
+                    rgba(20, 20, 18, 0.045) 5px,
+                    rgba(20, 20, 18, 0.045) 6px);
+            --hatch-conflict: repeating-linear-gradient(-45deg,
+                    rgba(185, 28, 28, 0.05),
+                    rgba(185, 28, 28, 0.05) 6px,
+                    rgba(185, 28, 28, 0.12) 6px,
+                    rgba(185, 28, 28, 0.12) 7px);
+            --hatch-warn: repeating-linear-gradient(-45deg,
+                    rgba(176, 106, 0, 0.05),
+                    rgba(176, 106, 0, 0.05) 6px,
+                    rgba(176, 106, 0, 0.12) 6px,
+                    rgba(176, 106, 0, 0.12) 7px);
+        }
+
+        [data-theme="karbon"] {
+            --bg-canvas: #121110;
+            --bg-sidebar: #181715;
+            --bg-surface: #1C1B18;
+            --bg-card: #21201C;
+            --bg-hover: #292723;
+            --ink-primary: #F0EDE5;
+            --ink-secondary: #9A9589;
+            --ink-muted: #706C63;
+            --border-hairline: #302E29;
+            --border-hard: #F0EDE5;
+
+            --accent: #D9411E;
+            --accent-hover: #EA4C28;
+            --accent-ink: #FFFFFF;
+            --accent-soft: rgba(217, 65, 30, 0.16);
+
+            --status-ok: #34A873;
+            --status-ok-soft: rgba(52, 168, 115, 0.14);
+            --status-warn: #E09119;
+            --status-warn-soft: rgba(224, 145, 25, 0.14);
+            --status-err: #E04F4F;
+            --status-err-soft: rgba(224, 79, 79, 0.14);
+
+            --hatch-protected: repeating-linear-gradient(-45deg,
+                    transparent,
+                    transparent 5px,
+                    rgba(240, 237, 229, 0.04) 5px,
+                    rgba(240, 237, 229, 0.04) 6px);
+            --hatch-conflict: repeating-linear-gradient(-45deg,
+                    rgba(224, 79, 79, 0.07),
+                    rgba(224, 79, 79, 0.07) 6px,
+                    rgba(224, 79, 79, 0.16) 6px,
+                    rgba(224, 79, 79, 0.16) 7px);
+            --hatch-warn: repeating-linear-gradient(-45deg,
+                    rgba(224, 145, 25, 0.06),
+                    rgba(224, 145, 25, 0.06) 6px,
+                    rgba(224, 145, 25, 0.15) 6px,
+                    rgba(224, 145, 25, 0.15) 7px);
+        }
+
+        /* Recessed Matte Obsidian Terminal Well (constant across both themes) */
+        :root {
+            --term-bg: #151412;
+            --term-border: #2B2925;
+            --term-ink: #EBE7DC;
+            --term-muted: #78746A;
+            --term-ok: #4ADE80;
+            --term-warn: #FBBF24;
+            --term-err: #F87171;
+            --term-accent: #D9411E;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        html,
+        body {
+            height: 100%;
+            width: 100%;
+            overflow: hidden;
+            background: var(--bg-canvas);
+            color: var(--ink-primary);
+            font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+            font-size: 13.5px;
+            line-height: 1.45;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .mono {
+            font-family: 'IBM Plex Mono', monospace;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .archivo {
+            font-family: 'Archivo', sans-serif;
+            text-transform: uppercase;
+            letter-spacing: 0.07em;
+        }
+
+        /* Custom sharp scrollbars */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: var(--border-hairline);
+            border-radius: 1px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: var(--ink-muted);
+        }
+
+        /* =========================================================================
+       LAYOUT SHELL
+       ========================================================================= */
+        .app-shell {
+            display: flex;
+            height: 100vh;
+            width: 100vw;
+            overflow: hidden;
+        }
+
+        /* Left Navigation Rail (256px) */
+        .sidebar {
+            width: 256px;
+            min-width: 256px;
+            background: var(--bg-sidebar);
+            border-right: 1px solid var(--border-hairline);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            z-index: 40;
+            transition: transform 0.18s ease;
+        }
+
+        .sidebar-top {
+            padding: 14px 14px 12px;
+            border-bottom: 1px solid var(--border-hairline);
+        }
+
+        .brand-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 14px;
+        }
+
+        .brand-mark {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .brand-logo {
+            width: 22px;
+            height: 22px;
+            border: 1.5px solid var(--ink-primary);
+            border-radius: 2px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: var(--bg-card);
+        }
+
+        .brand-name {
+            font-family: 'Archivo', sans-serif;
+            font-weight: 800;
+            font-size: 14px;
+            letter-spacing: 0.08em;
+            color: var(--ink-primary);
+        }
+
+        .version-tag {
+            font-family: 'IBM Plex Mono', monospace;
+            font-size: 10px;
+            font-weight: 600;
+            padding: 2px 5px;
+            border: 1px solid var(--border-hairline);
+            background: var(--bg-surface);
+            color: var(--ink-secondary);
+            border-radius: 2px;
+        }
+
+        .section-label {
+            font-family: 'Archivo', sans-serif;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.09em;
+            text-transform: uppercase;
+            color: var(--ink-muted);
+            margin-bottom: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        /* Server Switcher */
+        .server-select-wrap {
+            position: relative;
+            margin-bottom: 8px;
+        }
+
+        .server-select {
+            width: 100%;
+            appearance: none;
+            background: var(--bg-card);
+            color: var(--ink-primary);
+            border: 1px solid var(--border-hard);
+            border-radius: 2px;
+            padding: 8px 28px 8px 10px;
+            font-family: 'IBM Plex Mono', monospace;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .server-select:focus {
+            outline: 2px solid var(--accent);
+            outline-offset: 1px;
+        }
+
+        .server-select-caret {
+            position: absolute;
+            right: 9px;
+            top: 50%;
+            transform: translateY(-50%);
+            pointer-events: none;
+            color: var(--ink-secondary);
+        }
+
+        .server-meta-box {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-hairline);
+            border-radius: 2px;
+            padding: 7px 9px;
+            font-family: 'IBM Plex Mono', monospace;
+            font-size: 11px;
+            color: var(--ink-secondary);
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+            margin-bottom: 8px;
+        }
+
+        .server-meta-row {
+            display: flex;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .server-meta-val {
+            color: var(--ink-primary);
+            font-weight: 500;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        /* Navigation List */
+        .sidebar-nav {
+            flex: 1;
+            overflow-y: auto;
+            padding: 12px 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+
+        .nav-item {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 8px 10px;
+            border: 1px solid transparent;
+            border-radius: 2px;
+            background: transparent;
+            color: var(--ink-secondary);
+            font-family: 'IBM Plex Sans', sans-serif;
+            font-size: 13px;
+            font-weight: 500;
+            cursor: pointer;
+            text-align: left;
+            transition: background 0.12s, color 0.12s, border-color 0.12s;
+        }
+
+        .nav-item:hover {
+            background: var(--bg-hover);
+            color: var(--ink-primary);
+        }
+
+        .nav-item.active {
+            background: var(--bg-card);
+            color: var(--ink-primary);
+            border-color: var(--border-hard);
+            font-weight: 600;
+        }
+
+        .nav-left {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+        }
+
+        .nav-idx {
+            font-family: 'IBM Plex Mono', monospace;
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--ink-muted);
+        }
+
+        .nav-item.active .nav-idx {
+            color: var(--accent);
+        }
+
+        .queue-badge {
+            font-family: 'IBM Plex Mono', monospace;
+            font-size: 11px;
+            font-weight: 600;
+            padding: 1px 6px;
+            border-radius: 2px;
+            background: var(--accent);
+            color: var(--accent-ink);
+            letter-spacing: 0.02em;
+        }
+
+        .queue-badge.zero {
+            background: var(--bg-surface);
+            color: var(--ink-muted);
+            border: 1px solid var(--border-hairline);
+        }
+
+        @keyframes badgeFlash {
+            0% {
+                transform: scale(1);
+                background: var(--ink-primary);
+                color: var(--bg-card);
+            }
+
+            50% {
+                transform: scale(1.12);
+                background: var(--accent);
+                color: #fff;
+            }
+
+            100% {
+                transform: scale(1);
+            }
+        }
+
+        .flash-once {
+            animation: badgeFlash 0.35s ease;
+        }
+
+        /* Sidebar Footer */
+        .sidebar-footer {
+            padding: 12px 14px;
+            border-top: 1px solid var(--border-hairline);
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            background: var(--bg-sidebar);
+        }
+
+        .vault-strip {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-family: 'IBM Plex Mono', monospace;
+            font-size: 10px;
+            font-weight: 500;
+            color: var(--ink-secondary);
+            padding: 6px 8px;
+            border: 1px solid var(--border-hairline);
+            background: var(--bg-surface);
+            border-radius: 2px;
+        }
+
+        .theme-toggle {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            border: 1px solid var(--border-hard);
+            border-radius: 2px;
+            overflow: hidden;
+            background: var(--bg-surface);
+        }
+
+        .theme-btn {
+            padding: 6px 8px;
+            font-family: 'Archivo', sans-serif;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            border: none;
+            background: transparent;
+            color: var(--ink-secondary);
+            cursor: pointer;
+        }
+
+        .theme-btn.active {
+            background: var(--ink-primary);
+            color: var(--bg-card);
+        }
+
+        /* =========================================================================
+       RIGHT MAIN COLUMN (TOP BAR + WORKSPACE)
+       ========================================================================= */
+        .main-column {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* Top Chassis Status Bar (52px) */
+        .topbar {
+            height: 52px;
+            min-height: 52px;
+            background: var(--bg-surface);
+            border-bottom: 1px solid var(--border-hairline);
+            padding: 0 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .topbar-left {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            min-width: 0;
+        }
+
+        .mobile-menu-btn {
+            display: none;
+            background: var(--bg-card);
+            border: 1px solid var(--border-hairline);
+            color: var(--ink-primary);
+            padding: 5px 8px;
+            border-radius: 2px;
+            cursor: pointer;
+        }
+
+        .breadcrumb {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .breadcrumb-idx {
+            font-family: 'IBM Plex Mono', monospace;
+            font-weight: 600;
+            font-size: 12px;
+            color: var(--accent);
+        }
+
+        .breadcrumb-title {
+            font-family: 'Archivo', sans-serif;
+            font-weight: 700;
+            font-size: 13px;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            color: var(--ink-primary);
+        }
+
+        .topbar-right {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-shrink: 0;
+        }
+
+        .ssh-pill {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            padding: 5px 10px;
+            border: 1px solid var(--border-hairline);
+            background: var(--bg-card);
+            border-radius: 2px;
+            font-family: 'IBM Plex Mono', monospace;
+            font-size: 11px;
+            color: var(--ink-primary);
+        }
+
+        /* Hardware 6px Square LED */
+        .led {
+            width: 6px;
+            height: 6px;
+            border-radius: 1px;
+            display: inline-block;
+            flex-shrink: 0;
+        }
+
+        .led-ok {
+            background: var(--status-ok);
+        }
+
+        .led-warn {
+            background: var(--status-warn);
+        }
+
+        .led-err {
+            background: var(--status-err);
+        }
+
+        .led-accent {
+            background: var(--accent);
+        }
+
+        /* Prominent Persistent Queue Button in Top Bar */
+        .topbar-queue-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 12px;
+            border: 1px solid var(--border-hard);
+            border-radius: 2px;
+            background: var(--bg-card);
+            color: var(--ink-primary);
+            font-family: 'IBM Plex Mono', monospace;
+            font-size: 11.5px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.12s, color 0.12s, transform 0.06s;
+        }
+
+        .topbar-queue-btn.has-items {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: var(--accent-ink);
+        }
+
+        .topbar-queue-btn.has-items:hover {
+            background: var(--accent-hover);
+            border-color: var(--accent-hover);
+        }
+
+        .topbar-queue-btn:not(.has-items):hover {
+            background: var(--bg-hover);
+        }
+
+        .topbar-queue-btn:active {
+            transform: translateY(1px);
+        }
+
+        .kbd-hint {
+            font-family: 'IBM Plex Mono', monospace;
+            font-size: 10px;
+            padding: 1px 4px;
+            border: 1px solid currentColor;
+            border-radius: 2px;
+            opacity: 0.78;
+        }
+
+        /* Scrollable Main Workspace */
+        .workspace {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px 24px 36px;
+        }
+
+        .container {
+            max-width: 1180px;
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+            gap: 18px;
+        }
+
+        /* =========================================================================
+       REUSABLE INDUSTRIAL COMPONENTS
+       ========================================================================= */
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+            padding: 7px 12px;
+            border-radius: 2px;
+            border: 1px solid var(--border-hairline);
+            background: var(--bg-card);
+            color: var(--ink-primary);
+            font-family: 'IBM Plex Sans', sans-serif;
+            font-size: 12.5px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.12s, border-color 0.12s, transform 0.06s;
+            white-space: nowrap;
+        }
+
+        .btn:hover:not(:disabled) {
+            border-color: var(--border-hard);
+            background: var(--bg-hover);
+        }
+
+        .btn:active:not(:disabled) {
+            transform: translateY(1px);
+        }
+
+        .btn:disabled {
+            opacity: 0.48;
+            cursor: not-allowed;
+        }
+
+        .btn-primary {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: var(--accent-ink);
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            background: var(--accent-hover);
+            border-color: var(--accent-hover);
+        }
+
+        .btn-hard {
+            background: var(--ink-primary);
+            border-color: var(--ink-primary);
+            color: var(--bg-card);
+        }
+
+        .btn-hard:hover:not(:disabled) {
+            opacity: 0.88;
+            background: var(--ink-primary);
+            border-color: var(--ink-primary);
+        }
+
+        .btn-sm {
+            padding: 5px 9px;
+            font-size: 11.5px;
+        }
+
+        .btn-full {
+            width: 100%;
+        }
+
+        .panel {
+            background: var(--bg-card);
+            border: 1px solid var(--border-hairline);
+            border-radius: 2px;
+        }
+
+        .panel-header {
+            padding: 11px 14px;
+            border-bottom: 1px solid var(--border-hairline);
+            background: var(--bg-surface);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .panel-title {
+            font-family: 'Archivo', sans-serif;
+            font-size: 11.5px;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--ink-primary);
+        }
+
+        .panel-body {
+            padding: 14px;
+        }
+
+        /* Status Badges */
+        .tag {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 2px 7px;
+            border-radius: 2px;
+            font-family: 'IBM Plex Mono', monospace;
+            font-size: 10.5px;
+            font-weight: 600;
+            border: 1px solid var(--border-hairline);
+            background: var(--bg-surface);
+            color: var(--ink-secondary);
+            white-space: nowrap;
+        }
+
+        .tag-ok {
+            border-color: var(--status-ok);
+            background: var(--status-ok-soft);
+            color: var(--status-ok);
+        }
+
+        .tag-warn {
+            border-color: var(--status-warn);
+            background: var(--status-warn-soft);
+            color: var(--status-warn);
+        }
+
+        .tag-err {
+            border-color: var(--status-err);
+            background: var(--status-err-soft);
+            color: var(--status-err);
+        }
+
+        .tag-accent {
+            border-color: var(--accent);
+            background: var(--accent-soft);
+            color: var(--accent);
+        }
+
+        .tag-protected {
+            background-image: var(--hatch-protected);
+            border-color: var(--border-hairline);
+            color: var(--ink-secondary);
+        }
+
+        /* Notice / Alert Strips */
+        .strip {
+            padding: 11px 14px;
+            border-radius: 2px;
+            border: 1px solid var(--border-hairline);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .strip-protected {
+            background-color: var(--bg-surface);
+            background-image: var(--hatch-protected);
+            border-left: 3px solid var(--status-ok);
+        }
+
+        .strip-conflict {
+            background-color: var(--bg-card);
+            background-image: var(--hatch-conflict);
+            border-color: var(--status-err);
+            border-left: 3px solid var(--status-err);
+        }
+
+        .strip-warn {
+            background-color: var(--bg-card);
+            background-image: var(--hatch-warn);
+            border-color: var(--status-warn);
+            border-left: 3px solid var(--status-warn);
+        }
+
+        /* Metric Grid (4 blocks) */
+        .metric-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            border: 1px solid var(--border-hairline);
+            border-radius: 2px;
+            background: var(--bg-card);
+        }
+
+        .metric-cell {
+            padding: 14px 16px;
+            border-right: 1px solid var(--border-hairline);
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .metric-cell:last-child {
+            border-right: none;
+        }
+
+        .metric-val {
+            font-family: 'IBM Plex Mono', monospace;
+            font-size: 16px;
+            font-weight: 600;
+            color: var(--ink-primary);
+        }
+
+        .metric-sub {
+            font-family: 'IBM Plex Mono', monospace;
+            font-size: 11px;
+            color: var(--ink-secondary);
+        }
+
+        .bar-track {
+            height: 5px;
+            width: 100%;
+            background: var(--bg-hover);
+            border: 1px solid var(--border-hairline);
+            border-radius: 1px;
+            overflow: hidden;
+        }
+
+        .bar-fill {
+            height: 100%;
+            background: var(--ink-primary);
+        }
+
+        .bar-fill.ok {
+            background: var(--status-ok);
+        }
+
+        .bar-fill.warn {
+            background: var(--status-warn);
+        }
+
+        .bar-fill.err {
+            background: var(--status-err);
+        }
+
+        /* Grids */
+        .grid-2 {
+            display: grid;
+            grid-template-columns: 1.25fr 1fr;
+            gap: 16px;
+            align-items: start;
+        }
+
+        .grid-2-eq {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+            align-items: start;
+        }
+
+        .grid-3 {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 14px;
+        }
+
+        /* Tables */
+        .data-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12.5px;
+        }
+
+        .data-table th {
+            text-align: left;
+            padding: 8px 12px;
+            font-family: 'Archivo', sans-serif;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--ink-muted);
+            border-bottom: 1px solid var(--border-hairline);
+            background: var(--bg-surface);
+        }
+
+        .data-table td {
+            padding: 9px 12px;
+            border-bottom: 1px solid var(--border-hairline);
+            vertical-align: middle;
+        }
+
+        .data-table tr:last-child td {
+            border-bottom: none;
+        }
+
+        .data-table tbody tr:hover {
+            background: var(--bg-hover);
+        }
+
+        /* Inputs */
+        .input {
+            background: var(--bg-card);
+            border: 1px solid var(--border-hairline);
+            border-radius: 2px;
+            padding: 7px 10px;
+            color: var(--ink-primary);
+            font-family: 'IBM Plex Sans', sans-serif;
+            font-size: 13px;
+        }
+
+        .input:focus {
+            outline: none;
+            border-color: var(--border-hard);
+        }
+
+        /* Filter Pills */
+        .filter-bar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .pill-group {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
+        }
+
+        .pill {
+            padding: 5px 10px;
+            border: 1px solid var(--border-hairline);
+            border-radius: 2px;
+            background: var(--bg-card);
+            color: var(--ink-secondary);
+            font-size: 12px;
+            font-weight: 500;
+            cursor: pointer;
+        }
+
+        .pill:hover {
+            border-color: var(--border-hard);
+            color: var(--ink-primary);
+        }
+
+        .pill.active {
+            background: var(--ink-primary);
+            border-color: var(--ink-primary);
+            color: var(--bg-card);
+        }
+
+        /* Package Card */
+        .pkg-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-hairline);
+            border-radius: 2px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            transition: border-color 0.12s;
+        }
+
+        .pkg-card:hover {
+            border-color: var(--ink-muted);
+        }
+
+        .pkg-card.queued {
+            border-color: var(--accent);
+        }
+
+        .pkg-card-top {
+            padding: 13px 14px 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .pkg-card-foot {
+            padding: 10px 14px;
+            border-top: 1px solid var(--border-hairline);
+            background: var(--bg-surface);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        /* Terminal Well */
+        .terminal-split {
+            display: grid;
+            grid-template-columns: 1.85fr 1fr;
+            gap: 16px;
+            min-height: 520px;
+        }
+
+        .term-well {
+            background: var(--term-bg);
+            border: 1px solid var(--term-border);
+            border-radius: 2px;
+            color: var(--term-ink);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            min-height: 480px;
+        }
+
+        .term-header {
+            padding: 8px 12px;
+            background: #1C1B18;
+            border-bottom: 1px solid var(--term-border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-family: 'IBM Plex Mono', monospace;
+            font-size: 11px;
+            color: var(--term-muted);
+        }
+
+        .term-output {
+            flex: 1;
+            padding: 14px;
+            overflow-y: auto;
+            font-family: 'IBM Plex Mono', monospace;
+            font-size: 12px;
+            line-height: 1.55;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            cursor: text;
+        }
+
+        .term-input-row {
+            padding: 10px 14px;
+            border-top: 1px solid var(--term-border);
+            background: #11100E;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-family: 'IBM Plex Mono', monospace;
+            font-size: 12px;
+        }
+
+        .term-input {
+            flex: 1;
+            background: transparent;
+            border: none;
+            color: var(--term-ink);
+            font-family: 'IBM Plex Mono', monospace;
+            font-size: 12px;
+            caret-color: var(--term-accent);
+        }
+
+        .term-input:focus {
+            outline: none;
+        }
+
+        /* Tabs */
+        .tab-bar {
+            display: flex;
+            border-bottom: 1px solid var(--border-hairline);
+            background: var(--bg-surface);
+        }
+
+        .tab-btn {
+            padding: 10px 14px;
+            border: none;
+            border-right: 1px solid var(--border-hairline);
+            background: transparent;
+            color: var(--ink-secondary);
+            font-family: 'Archivo', sans-serif;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.07em;
+            text-transform: uppercase;
+            cursor: pointer;
+        }
+
+        .tab-btn.active {
+            background: var(--bg-card);
+            color: var(--ink-primary);
+            box-shadow: inset 0 2px 0 var(--accent);
+        }
+
+        /* Scan Progress Bar */
+        .scan-track {
+            height: 3px;
+            width: 100%;
+            background: var(--border-hairline);
+            overflow: hidden;
+            display: none;
+        }
+
+        .scan-track.active {
+            display: block;
+        }
+
+        .scan-runner {
+            height: 100%;
+            width: 35%;
+            background: var(--accent);
+            animation: scanMove 0.6s linear infinite;
+        }
+
+        @keyframes scanMove {
+            0% {
+                transform: translateX(-100%);
+            }
+
+            100% {
+                transform: translateX(350%);
+            }
+        }
+
+        /* Modal */
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(18, 17, 16, 0.72);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            z-index: 100;
+        }
+
+        .modal-overlay.open {
+            display: flex;
+        }
+
+        .modal-box {
+            width: 100%;
+            max-width: 560px;
+            background: var(--bg-card);
+            border: 1.5px solid var(--border-hard);
+            border-radius: 2px;
+            overflow: hidden;
+        }
+
+        /* Instant Action Toast */
+        .toast-stack {
+            position: fixed;
+            bottom: 18px;
+            right: 18px;
+            z-index: 90;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            pointer-events: none;
+        }
+
+        .toast {
+            pointer-events: auto;
+            background: var(--ink-primary);
+            color: var(--bg-card);
+            border: 1px solid var(--border-hard);
+            border-left: 4px solid var(--accent);
+            border-radius: 2px;
+            padding: 10px 14px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            font-size: 12.5px;
+            min-width: 280px;
+            max-width: 420px;
+        }
+
+        .toast-action {
+            background: var(--accent);
+            color: #FFFFFF;
+            border: none;
+            border-radius: 2px;
+            padding: 4px 9px;
+            font-family: 'IBM Plex Mono', monospace;
+            font-size: 11px;
+            font-weight: 600;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+
+        .toast-action:hover {
+            background: var(--accent-hover);
+        }
+
+        /* Mobile Backdrop */
+        .mobile-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.55);
+            z-index: 35;
+        }
+
+        .mobile-backdrop.open {
+            display: block;
+        }
+
+        /* Responsive Breakpoints */
+        @media (max-width: 1024px) {
+            .metric-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+
+            .metric-cell:nth-child(2) {
+                border-right: none;
+            }
+
+            .metric-cell:nth-child(1),
+            .metric-cell:nth-child(2) {
+                border-bottom: 1px solid var(--border-hairline);
+            }
+
+            .grid-2,
+            .grid-2-eq,
+            .terminal-split {
+                grid-template-columns: 1fr;
+            }
+
+            .grid-3 {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+
+        @media (max-width: 820px) {
+            .sidebar {
+                position: fixed;
+                top: 0;
+                bottom: 0;
+                left: 0;
+                transform: translateX(-100%);
+            }
+
+            .sidebar.open {
+                transform: translateX(0);
+            }
+
+            .mobile-menu-btn {
+                display: inline-flex;
+            }
+
+            .ssh-pill {
+                display: none;
+            }
+
+            .grid-3 {
+                grid-template-columns: 1fr;
+            }
+
+            .workspace {
+                padding: 14px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="app-shell">
+        <!-- Mobile Backdrop -->
+        <div id="mobileBackdrop" class="mobile-backdrop" onclick="toggleSidebar(false)"></div>
+
+        <!-- =====================================================================
+         LEFT NAVIGATION RAIL (256px)
+         ===================================================================== -->
+        <aside id="sidebar" class="sidebar">
+            <div>
+                <div class="sidebar-top">
+                    <div class="brand-row">
+                        <div class="brand-mark">
+                            <div class="brand-logo" aria-hidden="true">
+                                <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+                                    stroke-width="2">
+                                    <path d="M2 4l4 4-4 4M8 12h6" stroke-linecap="square" />
+                                </svg>
+                            </div>
+                            <span class="brand-name">FORGESSH</span>
+                        </div>
+                        <span class="version-tag">v0.9 LOCAL</span>
+                    </div>
+
+                    <div class="section-label">
+                        <span>AKTİF SUNUCU</span>
+                        <button class="btn btn-sm" style="padding:2px 6px;font-size:10.5px;"
+                            onclick="openConnectModal()">+ Bağla</button>
+                    </div>
+
+                    <div class="server-select-wrap">
+                        <select id="serverSelect" class="server-select" onchange="switchServer(this.value)"></select>
+                        <svg class="server-select-caret" width="12" height="12" viewBox="0 0 16 16" fill="none"
+                            stroke="currentColor" stroke-width="1.8">
+                            <path d="M4 6l4 4 4-4" stroke-linecap="square" />
+                        </svg>
+                    </div>
+
+                    <div id="sidebarServerMeta" class="server-meta-box"></div>
+                </div>
+
+                <nav class="sidebar-nav" aria-label="Ana Menü">
+                    <div class="section-label" style="padding:0 6px;margin-bottom:4px;">ÇALIŞMA ALANI</div>
+
+                    <button class="nav-item" data-page="overview" onclick="navigate('overview')">
+                        <span class="nav-left"><span class="nav-idx">01</span><span>Genel Bakış</span></span>
+                    </button>
+                    <button class="nav-item" data-page="catalog" onclick="navigate('catalog')">
+                        <span class="nav-left"><span class="nav-idx">02</span><span>Paket Kataloğu</span></span>
+                    </button>
+                    <button class="nav-item" data-page="blueprints" onclick="navigate('blueprints')">
+                        <span class="nav-left"><span class="nav-idx">03</span><span>Yığın Profilleri</span></span>
+                    </button>
+                    <button class="nav-item" data-page="queue" onclick="navigate('queue')">
+                        <span class="nav-left"><span class="nav-idx">04</span><span>Kurulum Kuyruğu</span></span>
+                        <span id="sidebarQueueBadge" class="queue-badge">[ 0 ]</span>
+                    </button>
+                    <button class="nav-item" data-page="terminal" onclick="navigate('terminal')">
+                        <span class="nav-left"><span class="nav-idx">05</span><span>Canlı Terminal</span></span>
+                        <span class="led led-ok" title="SSH Oturumu Hazır"></span>
+                    </button>
+                    <button class="nav-item" data-page="vault" onclick="navigate('vault')">
+                        <span class="nav-left"><span class="nav-idx">06</span><span>Kasa & Ayarlar</span></span>
+                    </button>
+                </nav>
+            </div>
+
+            <div class="sidebar-footer">
+                <div class="vault-strip">
+                    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+                        stroke-width="1.6">
+                        <rect x="3" y="7" width="10" height="7" rx="1" />
+                        <path d="M5 7V5a3 3 0 016 0v2" />
+                    </svg>
+                    <span>YEREL KASA · AES-256 · BULUT YOK</span>
+                </div>
+                <div class="theme-toggle" role="group" aria-label="Tema Seçici">
+                    <button id="themeBtnAtolye" class="theme-btn active" onclick="setTheme('atolye')">ATÖLYE</button>
+                    <button id="themeBtnKarbon" class="theme-btn" onclick="setTheme('karbon')">KARBON</button>
+                </div>
+            </div>
+        </aside>
+
+        <!-- =====================================================================
+         RIGHT MAIN COLUMN
+         ===================================================================== -->
+        <div class="main-column">
+            <!-- Top Chassis Status Bar (52px) -->
+            <header class="topbar">
+                <div class="topbar-left">
+                    <button class="mobile-menu-btn" onclick="toggleSidebar(true)" aria-label="Menüyü Aç">
+                        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+                            stroke-width="1.8">
+                            <path d="M2 4h12M2 8h12M2 12h12" />
+                        </svg>
+                    </button>
+                    <div class="breadcrumb">
+                        <span id="topPageIdx" class="breadcrumb-idx">01</span>
+                        <span style="color:var(--border-hairline)">/</span>
+                        <span id="topPageTitle" class="breadcrumb-title">GENEL BAKIŞ (ENVANTER)</span>
+                    </div>
+                </div>
+
+                <div class="topbar-right">
+                    <div class="ssh-pill" id="topSshPill">
+                        <span class="led led-ok"></span>
+                        <span id="topSshText">SSHv2 · 185.214.12.88:2222</span>
+                    </div>
+                    <!-- Persistent Top Utility Bar Queue Button -->
+                    <button id="topbarQueueBtn" class="topbar-queue-btn" onclick="navigate('queue')"
+                        title="Kurulum Kuyruğuna Git (Kısayol: Q)">
+                        <span>KUYRUK <span id="topbarQueueCount">[ 0 ]</span> ↗</span>
+                        <span class="kbd-hint">Q</span>
+                    </button>
+                </div>
+            </header>
+
+            <!-- Scrollable Workspace -->
+            <main id="workspace" class="workspace"></main>
+        </div>
+    </div>
+
+    <!-- =======================================================================
+       MODAL: YAML RECIPE INSPECTOR
+       ======================================================================= -->
+    <div id="yamlModal" class="modal-overlay" onclick="if(event.target===this) closeYamlModal()">
+        <div class="modal-box">
+            <div class="panel-header">
+                <span id="yamlModalTitle" class="panel-title">REÇETE (YAML)</span>
+                <button class="btn btn-sm" onclick="closeYamlModal()">KAPAT [ESC]</button>
+            </div>
+            <div class="panel-body" style="padding:0;">
+                <pre id="yamlModalCode" class="mono"
+                    style="background:var(--term-bg);color:var(--term-ink);padding:16px;font-size:12px;line-height:1.55;overflow-x:auto;max-height:65vh;"></pre>
+            </div>
+        </div>
+    </div>
+
+    <!-- =======================================================================
+       MODAL: + SUNUCU BAĞLA (NON-DESTRUCTIVE DISCOVERY)
+       ======================================================================= -->
+    <div id="connectModal" class="modal-overlay" onclick="if(event.target===this) closeConnectModal()">
+        <div class="modal-box">
+            <div class="panel-header">
+                <span class="panel-title">+ YENİ SUNUCU BAĞLA (SALT-OKUNUR KEŞİF)</span>
+                <button class="btn btn-sm" onclick="closeConnectModal()">KAPAT</button>
+            </div>
+            <form id="connectForm" class="panel-body" style="display:flex;flex-direction:column;gap:12px;"
+                onsubmit="handleConnectSubmit(event)">
+                <div class="strip strip-protected" style="padding:8px 10px;font-size:12px;">
+                    <span>Mevcut hiçbir dosya veya servis değiştirilmez; yalnızca işletim sistemi ve açık portlar
+                        okunur.</span>
+                </div>
+                <div class="grid-2-eq" style="gap:10px;">
+                    <label style="display:flex;flex-direction:column;gap:4px;">
+                        <span class="section-label" style="margin:0;">SUNUCU ADI</span>
+                        <input id="connName" class="input mono" required value="staging-ist-04" />
+                    </label>
+                    <label style="display:flex;flex-direction:column;gap:4px;">
+                        <span class="section-label" style="margin:0;">SSH PORT</span>
+                        <input id="connPort" class="input mono" type="number" required value="22" />
+                    </label>
+                </div>
+                <div class="grid-2-eq" style="gap:10px;">
+                    <label style="display:flex;flex-direction:column;gap:4px;">
+                        <span class="section-label" style="margin:0;">IP ADRESİ / HOST</span>
+                        <input id="connIp" class="input mono" required value="178.157.14.92" />
+                    </label>
+                    <label style="display:flex;flex-direction:column;gap:4px;">
+                        <span class="section-label" style="margin:0;">KULLANICI</span>
+                        <input id="connUser" class="input mono" required value="root" />
+                    </label>
+                </div>
+                <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px;">
+                    <button type="button" class="btn" onclick="closeConnectModal()">İptal</button>
+                    <button type="submit" class="btn btn-primary">Bağlan ve Ortamı Algıla</button>
+                </div>
+            </form>
+            <div id="connectProgress" class="panel-body" style="display:none;flex-direction:column;gap:10px;">
+                <div class="mono" style="font-size:12px;font-weight:600;">SALT-OKUNUR PARMAK İZİ OKUNUYOR...</div>
+                <div class="scan-track active">
+                    <div class="scan-runner"></div>
+                </div>
+                <pre id="connectLog" class="mono"
+                    style="background:var(--term-bg);color:var(--term-ink);padding:12px;font-size:11.5px;border-radius:2px;min-height:110px;"></pre>
+            </div>
+        </div>
+    </div>
+
+    <!-- =======================================================================
+       MODAL: CUSTOM BLUEPRINT CREATOR
+       ======================================================================= -->
+    <div id="blueprintModal" class="modal-overlay" onclick="if(event.target===this) closeBlueprintModal()">
+        <div class="modal-box">
+            <div class="panel-header">
+                <span class="panel-title">YENİ YIĞIN PROFİLİ OLUŞTUR</span>
+                <button class="btn btn-sm" onclick="closeBlueprintModal()">KAPAT</button>
+            </div>
+            <form class="panel-body" style="display:flex;flex-direction:column;gap:12px;"
+                onsubmit="handleCreateBlueprint(event)">
+                <label style="display:flex;flex-direction:column;gap:4px;">
+                    <span class="section-label" style="margin:0;">PROFİL ADI</span>
+                    <input id="bpNameInput" class="input" required placeholder="ör. Özel API Sunucum" />
+                </label>
+                <label style="display:flex;flex-direction:column;gap:4px;">
+                    <span class="section-label" style="margin:0;">AÇIKLAMA</span>
+                    <input id="bpDescInput" class="input" required
+                        placeholder="ör. Docker, PostgreSQL ve Caddy ile hızlı başlangıç" />
+                </label>
+                <div>
+                    <span class="section-label">PAKETLERİ SEÇİN</span>
+                    <div id="bpPkgCheckboxes"
+                        style="display:grid;grid-template-columns:1fr 1fr;gap:6px;max-height:190px;overflow-y:auto;padding:8px;border:1px solid var(--border-hairline);background:var(--bg-surface);">
+                    </div>
+                </div>
+                <div style="display:flex;justify-content:flex-end;gap:8px;">
+                    <button type="button" class="btn" onclick="closeBlueprintModal()">İptal</button>
+                    <button type="submit" class="btn btn-primary">Profili Kaydet</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- =======================================================================
+       TOAST CONTAINER
+       ======================================================================= -->
+    <div id="toastStack" class="toast-stack"></div>
+
+    <!-- =======================================================================
+       APPLICATION STATE & LOGIC
+       ======================================================================= -->
+    <script>
+        // =========================================================================
+        // 1. PACKAGE CATALOG (12 REAL PACKAGES)
+        // =========================================================================
+        const CATALOG = [
+            {
+                id: 'docker', name: 'Docker Engine', category: 'Web & Konteyner', version: '27.3.1',
+                minRamGb: 1, ports: [], durationSec: 25,
+                desc: 'Resmi Docker Engine ve Compose v2 çalışma zamanı.',
+                cmd: 'command -v docker >/dev/null || curl -fsSL https://get.docker.com | sh && systemctl enable --now docker'
+            },
+            {
+                id: 'coolify', name: 'Coolify', category: 'Paneller', version: 'v4.0-beta',
+                minRamGb: 4, ports: [80, 443, 8000], durationSec: 65,
+                desc: 'Self-hosted Heroku/Vercel alternatifi modern PaaS dağıtım paneli.',
+                cmd: 'curl -fsSL https://cdn.coollabs.io/coolify/install.sh | bash'
+            },
+            {
+                id: 'dokploy', name: 'Dokploy', category: 'Paneller', version: 'v0.14.2',
+                minRamGb: 2, ports: [80, 443, 3000], durationSec: 45,
+                desc: 'Docker & Traefik tabanlı hafif self-hosted uygulama paneli.',
+                cmd: 'curl -sSL https://dokploy.com/install.sh | sh'
+            },
+            {
+                id: 'casaos', name: 'CasaOS', category: 'Paneller', version: 'v0.4.15',
+                minRamGb: 1, ports: [80, 81], durationSec: 35,
+                desc: 'Ev sunucuları (Homelab) için sade kişisel bulut yönetim arayüzü.',
+                cmd: 'curl -fsSL https://get.casaos.io | sudo bash'
+            },
+            {
+                id: 'aapanel', name: 'aaPanel', category: 'Paneller', version: 'v7.0.11',
+                minRamGb: 4, ports: [80, 443, 7800], durationSec: 55,
+                desc: 'Geleneksel web hosting, PHP/Nginx/MySQL görsel kontrol paneli.',
+                cmd: 'wget -O install_aa.sh https://www.aapanel.com/script/install_7.0_en.sh && bash install_aa.sh'
+            },
+            {
+                id: 'nginx', name: 'Nginx', category: 'Web & Konteyner', version: '1.24.0',
+                minRamGb: 0.5, ports: [80, 443], durationSec: 12,
+                desc: 'Yüksek performanslı web sunucusu ve ters vekil (reverse proxy).',
+                cmd: 'command -v nginx >/dev/null || apt-get install -y nginx && systemctl enable --now nginx'
+            },
+            {
+                id: 'caddy', name: 'Caddy', category: 'Web & Konteyner', version: '2.8.4',
+                minRamGb: 0.5, ports: [80, 443], durationSec: 15,
+                desc: 'Otomatik Let\'s Encrypt HTTPS destekli sıfır ayarlı web sunucusu.',
+                cmd: 'command -v caddy >/dev/null || apt-get install -y caddy && systemctl enable --now caddy'
+            },
+            {
+                id: 'npm', name: 'Nginx Proxy Manager', category: 'Web & Konteyner', version: '2.11.3',
+                minRamGb: 1, ports: [80, 443, 81], durationSec: 20,
+                desc: 'Docker tabanlı görsel ters vekil ve SSL sertifika yöneticisi.',
+                cmd: 'docker compose -f /opt/forgessh/npm/compose.yml up -d'
+            },
+            {
+                id: 'postgres', name: 'PostgreSQL 16', category: 'Veritabanı', version: '16.4',
+                minRamGb: 1, ports: [5432], durationSec: 22,
+                desc: 'Üretim sınıfı ilişkisel veritabanı sunucusu.',
+                cmd: 'command -v psql >/dev/null || apt-get install -y postgresql-16 && systemctl enable --now postgresql'
+            },
+            {
+                id: 'redis', name: 'Redis 7', category: 'Veritabanı', version: '7.2.5',
+                minRamGb: 0.5, ports: [6379], durationSec: 10,
+                desc: 'Bellek içi önbellek ve kuyruk motoru.',
+                cmd: 'command -v redis-server >/dev/null || apt-get install -y redis-server && systemctl enable --now redis-server'
+            },
+            {
+                id: 'tailscale', name: 'Tailscale', category: 'Güvenlik & Ağ', version: '1.76.1',
+                minRamGb: 0.5, ports: [], durationSec: 14,
+                desc: 'WireGuard tabanlı sıfır yapılandırmalı özel mesh VPN ağı.',
+                cmd: 'command -v tailscale >/dev/null || curl -fsSL https://tailscale.com/install.sh | sh'
+            },
+            {
+                id: 'security_bundle', name: 'UFW + Fail2ban', category: 'Güvenlik & Ağ', version: '0.36 / 1.0',
+                minRamGb: 0.5, ports: [], durationSec: 16,
+                desc: 'Güvenlik duvarı kuralları ve SSH kaba kuvvet saldırı koruması.',
+                cmd: 'apt-get install -y ufw fail2ban && ufw allow 22/tcp && ufw --force enable && systemctl enable --now fail2ban'
+            }
+        ];
+
+        // Special virtual pre-steps (Swap & Hardening)
+        const SPECIAL_STEPS = {
+            'swap_2gb': {
+                id: 'swap_2gb', name: '2 GB Swap Alanı Oluştur', category: 'Sistem Ön Hazırlık', version: 'fallocate',
+                minRamGb: 0, ports: [], durationSec: 8,
+                desc: 'Düşük bellekli sunucuda kurulum sırasında OOM çökmesini önler.',
+                cmd: 'fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile'
+            },
+            'hardening_day0': {
+                id: 'hardening_day0', name: 'İlk Gün Zırhlama (Day-0 Hardening)', category: 'Güvenlik', version: 'SSH + UFW',
+                minRamGb: 0, ports: [], durationSec: 14,
+                desc: 'Root SSH girişini kapatır, anahtar doğrulamasını zorunlu kılar, UFW & Fail2ban kurar.',
+                cmd: 'sed -i "s/^#*PermitRootLogin.*/PermitRootLogin no/" /etc/ssh/sshd_config && systemctl reload ssh && apt-get install -y ufw fail2ban && ufw --force enable'
+            }
+        };
+
+        function getPkgDef(id) {
+            return CATALOG.find(p => p.id === id) || SPECIAL_STEPS[id];
+        }
+
+        // =========================================================================
+        // 2. PRE-CONFIGURED SERVERS
+        // =========================================================================
+        const SERVERS = {
+            'prod-eu-01': {
+                id: 'prod-eu-01',
+                name: 'prod-eu-01',
+                label: 'Kurulu Üretim Sunucusu',
+                os: 'Ubuntu 24.04.1 LTS',
+                arch: 'x86_64',
+                cpu: '4 vCPU',
+                ramTotalGb: 8,
+                ramUsedGb: 3.4,
+                swapTotalGb: 2,
+                diskTotalGb: 80,
+                diskUsedGb: 31.2,
+                ip: '185.214.12.88',
+                sshPort: 2222,
+                user: 'root',
+                installed: [
+                    {pkgId: 'docker', name: 'Docker Engine', version: '27.3.1', ports: []},
+                    {pkgId: 'nginx', name: 'Nginx', version: '1.24.0', ports: [80, 443]},
+                    {pkgId: 'postgres', name: 'PostgreSQL 16', version: '16.4', ports: [5432]},
+                    {pkgId: 'security_bundle', name: 'UFW + Fail2ban', version: '0.36 / 1.0', ports: []}
+                ],
+                hardening: {rootDisabled: true, keyOnly: true, ufwActive: true, fail2banActive: true}
+            },
+            'homelab-mini': {
+                id: 'homelab-mini',
+                name: 'homelab-mini',
+                label: 'Düşük RAM Ev Sunucusu',
+                os: 'Debian 12 Bookworm',
+                arch: 'ARM64',
+                cpu: '4 Core',
+                ramTotalGb: 2,
+                ramUsedGb: 1.4,
+                swapTotalGb: 0,
+                diskTotalGb: 32,
+                diskUsedGb: 12.8,
+                ip: '192.168.1.42',
+                sshPort: 22,
+                user: 'yunus',
+                installed: [
+                    {pkgId: 'docker', name: 'Docker Engine', version: '27.2.0', ports: []},
+                    {pkgId: 'casaos', name: 'CasaOS', version: 'v0.4.15', ports: [80, 81]},
+                    {pkgId: 'tailscale', name: 'Tailscale', version: '1.76.1', ports: []}
+                ],
+                hardening: {rootDisabled: true, keyOnly: true, ufwActive: false, fail2banActive: false}
+            },
+            'vps-fresh-03': {
+                id: 'vps-fresh-03',
+                name: 'vps-fresh-03',
+                label: 'Sıfır Sunucu',
+                os: 'Ubuntu 24.04 LTS',
+                arch: 'x86_64',
+                cpu: '2 vCPU',
+                ramTotalGb: 4,
+                ramUsedGb: 0.4,
+                swapTotalGb: 0,
+                diskTotalGb: 40,
+                diskUsedGb: 2.9,
+                ip: '91.107.194.55',
+                sshPort: 22,
+                user: 'root',
+                installed: [],
+                hardening: {rootDisabled: false, keyOnly: false, ufwActive: false, fail2banActive: false}
+            }
+        };
+
+        // =========================================================================
+        // 3. STACK BLUEPRINTS
+        // =========================================================================
+        const BLUEPRINTS = [
+            {
+                id: 'bp-vps-std',
+                name: 'Standart VPS Başlangıcım',
+                desc: 'Güvenlik duvarı, Docker konteyner motoru, Tailscale VPN ve otomatik HTTPS (Caddy).',
+                packages: ['security_bundle', 'docker', 'tailscale', 'caddy']
+            },
+            {
+                id: 'bp-paas',
+                name: 'Modern Self-Host PaaS',
+                desc: 'Tek sunucuda kendi Vercel/Heroku altyapınız: Güvenlik, Docker, Coolify ve Redis.',
+                packages: ['security_bundle', 'docker', 'coolify', 'redis']
+            },
+            {
+                id: 'bp-homelab',
+                name: 'Hafif Ev Sunucusu',
+                desc: 'Düşük tüketimli ev sunucusu için Docker, CasaOS, Tailscale ve Nginx Proxy Manager.',
+                packages: ['docker', 'casaos', 'tailscale', 'npm']
+            }
+        ];
+
+        // =========================================================================
+        // 4. APPLICATION STATE
+        // =========================================================================
+        const PAGE_META = {
+            overview: {idx: '01', title: 'GENEL BAKIŞ (ENVANTER)'},
+            catalog: {idx: '02', title: 'PAKET KATALOĞU'},
+            blueprints: {idx: '03', title: 'YIĞIN PROFİLLERİ'},
+            queue: {idx: '04', title: 'KURULUM KUYRUĞU'},
+            terminal: {idx: '05', title: 'CANLI TERMİNAL & HATA DOKTORU'},
+            vault: {idx: '06', title: 'KASA & AYARLAR'}
+        };
+
+        const state = {
+            theme: 'atolye',
+            activeServerId: 'prod-eu-01',
+            activePage: 'overview',
+            catalogSearch: '',
+            catalogCategory: 'Tümü',
+            // Pre-populate queues so the [ N ] badge is immediately discoverable!
+            queues: {
+                'prod-eu-01': [{pkgId: 'redis', altPorts: null, status: 'BEKLİYOR'}],
+                'homelab-mini': [],
+                'vps-fresh-03': [
+                    {pkgId: 'security_bundle', altPorts: null, status: 'BEKLİYOR'},
+                    {pkgId: 'docker', altPorts: null, status: 'BEKLİYOR'}
+                ]
+            },
+            queueTab: 'dryrun', // 'dryrun' | 'live'
+            isExecuting: false,
+            liveLogs: [],
+            terminalLines: {},
+            termCmdHistory: [],
+            termHistoryIdx: -1,
+            doctorIncident: null
+        };
+
+        // =========================================================================
+        // 5. CORE HELPERS
+        // =========================================================================
+        function getServer() {
+            return SERVERS[state.activeServerId];
+        }
+
+        function getQueue() {
+            if (!state.queues[state.activeServerId]) state.queues[state.activeServerId] = [];
+            return state.queues[state.activeServerId];
+        }
+
+        function isInstalled(srv, pkgId) {
+            return srv.installed.some(s => s.pkgId === pkgId);
+        }
+
+        function getOccupiedPortMap(srv) {
+            const map = {};
+            map[srv.sshPort] = 'OpenSSH';
+            srv.installed.forEach(s => {
+                (s.ports || []).forEach(p => {map[p] = s.name;});
+            });
+            return map;
+        }
+
+        function getEffectivePorts(item) {
+            if (item.altPorts) return item.altPorts;
+            const def = getPkgDef(item.pkgId);
+            return def ? (def.ports || []) : [];
+        }
+
+        function getQueueConflicts(srv, queue) {
+            const occupied = getOccupiedPortMap(srv);
+            const conflicts = [];
+            const seenQueuedPorts = {};
+
+            queue.forEach((item, idx) => {
+                const def = getPkgDef(item.pkgId);
+                const ports = getEffectivePorts(item);
+                const itemConflicts = [];
+
+                ports.forEach(p => {
+                    if (occupied[p]) {
+                        itemConflicts.push({port: p, holder: occupied[p]});
+                    } else if (seenQueuedPorts[p]) {
+                        itemConflicts.push({port: p, holder: seenQueuedPorts[p] + ' (Kuyrukta)'});
+                    } else {
+                        seenQueuedPorts[p] = def.name;
+                    }
+                });
+
+                if (itemConflicts.length) {
+                    conflicts.push({index: idx, pkgId: item.pkgId, pkgName: def.name, details: itemConflicts});
+                }
+            });
+
+            return conflicts;
+        }
+
+        function needsSwapWarning(srv, queue) {
+            const hasSwapStep = queue.some(i => i.pkgId === 'swap_2gb');
+            if (srv.swapTotalGb > 0 || hasSwapStep) return false;
+            return queue.some(i => {
+                const def = getPkgDef(i.pkgId);
+                return def && srv.ramTotalGb < def.minRamGb;
+            });
+        }
+
+        function flashQueueBadges() {
+            ['sidebarQueueBadge', 'topbarQueueBtn'].forEach(id => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                el.classList.remove('flash-once');
+                void el.offsetWidth;
+                el.classList.add('flash-once');
+            });
+        }
+
+        function showToast(message, showQueueLink = false) {
+            const stack = document.getElementById('toastStack');
+            const el = document.createElement('div');
+            el.className = 'toast';
+            el.innerHTML = `
+        <span>${message}</span>
+        ${showQueueLink ? `<button class="toast-action" onclick="navigate('queue')">Kuyruğa Git (Q) →</button>` : ''}
+      `;
+            stack.appendChild(el);
+            setTimeout(() => {
+                el.style.opacity = '0';
+                el.style.transition = 'opacity 0.2s';
+                setTimeout(() => el.remove(), 220);
+            }, 3800);
+        }
+
+        function toggleSidebar(open) {
+            document.getElementById('sidebar').classList.toggle('open', open);
+            document.getElementById('mobileBackdrop').classList.toggle('open', open);
+        }
+
+        function setTheme(theme) {
+            state.theme = theme;
+            document.documentElement.setAttribute('data-theme', theme);
+            document.getElementById('themeBtnAtolye').classList.toggle('active', theme === 'atolye');
+            document.getElementById('themeBtnKarbon').classList.toggle('active', theme === 'karbon');
+        }
+
+        function switchServer(id) {
+            if (state.isExecuting) {
+                showToast('Aktif kurulum tamamlanmadan sunucu değiştirilemez.');
+                renderChrome();
+                return;
+            }
+            state.activeServerId = id;
+            state.doctorIncident = null;
+            state.liveLogs = [];
+            state.queueTab = 'dryrun';
+            renderAll();
+            showToast(`${SERVERS[id].name} seçildi (${SERVERS[id].ip})`);
+        }
+
+        function navigate(page) {
+            state.activePage = page;
+            toggleSidebar(false);
+            renderAll();
+        }
+
+        // =========================================================================
+        // 6. CHROME RENDER (SIDEBAR & TOP BAR)
+        // =========================================================================
+        function renderChrome() {
+            const srv = getServer();
+            const q = getQueue();
+            const meta = PAGE_META[state.activePage];
+
+            // Server dropdown
+            const sel = document.getElementById('serverSelect');
+            sel.innerHTML = Object.values(SERVERS).map(s =>
+                `<option value="${s.id}" ${s.id === srv.id ? 'selected' : ''}>${s.name}</option>`
+            ).join('');
+
+            document.getElementById('sidebarServerMeta').innerHTML = `
+        <div class="server-meta-row"><span>IP</span><span class="server-meta-val">${srv.ip}:${srv.sshPort}</span></div>
+        <div class="server-meta-row"><span>OS</span><span class="server-meta-val">${srv.os}</span></div>
+        <div class="server-meta-row"><span>DONANIM</span><span class="server-meta-val">${srv.ramTotalGb}GB · ${srv.arch}</span></div>
+      `;
+
+            // Nav active state
+            document.querySelectorAll('.nav-item').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.page === state.activePage);
+            });
+
+            // Queue badges (Sidebar + Topbar)
+            const sbBadge = document.getElementById('sidebarQueueBadge');
+            sbBadge.textContent = `[ ${q.length} ]`;
+            sbBadge.classList.toggle('zero', q.length === 0);
+
+            const tbBtn = document.getElementById('topbarQueueBtn');
+            document.getElementById('topbarQueueCount').textContent = `[ ${q.length} ]`;
+            tbBtn.classList.toggle('has-items', q.length > 0);
+
+            // Topbar breadcrumb & SSH pill
+            document.getElementById('topPageIdx').textContent = meta.idx;
+            document.getElementById('topPageTitle').textContent = meta.title;
+            document.getElementById('topSshText').textContent = `SSHv2 · ${srv.user}@${srv.ip}:${srv.sshPort}`;
+        }
+
+        // =========================================================================
+        // 7. PAGE 01: GENEL BAKIŞ (ENVANTER)
+        // =========================================================================
+        function renderOverview() {
+            const srv = getServer();
+            const ramPct = Math.round((srv.ramUsedGb / srv.ramTotalGb) * 100);
+            const diskPct = Math.round((srv.diskUsedGb / srv.diskTotalGb) * 100);
+            const h = srv.hardening;
+            const hScore = [h.rootDisabled, h.keyOnly, h.ufwActive, h.fail2banActive].filter(Boolean).length;
+            const portMap = getOccupiedPortMap(srv);
+            const sortedPorts = Object.keys(portMap).map(Number).sort((a, b) => a - b);
+
+            return `
+        <div class="container">
+          <!-- Read-only confirmation strip -->
+          <div class="strip strip-protected">
+            <div style="display:flex;align-items:center;gap:10px;">
+              <span class="led led-ok"></span>
+              <div>
+                <div style="font-weight:600;font-size:13px;">Sıfırlamadan Algılama Aktif — Mevcut servisler ve veriler korunuyor.</div>
+                <div class="mono" style="font-size:11px;color:var(--ink-secondary);">${srv.name} (${srv.label}) · Salt-okunur SSH parmak izi doğrulandı.</div>
+              </div>
+            </div>
+            <button class="btn btn-sm" onclick="triggerRescan()">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M13.5 8a5.5 5.5 0 11-1.6-3.9M13.5 2.5v2.6h-2.6"/></svg>
+              <span>Yeniden Tara</span>
+            </button>
+          </div>
+          <div id="overviewScanTrack" class="scan-track"><div class="scan-runner"></div></div>
+
+          ${hScore === 0 ? `
+            <div class="strip strip-warn">
+              <div>
+                <div class="archivo" style="font-size:11px;color:var(--status-warn);">İLK GÜN ZIRHLAMA (DAY-0 HARDENING) GEREKLİ</div>
+                <div style="font-size:12.5px;margin-top:2px;">Root SSH girişi açık ve güvenlik duvarı kurulu değil. Sunucuyu internete açmadan önce temel zırhlamayı uygulayın.</div>
+              </div>
+              <button class="btn btn-primary btn-sm" onclick="queueMissingHardening()">Eksik Zırhlamayı Kuyruğa Ekle</button>
+            </div>
+          ` : ''}
+
+          <!-- 4 Crisp Metric Blocks -->
+          <div class="metric-grid">
+            <div class="metric-cell">
+              <span class="section-label" style="margin:0;">İŞLETİM SİSTEMİ & MİMARİ</span>
+              <span class="metric-val" style="font-size:14px;">${srv.os}</span>
+              <span class="metric-sub">${srv.arch} · ${srv.cpu}</span>
+            </div>
+
+            <div class="metric-cell">
+              <span class="section-label" style="margin:0;">BELLEK & SWAP</span>
+              <span class="metric-val">${srv.ramUsedGb} / ${srv.ramTotalGb} GB</span>
+              <div class="bar-track"><div class="bar-fill ${ramPct > 75 ? 'warn' : 'ok'}" style="width:${ramPct}%"></div></div>
+              <span class="metric-sub">Swap: ${srv.swapTotalGb > 0 ? srv.swapTotalGb + ' GB' : '0 MB (Yok)'}</span>
+            </div>
+
+            <div class="metric-cell">
+              <span class="section-label" style="margin:0;">DİSK KULLANIMI (/)</span>
+              <span class="metric-val">${srv.diskUsedGb} / ${srv.diskTotalGb} GB</span>
+              <div class="bar-track"><div class="bar-fill" style="width:${diskPct}%"></div></div>
+              <span class="metric-sub">%${diskPct} dolu · ${(srv.diskTotalGb - srv.diskUsedGb).toFixed(1)} GB boş</span>
+            </div>
+
+            <div class="metric-cell">
+              <span class="section-label" style="margin:0;">GÜVENLİK SKORU</span>
+              <span class="metric-val" style="color:${hScore === 4 ? 'var(--status-ok)' : hScore === 0 ? 'var(--status-err)' : 'var(--status-warn)'}">${hScore} / 4</span>
+              <div class="bar-track"><div class="bar-fill ${hScore === 4 ? 'ok' : hScore === 0 ? 'err' : 'warn'}" style="width:${(hScore / 4) * 100}%"></div></div>
+              <span class="metric-sub">${hScore === 4 ? 'Zırhlama Tamam' : 'Eksik adımlar var'}</span>
+            </div>
+          </div>
+
+          <!-- Two-column Lower Section -->
+          <div class="grid-2">
+            <!-- Installed Services -->
+            <div class="panel">
+              <div class="panel-header">
+                <span class="panel-title">ALGILANAN KURULU SERVİSLER (${srv.installed.length})</span>
+                <button class="btn btn-sm" onclick="navigate('catalog')">+ Paket Ekle</button>
+              </div>
+              ${srv.installed.length === 0 ? `
+                <div class="panel-body" style="color:var(--ink-secondary);font-size:12.5px;">
+                  Yalnızca temel işletim sistemi ve OpenSSH algılandı. Paket Kataloğu veya Yığın Profillerinden kuruluma başlayabilirsiniz.
+                </div>
+              ` : `
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>SERVİS</th>
+                      <th>SÜRÜM</th>
+                      <th>PORTLAR</th>
+                      <th>DURUM</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${srv.installed.map(s => `
+                      <tr>
+                        <td style="font-weight:600;">${s.name}</td>
+                        <td class="mono" style="color:var(--ink-secondary);">${s.version}</td>
+                        <td class="mono">${s.ports.length ? s.ports.join(', ') : '—'}</td>
+                        <td>
+                          <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                            <span class="tag tag-ok"><span class="led led-ok"></span>AKTİF</span>
+                            <span class="tag tag-protected">KORUNUYOR</span>
+                          </div>
+                        </td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              `}
+            </div>
+
+            <!-- Open Port Matrix & Hardening Checklist -->
+            <div style="display:flex;flex-direction:column;gap:16px;">
+              <div class="panel">
+                <div class="panel-header">
+                  <span class="panel-title">AÇIK PORT MATRİSİ (${sortedPorts.length})</span>
+                  <span class="mono" style="font-size:11px;color:var(--ink-muted);">ss -tulpn</span>
+                </div>
+                <div class="panel-body" style="display:flex;flex-wrap:wrap;gap:6px;">
+                  ${sortedPorts.map(p => `
+                    <span class="tag"><strong style="color:var(--ink-primary);">${p}/tcp</strong> → ${portMap[p]}</span>
+                  `).join('')}
+                </div>
+              </div>
+
+              <div class="panel">
+                <div class="panel-header">
+                  <span class="panel-title">İLK GÜN ZIRHLAMA (DAY-0)</span>
+                  <span class="mono" style="font-size:11px;font-weight:600;">${hScore}/4</span>
+                </div>
+                <div class="panel-body" style="display:flex;flex-direction:column;gap:8px;">
+                  ${renderHardeningRow('Root SSH Girişini Kapatma', h.rootDisabled)}
+                  ${renderHardeningRow('SSH Anahtar Zorunluluğu', h.keyOnly)}
+                  ${renderHardeningRow('UFW Güvenlik Duvarı Aktif', h.ufwActive)}
+                  ${renderHardeningRow('Fail2ban Kaba Kuvvet Koruması', h.fail2banActive)}
+                  ${hScore < 4 ? `
+                    <button class="btn btn-primary btn-full" style="margin-top:6px;" onclick="queueMissingHardening()">
+                      Eksik Zırhlamayı Kuyruğa Ekle
+                    </button>
+                  ` : ''}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+        }
+
+        function renderHardeningRow(label, ok) {
+            return `
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:6px 8px;border:1px solid var(--border-hairline);background:var(--bg-surface);border-radius:2px;">
+          <span style="font-size:12.5px;">${label}</span>
+          <span class="tag ${ok ? 'tag-ok' : 'tag-warn'}">${ok ? 'TAMAM' : 'EKSİK'}</span>
+        </div>
+      `;
+        }
+
+        function triggerRescan() {
+            const track = document.getElementById('overviewScanTrack');
+            if (track) track.classList.add('active');
+            setTimeout(() => {
+                if (track) track.classList.remove('active');
+                showToast(`${getServer().name} yeniden tarandı — değişiklik yok, tüm servisler sağlıklı.`);
+            }, 600);
+        }
+
+        function queueMissingHardening() {
+            addToQueue('hardening_day0', true);
+        }
+
+        // =========================================================================
+        // 8. PAGE 02: PAKET KATALOĞU
+        // =========================================================================
+        function renderCatalog() {
+            const srv = getServer();
+            const q = getQueue();
+            const occupied = getOccupiedPortMap(srv);
+            const cats = ['Tümü', 'Paneller', 'Web & Konteyner', 'Veritabanı', 'Güvenlik & Ağ'];
+
+            const filtered = CATALOG.filter(p => {
+                const matchCat = state.catalogCategory === 'Tümü' || p.category === state.catalogCategory;
+                const term = state.catalogSearch.toLowerCase();
+                const matchSearch = !term || p.name.toLowerCase().includes(term) || p.desc.toLowerCase().includes(term);
+                return matchCat && matchSearch;
+            });
+
+            return `
+        <div class="container">
+          <!-- Inline Queue Summary Bar -->
+          <div class="strip" style="background:var(--bg-surface);">
+            <div style="display:flex;align-items:center;gap:10px;">
+              <span class="led ${q.length > 0 ? 'led-accent' : 'led-ok'}"></span>
+              <span style="font-size:13px;">
+                ${q.length > 0
+                    ? `<strong>${srv.name}</strong> için kuyrukta <strong>${q.length} paket</strong> bekliyor.`
+                    : `<strong>${srv.name}</strong> için kurulum kuyruğu şu an boş.`}
+              </span>
+            </div>
+            <button class="btn ${q.length > 0 ? 'btn-primary' : ''} btn-sm" onclick="navigate('queue')">
+              Kuyruğu Aç [ ${q.length} ] →
+            </button>
+          </div>
+
+          <!-- Search & Category Filters -->
+          <div class="filter-bar">
+            <div class="pill-group">
+              ${cats.map(c => `
+                <button class="pill ${state.catalogCategory === c ? 'active' : ''}" onclick="setCatalogCategory('${c}')">${c}</button>
+              `).join('')}
+            </div>
+            <input
+              type="text"
+              class="input"
+              style="width:240px;"
+              placeholder="Paket ara (ör. Coolify, Redis)..."
+              value="${state.catalogSearch}"
+              oninput="state.catalogSearch = this.value; renderWorkspaceOnly();"
+            />
+          </div>
+
+          <!-- Package Grid -->
+          <div class="grid-3">
+            ${filtered.map(pkg => {
+                        const inst = isInstalled(srv, pkg.id);
+                        const inQueue = q.some(item => item.pkgId === pkg.id);
+                        const conflictPorts = !inst ? pkg.ports.filter(p => occupied[p]) : [];
+                        const lowRam = !inst && srv.ramTotalGb < pkg.minRamGb;
+
+                        return `
+                <div class="pkg-card ${inQueue ? 'queued' : ''}">
+                  <div class="pkg-card-top">
+                    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">
+                      <div>
+                        <div style="font-weight:700;font-size:14px;">${pkg.name}</div>
+                        <div class="mono" style="font-size:10.5px;color:var(--ink-muted);">${pkg.category} · ${pkg.version}</div>
+                      </div>
+                      <button class="btn btn-sm mono" style="padding:2px 6px;font-size:10px;" onclick="openYamlModal('${pkg.id}')">YAML</button>
+                    </div>
+
+                    <p style="font-size:12px;color:var(--ink-secondary);line-height:1.45;">${pkg.desc}</p>
+
+                    <div style="display:flex;flex-wrap:wrap;gap:5px;">
+                      <span class="tag">Min ${pkg.minRamGb}GB RAM</span>
+                      <span class="tag">Port: ${pkg.ports.length ? pkg.ports.join(', ') : 'Yok'}</span>
+                    </div>
+
+                    ${conflictPorts.length ? `
+                      <div class="strip strip-conflict" style="padding:6px 8px;font-size:11px;">
+                        <span class="mono" style="color:var(--status-err);font-weight:600;">PORT ÇAKIŞMASI: ${conflictPorts.join('/')} (${occupied[conflictPorts[0]]})</span>
+                      </div>
+                    ` : ''}
+
+                    ${lowRam ? `
+                      <div class="strip strip-warn" style="padding:6px 8px;font-size:11px;">
+                        <span class="mono" style="color:var(--status-warn);font-weight:600;">DÜŞÜK RAM: Min ${pkg.minRamGb}GB / Swap Önerilir</span>
+                      </div>
+                    ` : ''}
+                  </div>
+
+                  <div class="pkg-card-foot">
+                    ${inst ? `
+                      <span class="tag tag-protected" style="width:100%;justify-content:center;padding:6px;">MEVCUT (KORUNUYOR)</span>
+                    ` : inQueue ? `
+                      <button class="btn btn-sm" style="flex:1;" onclick="removeFromQueueByPkg('${pkg.id}')">Kuyrukta ✓ (Çıkar)</button>
+                      <button class="btn btn-primary btn-sm" onclick="navigate('queue')">Git →</button>
+                    ` : `
+                      <button class="btn btn-hard btn-sm btn-full" onclick="addToQueue('${pkg.id}')">+ Kuyruğa Ekle</button>
+                    `}
+                  </div>
+                </div>
+              `;
+                    }).join('')}
+          </div>
+        </div>
+      `;
+        }
+
+        function setCatalogCategory(cat) {
+            state.catalogCategory = cat;
+            renderAll();
+        }
+
+        function addToQueue(pkgId, prepend = false) {
+            const q = getQueue();
+            if (q.some(i => i.pkgId === pkgId)) {
+                showToast('Bu öğe zaten kuyrukta.', true);
+                return;
+            }
+            const def = getPkgDef(pkgId);
+            const item = {pkgId, altPorts: null, status: 'BEKLİYOR'};
+            if (prepend) q.unshift(item); else q.push(item);
+
+            renderAll();
+            flashQueueBadges();
+            showToast(`"${def.name}" kuyruğa eklendi`, true);
+        }
+
+        function removeFromQueueByPkg(pkgId) {
+            const q = getQueue();
+            const idx = q.findIndex(i => i.pkgId === pkgId);
+            if (idx > -1) q.splice(idx, 1);
+            renderAll();
+        }
+
+        function openYamlModal(pkgId) {
+            const p = getPkgDef(pkgId);
+            document.getElementById('yamlModalTitle').textContent = `REÇETE: ${p.name.toUpperCase()} (${p.id}.yaml)`;
+            document.getElementById('yamlModalCode').textContent =
+                `# ForgeSSH Idempotent Paket Reçetesi
+apiVersion: forgessh.local/v1
+kind: PackageRecipe
+metadata:
+  id: ${p.id}
+  name: "${p.name}"
+  version: "${p.version}"
+  category: "${p.category}"
+requirements:
+  min_ram_gb: ${p.minRamGb}
+  supported_os: ["ubuntu-22.04", "ubuntu-24.04", "debian-12"]
+network:
+  ports: [${p.ports.join(', ')}]
+execution:
+  idempotent_check: "command -v ${p.id} >/dev/null 2>&1"
+  install_cmd: |
+    ${p.cmd}
+  rollback_safe: true`;
+            document.getElementById('yamlModal').classList.add('open');
+        }
+
+        function closeYamlModal() {
+            document.getElementById('yamlModal').classList.remove('open');
+        }
+
+        // =========================================================================
+        // 9. PAGE 03: YIĞIN PROFİLLERİ (STACK BLUEPRINTS)
+        // =========================================================================
+        function renderBlueprints() {
+            const srv = getServer();
+            const occupied = getOccupiedPortMap(srv);
+
+            return `
+        <div class="container">
+          <div class="strip" style="background:var(--bg-surface);">
+            <div>
+              <div style="font-weight:600;">Dinamik Fark Analizi (Idempotent Diff)</div>
+              <div class="mono" style="font-size:11px;color:var(--ink-secondary);">Hedef: ${srv.name} — Kurulu paketler otomatik atlanır, yalnızca eksikler kuyruğa eklenir.</div>
+            </div>
+            <button class="btn btn-hard btn-sm" onclick="openBlueprintModal()">+ Özel Profil Oluştur</button>
+          </div>
+
+          <div class="grid-3">
+            ${BLUEPRINTS.map(bp => {
+                const missing = bp.packages.filter(id => !isInstalled(srv, id));
+                return `
+                <div class="panel" style="display:flex;flex-direction:column;justify-content:space-between;">
+                  <div>
+                    <div class="panel-header">
+                      <span class="panel-title">${bp.name}</span>
+                      <span class="mono" style="font-size:10.5px;color:var(--ink-muted);">${bp.packages.length} PAKET</span>
+                    </div>
+                    <div class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
+                      <p style="font-size:12px;color:var(--ink-secondary);">${bp.desc}</p>
+                      <div style="display:flex;flex-direction:column;gap:5px;">
+                        ${bp.packages.map(id => {
+                    const p = getPkgDef(id);
+                    const inst = isInstalled(srv, id);
+                    const conflict = !inst && p.ports.some(port => occupied[port]);
+                    return `
+                            <div style="display:flex;align-items:center;justify-content:space-between;padding:5px 8px;border:1px solid var(--border-hairline);background:var(--bg-surface);border-radius:2px;font-size:12px;">
+                              <span style="font-weight:500;">${p.name}</span>
+                              ${inst
+                            ? `<span class="tag tag-ok">ZATEN KURULU (ATLANACAK)</span>`
+                            : conflict
+                                ? `<span class="tag tag-err">PORT ÇAKIŞMASI</span>`
+                                : `<span class="tag tag-accent">KURULACAK</span>`
+                        }
+                            </div>
+                          `;
+                }).join('')}
+                      </div>
+                    </div>
+                  </div>
+                  <div class="pkg-card-foot">
+                    <button
+                      class="btn ${missing.length ? 'btn-primary' : ''} btn-full"
+                      ${missing.length === 0 ? 'disabled' : ''}
+                      onclick="queueBlueprint('${bp.id}')">
+                      ${missing.length === 0 ? 'Tüm Paketler Kurulu ✓' : `Eksikleri Kuyruğa Ekle (${missing.length} Paket)`}
+                    </button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+        }
+
+        function queueBlueprint(bpId) {
+            const srv = getServer();
+            const bp = BLUEPRINTS.find(b => b.id === bpId);
+            const q = getQueue();
+            let added = 0;
+            bp.packages.forEach(pkgId => {
+                if (!isInstalled(srv, pkgId) && !q.some(i => i.pkgId === pkgId)) {
+                    q.push({pkgId, altPorts: null, status: 'BEKLİYOR'});
+                    added++;
+                }
+            });
+            renderAll();
+            if (added > 0) {
+                flashQueueBadges();
+                showToast(`${bp.name}: ${added} eksik paket kuyruğa eklendi`, true);
+            } else {
+                showToast('Bu profildeki eksik paketler zaten kuyrukta.', true);
+            }
+        }
+
+        function openBlueprintModal() {
+            const box = document.getElementById('bpPkgCheckboxes');
+            box.innerHTML = CATALOG.map(p => `
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;">
+          <input type="checkbox" name="bpPkg" value="${p.id}" />
+          <span>${p.name}</span>
+        </label>
+      `).join('');
+            document.getElementById('bpNameInput').value = '';
+            document.getElementById('bpDescInput').value = '';
+            document.getElementById('blueprintModal').classList.add('open');
+        }
+
+        function closeBlueprintModal() {
+            document.getElementById('blueprintModal').classList.remove('open');
+        }
+
+        function handleCreateBlueprint(e) {
+            e.preventDefault();
+            const selected = Array.from(document.querySelectorAll('input[name="bpPkg"]:checked')).map(el => el.value);
+            if (selected.length === 0) {
+                showToast('En az bir paket seçmelisiniz.');
+                return;
+            }
+            BLUEPRINTS.unshift({
+                id: 'bp-custom-' + Date.now(),
+                name: document.getElementById('bpNameInput').value.trim(),
+                desc: document.getElementById('bpDescInput').value.trim(),
+                packages: selected
+            });
+            closeBlueprintModal();
+            renderAll();
+            showToast('Yeni yığın profili kaydedildi.');
+        }
+
+        // =========================================================================
+        // 10. PAGE 04: KURULUM KUYRUĞU (DEDICATED EXECUTION WORKSPACE)
+        // =========================================================================
+        function renderQueue() {
+            const srv = getServer();
+            const q = getQueue();
+
+            if (q.length === 0) {
+                return `
+          <div class="container">
+            <div class="panel">
+              <div class="panel-body" style="padding:48px 24px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:12px;">
+                <div class="mono" style="font-size:12px;color:var(--ink-muted);">[ 04 / KURULUM KUYRUĞU BOŞ ]</div>
+                <div style="font-size:16px;font-weight:700;">${srv.name} için bekleyen kurulum yok</div>
+                <p style="font-size:13px;color:var(--ink-secondary);max-width:440px;">
+                  Paket Kataloğundan tekil yazılımlar seçebilir veya Yığın Profillerinden eksik paketleri tek tıkla bu kuyruğa aktarabilirsiniz.
+                </p>
+                <div style="display:flex;gap:8px;margin-top:6px;">
+                  <button class="btn btn-primary" onclick="navigate('catalog')">02 / Paket Kataloğuna Git</button>
+                  <button class="btn" onclick="navigate('blueprints')">03 / Yığın Profilleri</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+            }
+
+            const conflicts = getQueueConflicts(srv, q);
+            const swapWarn = needsSwapWarning(srv, q);
+            const totalSec = q.reduce((acc, item) => acc + (getPkgDef(item.pkgId)?.durationSec || 15), 0);
+
+            const dryRunScript = [
+                `# ForgeSSH Dry-Run Planı — Hedef: ${srv.user}@${srv.ip}:${srv.sshPort}`,
+                `# Güvenlik: Mevcut ${srv.installed.length} servis dokunulmaz (idempotent)`,
+                ``
+            ];
+            q.forEach((item, idx) => {
+                const def = getPkgDef(item.pkgId);
+                const num = String(idx + 1).padStart(2, '0');
+                const ports = getEffectivePorts(item);
+                dryRunScript.push(`# [${num}] ${def.name} (${def.version})`);
+                if (item.altPorts) {
+                    dryRunScript.push(`export FORGESSH_ALT_PORTS="${item.altPorts.join(',')}"`);
+                }
+                dryRunScript.push(def.cmd);
+                if (ports.length) {
+                    dryRunScript.push(`ufw allow ${ports.join('/tcp ')}/tcp 2>/dev/null || true`);
+                }
+                dryRunScript.push('');
+            });
+
+            return `
+        <div class="container">
+          <div class="grid-2">
+            <!-- Left Column: Pre-flight Checks & Ordered Queue -->
+            <div style="display:flex;flex-direction:column;gap:14px;">
+              <!-- Port Conflict Banner -->
+              ${conflicts.map(c => `
+                <div class="strip strip-conflict" style="flex-direction:column;align-items:flex-start;gap:8px;">
+                  <div style="display:flex;align-items:center;gap:7px;">
+                    <span class="led led-err"></span>
+                    <span class="archivo" style="font-size:11px;color:var(--status-err);">PORT ÇAKIŞMASI ENGELLENDİ: ${c.pkgName}</span>
+                  </div>
+                  <div style="font-size:12.5px;">
+                    ${c.details.map(d => `<strong class="mono">${d.port}/tcp</strong> portu şu an <strong>${d.holder}</strong> tarafından kullanılıyor.`).join(' ')}
+                    Çakışma çözülmeden kurulum başlatılamaz.
+                  </div>
+                  <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                    <button class="btn btn-hard btn-sm" onclick="assignAltPorts(${c.index})">Alternatif Port Ata (8080/8443)</button>
+                    <button class="btn btn-sm" onclick="removeQueueIndex(${c.index})">Paketi Kuyruktan Çıkar</button>
+                  </div>
+                </div>
+              `).join('')}
+
+              <!-- Low RAM / Swap Banner -->
+              ${swapWarn ? `
+                <div class="strip strip-warn" style="flex-direction:column;align-items:flex-start;gap:8px;">
+                  <div style="display:flex;align-items:center;gap:7px;">
+                    <span class="led led-warn"></span>
+                    <span class="archivo" style="font-size:11px;color:var(--status-warn);">DÜŞÜK BELLEK / SWAP UYARISI (${srv.ramTotalGb} GB RAM · 0 MB SWAP)</span>
+                  </div>
+                  <div style="font-size:12.5px;">Kuyruktaki paketler mevcut RAM sınırını aşabilir. Kurulum öncesi 2 GB Swap alanı açmanız önerilir.</div>
+                  <button class="btn btn-primary btn-sm" onclick="addToQueue('swap_2gb', true)">+ 2 GB Swap Alanı Oluşturmayı Kuyruğun Başına Ekle</button>
+                </div>
+              ` : ''}
+
+              <!-- Ordered Queue Panel -->
+              <div class="panel">
+                <div class="panel-header">
+                  <span class="panel-title">YÜRÜTME SIRASI (${q.length} ADIM)</span>
+                  <span class="mono" style="font-size:11px;color:var(--ink-secondary);">Tahmini: ~${totalSec} sn</span>
+                </div>
+                <div style="display:flex;flex-direction:column;">
+                  ${q.map((item, idx) => {
+                const def = getPkgDef(item.pkgId);
+                const num = String(idx + 1).padStart(2, '0');
+                const ports = getEffectivePorts(item);
+                const statusCls = item.status === 'TAMAMLANDI' ? 'tag-ok' : item.status === 'ÇALIŞIYOR' ? 'tag-accent' : '';
+                return `
+                      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 14px;border-bottom:1px solid var(--border-hairline);">
+                        <div style="display:flex;align-items:flex-start;gap:10px;min-width:0;">
+                          <span class="mono" style="font-weight:700;color:var(--accent);font-size:12px;margin-top:1px;">${num}</span>
+                          <div>
+                            <div style="font-weight:600;font-size:13px;">${def.name}</div>
+                            <div class="mono" style="font-size:11px;color:var(--ink-secondary);display:flex;gap:8px;flex-wrap:wrap;margin-top:2px;">
+                              <span>Port: ${ports.length ? ports.join(', ') : 'Yok'}${item.altPorts ? ' (Özel)' : ''}</span>
+                              <span>· ~${def.durationSec}s</span>
+                            </div>
+                          </div>
+                        </div>
+                        <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
+                          <span class="tag ${statusCls}">${item.status}</span>
+                          <button class="btn btn-sm mono" style="padding:3px 6px;" ${idx === 0 || state.isExecuting ? 'disabled' : ''} onclick="moveQueueItem(${idx}, -1)" title="Yukarı Taşı">↑</button>
+                          <button class="btn btn-sm mono" style="padding:3px 6px;" ${idx === q.length - 1 || state.isExecuting ? 'disabled' : ''} onclick="moveQueueItem(${idx}, 1)" title="Aşağı Taşı">↓</button>
+                          <button class="btn btn-sm mono" style="padding:3px 7px;" ${state.isExecuting ? 'disabled' : ''} onclick="removeQueueIndex(${idx})" title="Kaldır">×</button>
+                        </div>
+                      </div>
+                    `;
+            }).join('')}
+                </div>
+              </div>
+            </div>
+
+            <!-- Right Column: Dry-Run Preview & Execution -->
+            <div class="panel" style="overflow:hidden;">
+              <div class="tab-bar">
+                <button class="tab-btn ${state.queueTab === 'dryrun' ? 'active' : ''}" onclick="state.queueTab='dryrun';renderAll();">Dry-Run Komut Planı</button>
+                <button class="tab-btn ${state.queueTab === 'live' ? 'active' : ''}" onclick="state.queueTab='live';renderAll();">Canlı Yürütme Logu</button>
+              </div>
+
+              ${state.queueTab === 'dryrun' ? `
+                <div style="background:var(--term-bg);color:var(--term-ink);padding:14px;font-family:'IBM Plex Mono',monospace;font-size:11.5px;line-height:1.55;max-height:360px;overflow:auto;">
+                  <pre style="white-space:pre-wrap;">${dryRunScript.join('\n')}</pre>
+                </div>
+              ` : `
+                <div id="liveExecLog" style="background:var(--term-bg);color:var(--term-ink);padding:14px;font-family:'IBM Plex Mono',monospace;font-size:11.5px;line-height:1.55;height:360px;overflow:auto;">
+                  ${state.liveLogs.length === 0
+                    ? `<div style="color:var(--term-muted);">Henüz yürütme başlatılmadı. Aşağıdaki butondan planı çalıştırabilirsiniz.</div>`
+                    : state.liveLogs.map(l => `<div style="color:${l.color || 'var(--term-ink)'}">${l.text}</div>`).join('')
+                }
+                </div>
+              `}
+
+              <div class="panel-body" style="border-top:1px solid var(--border-hairline);background:var(--bg-surface);display:flex;flex-direction:column;gap:8px;">
+                <button
+                  class="btn btn-primary btn-full"
+                  style="padding:10px 14px;font-family:'Archivo',sans-serif;letter-spacing:0.06em;"
+                  ${conflicts.length > 0 || state.isExecuting ? 'disabled' : ''}
+                  onclick="executeQueuePlan()">
+                  ${state.isExecuting ? 'SUNUCUDA ÇALIŞTIRILIYOR...' : 'PLANI SUNUCUDA ÇALIŞTIR'}
+                </button>
+                ${conflicts.length > 0 ? `
+                  <div class="mono" style="font-size:11px;color:var(--status-err);text-align:center;">
+                    Çözülmemiş ${conflicts.length} port çakışması nedeniyle yürütme kilitli.
+                  </div>
+                ` : `
+                  <div class="mono" style="font-size:11px;color:var(--ink-secondary);text-align:center;">
+                    SSHv2 üzerinden canlı akış · Mevcut servisler korunur.
+                  </div>
+                `}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+        }
+
+        function assignAltPorts(idx) {
+            const q = getQueue();
+            q[idx].altPorts = [8080, 8443];
+            renderAll();
+            showToast('Alternatif portlar (8080/8443) atandı, çakışma giderildi.');
+        }
+
+        function removeQueueIndex(idx) {
+            const q = getQueue();
+            q.splice(idx, 1);
+            renderAll();
+        }
+
+        function moveQueueItem(idx, dir) {
+            const q = getQueue();
+            const target = idx + dir;
+            if (target < 0 || target >= q.length) return;
+            [q[idx], q[target]] = [q[target], q[idx]];
+            renderAll();
+        }
+
+        function executeQueuePlan() {
+            const srv = getServer();
+            const q = getQueue();
+            if (!q.length || state.isExecuting) return;
+
+            state.isExecuting = true;
+            state.queueTab = 'live';
+            state.liveLogs = [
+                {text: `[SSH] ${srv.user}@${srv.ip}:${srv.sshPort} bağlantısı kuruldu.`, color: 'var(--term-muted)'},
+                {text: `[LOCK] Mevcut ${srv.installed.length} servis salt-okunur koruma altında.`, color: 'var(--term-ok)'}
+            ];
+            renderAll();
+
+            let stepIdx = 0;
+
+            function runNextStep() {
+                if (stepIdx >= q.length) {
+                    state.liveLogs.push({text: `\n[BAŞARILI] Tüm ${q.length} adım hatasız tamamlandı! Envanter güncellendi.`, color: 'var(--term-ok)'});
+                    state.isExecuting = false;
+                    // Clear completed queue after short pause so user sees TAMAMLANDI
+                    renderAll();
+                    showToast(`${srv.name} üzerinde ${q.length} adım başarıyla tamamlandı!`);
+                    setTimeout(() => {
+                        state.queues[srv.id] = [];
+                        renderAll();
+                    }, 1800);
+                    return;
+                }
+
+                const item = q[stepIdx];
+                const def = getPkgDef(item.pkgId);
+                item.status = 'ÇALIŞIYOR';
+                state.liveLogs.push({text: `\n==> [${String(stepIdx + 1).padStart(2, '0')}] ${def.name}`, color: 'var(--term-warn)'});
+                state.liveLogs.push({text: `$ ${def.cmd}`, color: 'var(--term-ink)'});
+                renderAll();
+                scrollLiveLog();
+
+                setTimeout(() => {
+                    item.status = 'TAMAMLANDI';
+                    state.liveLogs.push({text: `✓ ${def.name} doğrulandı ve aktif edildi.`, color: 'var(--term-ok)'});
+
+                    // Actually mutate server state!
+                    if (item.pkgId === 'swap_2gb') {
+                        srv.swapTotalGb = 2;
+                    } else if (item.pkgId === 'hardening_day0') {
+                        srv.hardening = {rootDisabled: true, keyOnly: true, ufwActive: true, fail2banActive: true};
+                        if (!isInstalled(srv, 'security_bundle')) {
+                            srv.installed.push({pkgId: 'security_bundle', name: 'UFW + Fail2ban', version: '0.36 / 1.0', ports: []});
+                        }
+                    } else {
+                        if (!isInstalled(srv, item.pkgId)) {
+                            srv.installed.push({
+                                pkgId: item.pkgId,
+                                name: def.name,
+                                version: def.version,
+                                ports: getEffectivePorts(item)
+                            });
+                        }
+                        if (item.pkgId === 'security_bundle') {
+                            srv.hardening.ufwActive = true;
+                            srv.hardening.fail2banActive = true;
+                        }
+                    }
+
+                    renderAll();
+                    scrollLiveLog();
+                    stepIdx++;
+                    setTimeout(runNextStep, 450);
+                }, 700);
+            }
+
+            setTimeout(runNextStep, 350);
+        }
+
+        function scrollLiveLog() {
+            const el = document.getElementById('liveExecLog');
+            if (el) el.scrollTop = el.scrollHeight;
+        }
+
+        // =========================================================================
+        // 11. PAGE 05: CANLI TERMİNAL & HATA DOKTORU
+        // =========================================================================
+        function ensureTermInit(srvId) {
+            if (!state.terminalLines[srvId]) {
+                const srv = SERVERS[srvId];
+                state.terminalLines[srvId] = [
+                    {type: 'muted', text: `ForgeSSH Etkileşimli SSHv2 Oturumu — ${srv.user}@${srv.ip}:${srv.sshPort} (${srv.os})`},
+                    {type: 'muted', text: `Kullanılabilir komutlar için 'help' yazın veya yukarıdaki kısayol çiplerini kullanın.`}
+                ];
+            }
+        }
+
+        function renderTerminal() {
+            const srv = getServer();
+            ensureTermInit(srv.id);
+            const lines = state.terminalLines[srv.id];
+            const promptStr = `${srv.user}@${srv.name}:${srv.user === 'root' ? '~#' : '~$'}`;
+            const quickCmds = ['ss -tulpn', 'free -m', 'docker ps', 'ufw status', 'uname -a'];
+
+            return `
+        <div class="container">
+          <!-- Quick Command Chips -->
+          <div class="filter-bar">
+            <div class="pill-group">
+              ${quickCmds.map(c => `<button class="pill mono" onclick="execTermCommand('${c}')">${c}</button>`).join('')}
+            </div>
+            <button class="btn btn-sm" onclick="execTermCommand('clear')">Ekranı Temizle</button>
+          </div>
+
+          <div class="terminal-split">
+            <!-- Left 65%: Recessed Matte Obsidian Terminal -->
+            <div class="term-well">
+              <div class="term-header">
+                <span>SSH · ${srv.user}@${srv.ip}:${srv.sshPort}</span>
+                <span>UTF-8 · xterm-256color</span>
+              </div>
+              <div id="termOutput" class="term-output" onclick="document.getElementById('termInput')?.focus()">
+                ${lines.map(l => {
+                if (l.type === 'cmd') return `<div><span style="color:var(--term-ok);">${promptStr}</span> ${l.text}</div>`;
+                if (l.type === 'err') return `<pre style="color:var(--term-err);white-space:pre-wrap;">${l.text}</pre>`;
+                if (l.type === 'ok') return `<pre style="color:var(--term-ok);white-space:pre-wrap;">${l.text}</pre>`;
+                if (l.type === 'muted') return `<div style="color:var(--term-muted);">${l.text}</div>`;
+                return `<pre style="color:var(--term-ink);white-space:pre-wrap;">${l.text}</pre>`;
+            }).join('')}
+              </div>
+              <form class="term-input-row" onsubmit="handleTermSubmit(event)">
+                <span style="color:var(--term-ok);">${promptStr}</span>
+                <input id="termInput" class="term-input" autocomplete="off" spellcheck="false" placeholder="Komut girin (help, ss -tulpn, free -m...)" onkeydown="handleTermKeydown(event)" />
+              </form>
+            </div>
+
+            <!-- Right 35%: Hata Doktoru -->
+            <div class="panel" style="display:flex;flex-direction:column;justify-content:space-between;">
+              <div>
+                <div class="panel-header">
+                  <div style="display:flex;align-items:center;gap:7px;">
+                    <span class="led ${state.doctorIncident && !state.doctorIncident.resolved ? 'led-err' : 'led-ok'}"></span>
+                    <span class="panel-title">HATA DOKTORU</span>
+                  </div>
+                  <span class="mono" style="font-size:10.5px;color:var(--ink-muted);">STDERR ANALİZ</span>
+                </div>
+
+                <div class="panel-body" style="display:flex;flex-direction:column;gap:12px;">
+                  ${state.doctorIncident ? `
+                    <div class="strip ${state.doctorIncident.resolved ? 'strip-protected' : 'strip-conflict'}" style="flex-direction:column;align-items:flex-start;gap:6px;">
+                      <span class="archivo" style="font-size:10.5px;color:${state.doctorIncident.resolved ? 'var(--status-ok)' : 'var(--status-err)'};">
+                        ${state.doctorIncident.resolved ? 'OLAY ÇÖZÜLDÜ ✓' : state.doctorIncident.title}
+                      </span>
+                      <div style="font-size:12px;"><strong>Neden Oldu?</strong> ${state.doctorIncident.reason}</div>
+                    </div>
+
+                    <div>
+                      <span class="section-label">ÖNERİLEN GÜVENLİ DÜZELTME</span>
+                      <pre class="mono" style="background:var(--term-bg);color:var(--term-ink);padding:10px;font-size:11px;border-radius:2px;white-space:pre-wrap;">${state.doctorIncident.fixCmd}</pre>
+                    </div>
+
+                    ${!state.doctorIncident.resolved ? `
+                      <button class="btn btn-primary btn-full" onclick="runDoctorFix()">Düzeltmeyi Terminalde Çalıştır</button>
+                    ` : ''}
+                  ` : `
+                    <p style="font-size:12.5px;color:var(--ink-secondary);line-height:1.5;">
+                      Terminal çıktısı canlı olarak izleniyor. Bir paket kurulumu veya <code class="mono">apt-get</code> işlemi hata verirse son 50 satır ayrıştırılır ve güvenli çözüm önerilir.
+                    </p>
+                  `}
+                </div>
+              </div>
+
+              <div class="pkg-card-foot">
+                <button class="btn btn-hard btn-full" onclick="simulateAptError()">Örnek Kurulum Hatasını Simüle Et</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+        }
+
+        function handleTermSubmit(e) {
+            e.preventDefault();
+            const inp = document.getElementById('termInput');
+            const cmd = inp.value.trim();
+            if (!cmd) return;
+            state.termCmdHistory.push(cmd);
+            state.termHistoryIdx = state.termCmdHistory.length;
+            execTermCommand(cmd);
+        }
+
+        function handleTermKeydown(e) {
+            if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (state.termHistoryIdx > 0) {
+                    state.termHistoryIdx--;
+                    e.target.value = state.termCmdHistory[state.termHistoryIdx] || '';
+                }
+            } else if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                if (state.termHistoryIdx < state.termCmdHistory.length - 1) {
+                    state.termHistoryIdx++;
+                    e.target.value = state.termCmdHistory[state.termHistoryIdx] || '';
+                } else {
+                    state.termHistoryIdx = state.termCmdHistory.length;
+                    e.target.value = '';
+                }
+            }
+        }
+
+        function execTermCommand(cmd) {
+            const srv = getServer();
+            ensureTermInit(srv.id);
+            const lines = state.terminalLines[srv.id];
+
+            if (cmd === 'clear') {
+                state.terminalLines[srv.id] = [];
+                renderAll();
+                return;
+            }
+
+            lines.push({type: 'cmd', text: cmd});
+            const c = cmd.toLowerCase();
+
+            if (c === 'help') {
+                lines.push({type: 'out', text: 'Komutlar: help, ss -tulpn, free -m, uname -a, docker ps, ufw status, ls, whoami, clear'});
+            } else if (c === 'whoami') {
+                lines.push({type: 'out', text: srv.user});
+            } else if (c === 'ls') {
+                lines.push({type: 'out', text: 'compose.yaml   backups/   .ssh/   forgessh-audit.log'});
+            } else if (c === 'uname -a') {
+                lines.push({type: 'out', text: `Linux ${srv.name} 6.8.0-49-generic #49 SMP ${srv.arch} GNU/Linux`});
+            } else if (c === 'free -m') {
+                const tot = srv.ramTotalGb * 1024;
+                const used = Math.round(srv.ramUsedGb * 1024);
+                lines.push({type: 'out', text: `               total        used        free\nMem:            ${tot}        ${used}        ${tot - used}\nSwap:           ${srv.swapTotalGb * 1024}           0        ${srv.swapTotalGb * 1024}`});
+            } else if (c === 'ss -tulpn') {
+                const pm = getOccupiedPortMap(srv);
+                const rows = Object.keys(pm).map(p => `LISTEN   0   511   0.0.0.0:${p}   0.0.0.0:*   users:(("${pm[p]}"))`);
+                lines.push({type: 'out', text: 'State    Recv-Q Send-Q Local Address:Port Peer Address:Port Process\n' + rows.join('\n')});
+            } else if (c === 'docker ps') {
+                if (isInstalled(srv, 'docker')) {
+                    lines.push({type: 'out', text: 'CONTAINER ID   IMAGE                STATUS          PORTS\n8f4a21c90b12   postgres:16-alpine   Up 9 days       127.0.0.1:5432->5432/tcp'});
+                } else {
+                    lines.push({type: 'err', text: 'bash: docker: komut bulunamadı'});
+                }
+            } else if (c === 'ufw status') {
+                lines.push({type: 'out', text: srv.hardening.ufwActive ? `Status: active\n${srv.sshPort}/tcp   ALLOW   Anywhere` : 'Status: inactive'});
+            } else {
+                lines.push({type: 'err', text: `bash: ${cmd}: komut bulunamadı (komut listesi için 'help')`});
+            }
+
+            renderAll();
+            setTimeout(() => {
+                const out = document.getElementById('termOutput');
+                if (out) out.scrollTop = out.scrollHeight;
+                document.getElementById('termInput')?.focus();
+            }, 15);
+        }
+
+        function simulateAptError() {
+            const srv = getServer();
+            ensureTermInit(srv.id);
+            state.terminalLines[srv.id].push(
+                {type: 'cmd', text: 'apt-get update && apt-get install -y docker-ce'},
+                {type: 'err', text: 'E: Could not get lock /var/lib/dpkg/lock-frontend. It is held by process 1842 (unattended-upgr)\nW: GPG error: https://download.docker.com/linux/ubuntu noble InRelease: NO_PUBKEY 7EA0A9C3F273FCD8'}
+            );
+            state.doctorIncident = {
+                title: 'DPKG KİLİDİ & EKSİK GPG ANAHTARI',
+                reason: 'Arka plandaki otomatik güncelleme (unattended-upgrades) dpkg kilidini tutuyor ve Docker deposunun GPG imza anahtarı eksik.',
+                fixCmd: 'flock /var/lib/dpkg/lock-frontend true && curl -fsSL https://download.docker.com/linux/ubuntu/gpg | gpg --dearmor -o /etc/apt/keyrings/docker.gpg && apt-get update',
+                resolved: false
+            };
+            renderAll();
+            setTimeout(() => {
+                const out = document.getElementById('termOutput');
+                if (out) out.scrollTop = out.scrollHeight;
+            }, 15);
+        }
+
+        function runDoctorFix() {
+            if (!state.doctorIncident) return;
+            const srv = getServer();
+            state.terminalLines[srv.id].push(
+                {type: 'cmd', text: state.doctorIncident.fixCmd},
+                {type: 'ok', text: '✓ Dpkg kilidi serbest bırakıldı, Docker GPG anahtarı doğrulandı ve paket listesi güncellendi.'}
+            );
+            state.doctorIncident.resolved = true;
+            renderAll();
+            showToast('Hata Doktoru düzeltmeyi terminalde başarıyla uyguladı.');
+        }
+
+        // =========================================================================
+        // 12. PAGE 06: KASA & AYARLAR
+        // =========================================================================
+        function renderVault() {
+            return `
+        <div class="container">
+          <div class="strip strip-protected">
+            <div>
+              <div style="font-weight:700;">Sıfır Güven (Zero-Trust) Yerel Kasa</div>
+              <div style="font-size:12.5px;color:var(--ink-secondary);">Sunucu IP'leri, SSH özel anahtarları ve kimlik bilgileri yalnızca bu cihazda AES-256-GCM ile şifrelenir. Sunucu verileri asla buluta gönderilmez.</div>
+            </div>
+            <span class="tag tag-ok">AES-256-GCM AKTİF</span>
+          </div>
+
+          <div class="grid-2-eq">
+            <!-- Stored SSH Keys -->
+            <div class="panel">
+              <div class="panel-header">
+                <span class="panel-title">KAYITLI SSH ANAHTARLARI</span>
+                <span class="mono" style="font-size:11px;color:var(--ink-muted);">~/.forgessh/vault.enc</span>
+              </div>
+              <table class="data-table">
+                <thead>
+                  <tr><th>ETİKET</th><th>TÜR</th><th>PARMAK İZİ</th></tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td style="font-weight:600;">Ana İş İstasyonu</td>
+                    <td class="mono">ed25519</td>
+                    <td class="mono" style="font-size:11px;color:var(--ink-secondary);">SHA256:9xK4mP2vQ8rT1...</td>
+                  </tr>
+                  <tr>
+                    <td style="font-weight:600;">Homelab Yedek</td>
+                    <td class="mono">ed25519</td>
+                    <td class="mono" style="font-size:11px;color:var(--ink-secondary);">SHA256:3bN7wL5zY0eA9...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <!-- Theme & Keyboard Shortcuts -->
+            <div class="panel">
+              <div class="panel-header">
+                <span class="panel-title">GÖRÜNÜM & KLAVYE KISAYOLLARI</span>
+                <span class="mono" style="font-size:11px;color:var(--ink-muted);">T = TEMA</span>
+              </div>
+              <div class="panel-body" style="display:flex;flex-direction:column;gap:14px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;">
+                  <span style="font-weight:600;font-size:13px;">Arayüz Teması</span>
+                  <div class="theme-toggle" style="width:190px;">
+                    <button class="theme-btn ${state.theme === 'atolye' ? 'active' : ''}" onclick="setTheme('atolye');renderAll();">ATÖLYE AÇIK</button>
+                    <button class="theme-btn ${state.theme === 'karbon' ? 'active' : ''}" onclick="setTheme('karbon');renderAll();">KARBON KOYU</button>
+                  </div>
+                </div>
+
+                <table class="data-table" style="border:1px solid var(--border-hairline);">
+                  <tbody>
+                    <tr><td class="mono" style="font-weight:600;">1 – 6</td><td>Sayfalar arasında anında geçiş</td></tr>
+                    <tr><td class="mono" style="font-weight:600;">Q</td><td>Kurulum Kuyruğuna (04) atla</td></tr>
+                    <tr><td class="mono" style="font-weight:600;">T</td><td>Atölye / Karbon temasını değiştir</td></tr>
+                    <tr><td class="mono" style="font-weight:600;">ESC</td><td>Açık pencereyi (Modal) kapat</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+        }
+
+        // =========================================================================
+        // 13. + SUNUCU BAĞLA MODAL LOGIC
+        // =========================================================================
+        function openConnectModal() {
+            document.getElementById('connectForm').style.display = 'flex';
+            document.getElementById('connectProgress').style.display = 'none';
+            document.getElementById('connectModal').classList.add('open');
+        }
+
+        function closeConnectModal() {
+            document.getElementById('connectModal').classList.remove('open');
+        }
+
+        function handleConnectSubmit(e) {
+            e.preventDefault();
+            const name = document.getElementById('connName').value.trim();
+            const ip = document.getElementById('connIp').value.trim();
+            const port = Number(document.getElementById('connPort').value) || 22;
+            const user = document.getElementById('connUser').value.trim();
+
+            document.getElementById('connectForm').style.display = 'none';
+            document.getElementById('connectProgress').style.display = 'flex';
+            const log = document.getElementById('connectLog');
+            log.textContent = '';
+
+            const lines = [
+                `[SSH] ${user}@${ip}:${port} el sıkışması başlatılıyor...`,
+                `[OK]  Ed25519 anahtarı yerel kasadan doğrulandı.`,
+                `[RO]  cat /etc/os-release -> Ubuntu 24.04.1 LTS (x86_64)`,
+                `[RO]  ss -tulpn -> Açık portlar: ${port}, 80, 443 (Nginx)`,
+                `[OK]  Sunucu sıfırlanmadan envantere eklendi.`
+            ];
+
+            let i = 0;
+            function tick() {
+                if (i >= lines.length) {
+                    const id = name.toLowerCase().replace(/[^a-z0-9-]/g, '-') + '-' + Math.floor(Math.random() * 90 + 10);
+                    SERVERS[id] = {
+                        id, name, label: 'Yeni Keşfedilen Sunucu',
+                        os: 'Ubuntu 24.04.1 LTS', arch: 'x86_64', cpu: '2 vCPU',
+                        ramTotalGb: 4, ramUsedGb: 1.1, swapTotalGb: 1,
+                        diskTotalGb: 50, diskUsedGb: 9.4, ip, sshPort: port, user,
+                        installed: [{pkgId: 'nginx', name: 'Nginx', version: '1.24.0', ports: [80, 443]}],
+                        hardening: {rootDisabled: true, keyOnly: true, ufwActive: false, fail2banActive: false}
+                    };
+                    state.queues[id] = [];
+                    state.activeServerId = id;
+                    state.activePage = 'overview';
+                    closeConnectModal();
+                    renderAll();
+                    showToast(`${name} salt-okunur tarama ile eklendi.`);
+                    return;
+                }
+                log.textContent += lines[i] + '\n';
+                i++;
+                setTimeout(tick, 340);
+            }
+            tick();
+        }
+
+        // =========================================================================
+        // 14. RENDER ORCHESTRATOR & KEYBOARD SHORTCUTS
+        // =========================================================================
+        function renderWorkspaceOnly() {
+            const ws = document.getElementById('workspace');
+            switch (state.activePage) {
+                case 'overview': ws.innerHTML = renderOverview(); break;
+                case 'catalog': ws.innerHTML = renderCatalog(); break;
+                case 'blueprints': ws.innerHTML = renderBlueprints(); break;
+                case 'queue': ws.innerHTML = renderQueue(); break;
+                case 'terminal': ws.innerHTML = renderTerminal(); break;
+                case 'vault': ws.innerHTML = renderVault(); break;
+            }
+        }
+
+        function renderAll() {
+            renderChrome();
+            renderWorkspaceOnly();
+        }
+
+        document.addEventListener('keydown', (e) => {
+            const tag = document.activeElement?.tagName;
+            if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+            if (e.key === 'Escape') {
+                closeYamlModal();
+                closeConnectModal();
+                closeBlueprintModal();
+                return;
+            }
+            const keyMap = {'1': 'overview', '2': 'catalog', '3': 'blueprints', '4': 'queue', '5': 'terminal', '6': 'vault'};
+            if (keyMap[e.key]) {
+                navigate(keyMap[e.key]);
+            } else if (e.key.toLowerCase() === 'q') {
+                navigate('queue');
+            } else if (e.key.toLowerCase() === 't') {
+                setTheme(state.theme === 'atolye' ? 'karbon' : 'atolye');
+                if (state.activePage === 'vault') renderAll();
+            }
+        });
+
+        window.onload = function () {
+            setTheme('atolye');
+            renderAll();
+        };
+    </script>
+</body>
+
+</html>

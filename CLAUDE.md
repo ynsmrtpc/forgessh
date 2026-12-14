@@ -1,0 +1,1 @@
+Her işe SPEC.md okuyarak başla. Anti-AI tasarım yasaklarını (neon, blur, mor palet, yuvarlak kart) asla ihlal etme. Faz onayı almadan sonraki faza geçme.
