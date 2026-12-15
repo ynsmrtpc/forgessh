@@ -86,17 +86,37 @@ jobs:
       - name: Install frontend dependencies
         run: bun install --frozen-lockfile
 
-      - name: Build & Upload Tauri Release
-        uses: tauri-apps/tauri-action@v0
+      # Optional macOS signing & notarization. Variables are exported only when the
+      # secret exists: an empty APPLE_CERTIFICATE makes Tauri attempt (and fail) codesigning.
+      - name: Configure macOS signing (if secrets are set)
+        if: matrix.name == 'macos'
+        shell: bash
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Optional macOS signing & notarization (used automatically when these secrets exist)
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -z "$APPLE_CERTIFICATE" ]; then
+            echo "No APPLE_CERTIFICATE secret: building an unsigned macOS bundle."
+            exit 0
+          fi
+          for v in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            if [ -n "${!v}" ]; then
+              {
+                echo "$v<<__FORGESSH_EOF__"
+                echo "${!v}"
+                echo "__FORGESSH_EOF__"
+              } >> "$GITHUB_ENV"
+            fi
+          done
+
+      - name: Build & Upload Tauri Release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tagName: v__VERSION__
           releaseName: "ForgeSSH v__VERSION__"
