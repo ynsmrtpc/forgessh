@@ -3,6 +3,9 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   AiDoctorDiagnosis,
   AiDoctorRequest,
+  AppUpdateCheck,
+  AppUpdateInstallResult,
+  AppUpdateProgressEvent,
   CronJobInput,
   CronOverview,
   DockerContainerAction,
@@ -275,4 +278,51 @@ export async function ipcFilesDelete(
   path: string
 ): Promise<void> {
   return invoke<void>("files_delete", { serverId, path });
+}
+
+export async function ipcGetAppVersion(): Promise<string> {
+  if (!isTauriRuntime()) return "0.1.0";
+  return invoke<string>("get_app_version");
+}
+
+export async function ipcCheckAppUpdate(): Promise<AppUpdateCheck> {
+  if (!isTauriRuntime()) {
+    return {
+      currentVersion: "0.1.0",
+      latestVersion: "0.1.0",
+      updateAvailable: false,
+      releaseName: "Web Preview",
+      releaseNotes: "",
+      publishedAt: null,
+      releaseUrl: "https://github.com/ynsmrtpc/forgessh/releases",
+      assetName: null,
+      assetDownloadUrl: null,
+      assetSizeBytes: null,
+      platform: "web-preview",
+      canAutoInstall: false,
+    };
+  }
+  return invoke<AppUpdateCheck>("check_app_update");
+}
+
+export async function ipcDownloadAndInstallUpdate(
+  downloadUrl: string,
+  assetName: string
+): Promise<AppUpdateInstallResult> {
+  if (!isTauriRuntime()) {
+    throw new Error("Uygulama içi güncelleme yalnızca masaüstü uygulamasında desteklenir.");
+  }
+  return invoke<AppUpdateInstallResult>("download_and_install_update", {
+    downloadUrl,
+    assetName,
+  });
+}
+
+export async function ipcListenAppUpdateProgress(
+  handler: (event: AppUpdateProgressEvent) => void
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) return () => {};
+  return listen<AppUpdateProgressEvent>("app-update-progress", (e) =>
+    handler(e.payload)
+  );
 }

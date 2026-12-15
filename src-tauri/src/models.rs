@@ -300,3 +300,39 @@ pub struct RemoteFileContent {
     pub content: String,
     pub size_bytes: u64,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppUpdateCheck {
+    pub current_version: String,
+    pub latest_version: String,
+    pub update_available: bool,
+    pub release_name: String,
+    pub release_notes: String,
+    pub published_at: Option<String>,
+    pub release_url: String,
+    pub asset_name: Option<String>,
+    pub asset_download_url: Option<String>,
+    pub asset_size_bytes: Option<u64>,
+    pub platform: String,
+    pub can_auto_install: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppUpdateProgressEvent {
+    pub stage: String,
+    pub downloaded_bytes: u64,
+    pub total_bytes: Option<u64>,
+    pub percent: Option<u8>,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppUpdateInstallResult {
+    pub mode: String,
+    pub file_path: String,
+    pub message: String,
+    pub will_exit: bool,
+}

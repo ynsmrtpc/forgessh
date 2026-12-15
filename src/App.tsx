@@ -8,6 +8,7 @@ import { FilesPage } from "./pages/FilesPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { ProfilesPage } from "./pages/ProfilesPage";
 import { QueuePage } from "./pages/QueuePage";
+import { SettingsPage } from "./pages/SettingsPage";
 import { SystemdPage } from "./pages/SystemdPage";
 import { TerminalPage } from "./pages/TerminalPage";
 import { VaultHardeningPage } from "./pages/VaultHardeningPage";
@@ -34,6 +35,7 @@ export default function App() {
       {activePage === "cron" && <CronPage />}
       {activePage === "systemd" && <SystemdPage />}
       {activePage === "files" && <FilesPage />}
+      {activePage === "settings" && <SettingsPage />}
     </AppShell>
   );
 }

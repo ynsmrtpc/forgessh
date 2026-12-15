@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use chrono::Utc;
 
 use crate::models::{InstalledSoftware, ListeningPort, RecipeSpec, ServerInventory};
@@ -22,10 +24,10 @@ pub async fn scan_server(
     let nproc_out = transport.exec("nproc").await?;
     let cpu_cores = nproc_out.stdout.trim().parse::<u32>().unwrap_or(0);
 
-    let free_out = transport.exec("free -m").await?;
+    let free_out = transport.exec("LC_ALL=C free -m").await?;
     let (ram_total_mb, ram_used_mb, swap_total_mb, swap_used_mb) = parse_free_m(&free_out.stdout);
 
-    let df_out = transport.exec("df -BG /").await?;
+    let df_out = transport.exec("LC_ALL=C df -BG /").await?;
     let (disk_total_gb, disk_used_gb) = parse_df_root(&df_out.stdout);
 
     let ss_out = transport.exec("ss -tulpn").await?;
@@ -36,7 +38,9 @@ pub async fn scan_server(
         if recipe.detect_cmd.trim().is_empty() {
             continue;
         }
-        if let Ok(detect_out) = transport.exec(&recipe.detect_cmd).await {
+        if let Ok(Ok(detect_out)) =
+            tokio::time::timeout(Duration::from_secs(10), transport.exec(&recipe.detect_cmd)).await
+        {
             if detect_out.exit_code == 0 {
                 let version = detect_out
                     .stdout

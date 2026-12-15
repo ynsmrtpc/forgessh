@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import {
   AlertIcon,
   AlertStrip,
@@ -56,6 +57,7 @@ export function OverviewPage() {
   const servers = useAppStore((s) => s.servers);
   const activeServerId = useAppStore((s) => s.activeServerId);
   const inventories = useAppStore((s) => s.inventories);
+  const inventoryErrors = useAppStore((s) => s.inventoryErrors);
   const scanningServerId = useAppStore((s) => s.scanningServerId);
   const refreshInventory = useAppStore((s) => s.refreshInventory);
   const setActivePage = useAppStore((s) => s.setActivePage);
@@ -64,6 +66,17 @@ export function OverviewPage() {
 
   const server =
     servers.find((item) => item.id === activeServerId) ?? servers[0];
+  const serverId = server?.id ?? "";
+  const inventory = serverId ? inventories[serverId] : undefined;
+  const inventoryError = serverId ? inventoryErrors[serverId] : undefined;
+  const isScanning = serverId ? scanningServerId === serverId : false;
+
+  useEffect(() => {
+    if (!serverId || inventory || isScanning || inventoryError) {
+      return;
+    }
+    void refreshInventory(serverId);
+  }, [serverId, inventory, isScanning, inventoryError, refreshInventory]);
 
   if (!server) {
     return (
@@ -124,9 +137,6 @@ export function OverviewPage() {
       </div>
     );
   }
-
-  const inventory = inventories[server.id];
-  const isScanning = scanningServerId === server.id;
 
   const osPrettyName = inventory?.osPrettyName ?? server.osLabel;
   const kernel = inventory?.kernel ?? "—";
@@ -229,6 +239,32 @@ export function OverviewPage() {
           </div>
         </div>
       </AlertStrip>
+
+      {inventoryError && (
+        <AlertStrip
+          variant="conflict"
+          right={
+            <Button
+              size="sm"
+              variant="default"
+              disabled={isScanning}
+              onClick={() => void refreshInventory(server.id)}
+            >
+              Tekrar Dene
+            </Button>
+          }
+        >
+          <AlertIcon size={16} className="shrink-0 text-status-err" />
+          <div className="min-w-0 text-[12.5px] text-ink">
+            <span className="font-semibold text-status-err">
+              Sunucu Keşfi Başarısız:
+            </span>{" "}
+            <span className="font-mono text-[12px] text-ink-secondary">
+              {inventoryError}
+            </span>
+          </div>
+        </AlertStrip>
+      )}
 
       {needsSwapWarning && (
         <AlertStrip

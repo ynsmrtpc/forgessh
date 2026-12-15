@@ -8,7 +8,7 @@ supported_os:
   - debian-12
 min_ram_mb: 128
 ports: []
-detect_cmd: "command -v ufw >/dev/null 2>&1 && sudo ufw status | head -n 1"
+detect_cmd: "command -v ufw >/dev/null 2>&1 && (sudo -n ufw status 2>/dev/null | head -n 1 || ufw --version 2>/dev/null | head -n 1)"
 install_steps:
   - "sudo apt-get update -qq"
   - "sudo DEBIAN_FRONTEND=noninteractive apt-get install -y ufw"

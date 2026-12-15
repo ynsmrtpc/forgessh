@@ -8,6 +8,7 @@ export {
   ArrowUpRightIcon,
   CheckIcon,
   ChevronDownIcon,
+  DownloadIcon,
   LayersIcon,
   LockIcon,
   PackageIcon,
@@ -15,6 +16,7 @@ export {
   QueueIcon,
   RefreshIcon,
   ServerIcon,
+  SettingsIcon,
   ShieldIcon,
   TerminalIcon,
 } from "./Icons";

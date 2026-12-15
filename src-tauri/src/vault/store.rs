@@ -50,22 +50,41 @@ pub struct LocalVault {
     vault_dir: PathBuf,
     key: [u8; KEY_LEN],
     entries: Vec<VaultEntry>,
+    fallback_in_memory: bool,
 }
 
 impl LocalVault {
     /// Varsayılan yerel veri dizininde (`forgessh/`) kasayı yükler veya başlatır.
     pub fn load_or_init() -> Self {
-        let vault_dir = default_vault_dir();
+        Self::load_or_init_with_dir(None)
+    }
+
+    /// Tercih edilen veri dizininde kasayı yükler; gerekiyorsa eski `forgessh/` dizininden tek seferlik taşır.
+    pub fn load_or_init_with_dir(preferred_dir: Option<PathBuf>) -> Self {
+        let legacy_dir = default_vault_dir();
+        let vault_dir = preferred_dir.unwrap_or_else(|| legacy_dir.clone());
+
+        migrate_legacy_vault_if_needed(&legacy_dir, &vault_dir);
+
         match Self::load_or_init_at(vault_dir.clone()) {
             Ok(vault) => vault,
             Err(err) => {
-                eprintln!("[ForgeSSH Vault] Kasa yüklenemedi ({err}), bellek içi yedek başlatılıyor.");
+                if vault_dir != legacy_dir {
+                    eprintln!(
+                        "[ForgeSSH Vault] Tercih edilen kasa dizini yüklenemedi ({err}), eski dizin deneniyor."
+                    );
+                    if let Ok(legacy_vault) = Self::load_or_init_at(legacy_dir.clone()) {
+                        return legacy_vault;
+                    }
+                }
+                eprintln!("[ForgeSSH Vault] Kasa yüklenemedi ({err}), salt-okunur bellek içi yedek başlatılıyor.");
                 let mut key = [0u8; KEY_LEN];
                 OsRng.fill_bytes(&mut key);
                 Self {
                     vault_dir,
                     key,
                     entries: Vec::new(),
+                    fallback_in_memory: true,
                 }
             }
         }
@@ -86,6 +105,7 @@ impl LocalVault {
                 vault_dir,
                 key,
                 entries,
+                fallback_in_memory: false,
             });
         }
 
@@ -93,6 +113,7 @@ impl LocalVault {
             vault_dir,
             key,
             entries: Vec::new(),
+            fallback_in_memory: false,
         };
         vault.persist()?;
         Ok(vault)
@@ -262,6 +283,12 @@ impl LocalVault {
     }
 
     fn persist(&self) -> Result<(), String> {
+        if self.fallback_in_memory {
+            return Err(
+                "Yerel kasa disk üzerinden yüklenemediği için kalıcı yazma devre dışı."
+                    .to_string(),
+            );
+        }
         fs::create_dir_all(&self.vault_dir)
             .map_err(|e| format!("Kasa dizini oluşturulamadı: {e}"))?;
 
@@ -312,6 +339,47 @@ fn default_vault_dir() -> PathBuf {
     dirs::data_local_dir()
         .unwrap_or_else(std::env::temp_dir)
         .join("forgessh")
+}
+
+fn migrate_legacy_vault_if_needed(legacy_dir: &Path, target_dir: &Path) {
+    if legacy_dir == target_dir {
+        return;
+    }
+
+    let target_vault = target_dir.join(VAULT_FILE_NAME);
+    let target_key = target_dir.join(KEY_FILE_NAME);
+    if target_vault.exists() || target_key.exists() {
+        return;
+    }
+
+    let legacy_vault = legacy_dir.join(VAULT_FILE_NAME);
+    let legacy_key = legacy_dir.join(KEY_FILE_NAME);
+    if !legacy_vault.exists() || !legacy_key.exists() {
+        return;
+    }
+
+    if let Err(err) = fs::create_dir_all(target_dir) {
+        eprintln!("[ForgeSSH Vault] Hedef kasa dizini oluşturulamadı ({err}).");
+        return;
+    }
+
+    let Ok(key_bytes) = fs::read(&legacy_key) else {
+        eprintln!("[ForgeSSH Vault] Eski kasa anahtarı okunamadı.");
+        return;
+    };
+    let Ok(vault_bytes) = fs::read(&legacy_vault) else {
+        eprintln!("[ForgeSSH Vault] Eski kasa dosyası okunamadı.");
+        return;
+    };
+
+    if let Err(err) = write_restricted_new_file(&target_key, &key_bytes) {
+        eprintln!("[ForgeSSH Vault] Taşıma sırasında anahtar yazılamadı ({err}).");
+        return;
+    }
+    if let Err(err) = write_restricted_file(&target_vault, &vault_bytes) {
+        eprintln!("[ForgeSSH Vault] Taşıma sırasında kasa yazılamadı ({err}).");
+        let _ = fs::remove_file(&target_key);
+    }
 }
 
 fn load_or_create_key(key_path: &Path) -> Result<[u8; KEY_LEN], String> {
@@ -547,5 +615,41 @@ mod tests {
         assert!(res.is_err());
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn migrates_legacy_vault_preserving_servers_and_credentials() {
+        let legacy_dir = temp_vault_dir("legacy");
+        let target_dir = temp_vault_dir("target");
+
+        let mut legacy = LocalVault::load_or_init_at(legacy_dir.clone()).expect("eski kasa başlatılabilmeli");
+        let created = legacy
+            .save_server(VaultServerInput {
+                id: None,
+                name: "prod-migrated".to_string(),
+                host: "192.168.10.25".to_string(),
+                port: 2222,
+                username: "admin".to_string(),
+                auth_kind: SshAuthKind::Password,
+                private_key_path: None,
+                password: Some("SuperSecret!99".to_string()),
+            })
+            .expect("sunucu eski kasaya kaydedilebilmeli");
+
+        migrate_legacy_vault_if_needed(&legacy_dir, &target_dir);
+
+        let migrated = LocalVault::load_or_init_at(target_dir.clone()).expect("taşınan kasa yüklenebilmeli");
+        let profiles = migrated.list_profiles();
+        assert_eq!(profiles.len(), 1);
+        assert_eq!(profiles[0].id, created.id);
+        assert_eq!(profiles[0].name, "prod-migrated");
+
+        let cfg = migrated
+            .get_connection_config(&created.id)
+            .expect("bağlantı bilgisi taşınmış olmalı");
+        assert_eq!(cfg.password.as_deref(), Some("SuperSecret!99"));
+
+        let _ = fs::remove_dir_all(&legacy_dir);
+        let _ = fs::remove_dir_all(&target_dir);
     }
 }

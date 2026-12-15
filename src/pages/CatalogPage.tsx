@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertIcon,
   AlertStrip,
@@ -12,6 +12,7 @@ import {
   QueueIcon,
   Tag,
 } from "../components/ui";
+import { isTauriRuntime } from "../lib/ipc";
 import type {
   QueueItem,
   RecipeSpec,
@@ -71,6 +72,9 @@ function formatConflictMessage(conflicts: RecipePortConflict[]): string {
 
 export function CatalogPage() {
   const recipes = useAppStore((s) => s.recipes);
+  const recipesLoading = useAppStore((s) => s.recipesLoading);
+  const recipesError = useAppStore((s) => s.recipesError);
+  const loadRecipes = useAppStore((s) => s.loadRecipes);
   const servers = useAppStore((s) => s.servers);
   const activeServerId = useAppStore((s) => s.activeServerId);
   const inventories = useAppStore((s) => s.inventories);
@@ -78,6 +82,17 @@ export function CatalogPage() {
   const addToQueue = useAppStore((s) => s.addToQueue);
   const removeFromQueue = useAppStore((s) => s.removeFromQueue);
   const setActivePage = useAppStore((s) => s.setActivePage);
+
+  useEffect(() => {
+    if (
+      isTauriRuntime() &&
+      recipes.length === 0 &&
+      !recipesLoading &&
+      !recipesError
+    ) {
+      void loadRecipes();
+    }
+  }, [recipes.length, recipesLoading, recipesError, loadRecipes]);
 
   const [selectedCategory, setSelectedCategory] = useState<string>("Tümü");
   const [searchQuery, setSearchQuery] = useState<string>("");
@@ -167,6 +182,32 @@ export function CatalogPage() {
         </div>
       </div>
 
+      {recipesError && (
+        <AlertStrip
+          variant="conflict"
+          right={
+            <Button
+              size="sm"
+              variant="default"
+              disabled={recipesLoading}
+              onClick={() => void loadRecipes()}
+            >
+              Tekrar Dene
+            </Button>
+          }
+        >
+          <AlertIcon size={15} className="shrink-0 text-status-err" />
+          <div className="min-w-0 text-[12.5px] text-ink">
+            <span className="font-semibold text-status-err">
+              Paket Reçeteleri Yüklenemedi:
+            </span>{" "}
+            <span className="font-mono text-[12px] text-ink-secondary">
+              {recipesError}
+            </span>
+          </div>
+        </AlertStrip>
+      )}
+
       <Panel>
         <PanelBody className="flex flex-col gap-3">
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
@@ -228,7 +269,13 @@ export function CatalogPage() {
         </PanelBody>
       </Panel>
 
-      {filteredRecipes.length === 0 ? (
+      {recipesLoading && recipes.length === 0 ? (
+        <Panel>
+          <PanelBody className="py-8 text-center font-mono text-[12px] text-ink-muted">
+            YAML reçeteleri yükleniyor...
+          </PanelBody>
+        </Panel>
+      ) : filteredRecipes.length === 0 ? (
         <Panel>
           <PanelBody className="flex flex-col items-start gap-3 py-6">
             <div className="font-mono text-[11px] uppercase tracking-[0.08em] text-ink-muted">

@@ -1,6 +1,7 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertIcon,
+  AlertStrip,
   ArrowRightIcon,
   Button,
   CheckIcon,
@@ -14,6 +15,7 @@ import {
   QueueIcon,
   Tag,
 } from "../components/ui";
+import { isTauriRuntime } from "../lib/ipc";
 import type { RecipeSpec, StackProfile } from "../lib/types";
 import { useAppStore } from "../store/useAppStore";
 
@@ -42,7 +44,21 @@ export function ProfilesPage() {
   const activeServerId = useAppStore((s) => s.activeServerId);
   const inventories = useAppStore((s) => s.inventories);
   const recipes = useAppStore((s) => s.recipes);
+  const recipesLoading = useAppStore((s) => s.recipesLoading);
+  const recipesError = useAppStore((s) => s.recipesError);
+  const loadRecipes = useAppStore((s) => s.loadRecipes);
   const profiles = useAppStore((s) => s.profiles);
+
+  useEffect(() => {
+    if (
+      isTauriRuntime() &&
+      recipes.length === 0 &&
+      !recipesLoading &&
+      !recipesError
+    ) {
+      void loadRecipes();
+    }
+  }, [recipes.length, recipesLoading, recipesError, loadRecipes]);
   const queue = useAppStore((s) => s.queue);
   const addToQueue = useAppStore((s) => s.addToQueue);
   const addStackProfile = useAppStore((s) => s.addStackProfile);
@@ -181,6 +197,32 @@ export function ProfilesPage() {
           </button>
         </div>
       </div>
+
+      {recipesError && (
+        <AlertStrip
+          variant="conflict"
+          right={
+            <Button
+              size="sm"
+              variant="default"
+              disabled={recipesLoading}
+              onClick={() => void loadRecipes()}
+            >
+              Tekrar Dene
+            </Button>
+          }
+        >
+          <AlertIcon size={15} className="shrink-0 text-status-err" />
+          <div className="min-w-0 text-[12.5px] text-ink">
+            <span className="font-semibold text-status-err">
+              Paket Reçeteleri Yüklenemedi:
+            </span>{" "}
+            <span className="font-mono text-[12px] text-ink-secondary">
+              {recipesError}
+            </span>
+          </div>
+        </AlertStrip>
+      )}
 
       <Panel>
         <PanelBody className="flex flex-wrap items-center justify-between gap-3 py-2.5">

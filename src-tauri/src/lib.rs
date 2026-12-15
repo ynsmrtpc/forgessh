@@ -9,19 +9,21 @@ pub mod planner;
 pub mod recipes;
 pub mod ssh;
 pub mod systemd;
+pub mod updater;
 pub mod vault;
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use tauri::{Emitter, State};
+use tauri::{Emitter, Manager, State};
 
 use crate::models::{
-    AiDoctorDiagnosis, AiDoctorRequest, CronJobInput, CronOverview, DockerOverview,
-    DockerRunRequest, DryRunPlan, HardeningConfig, InstallLogEvent, QueuePlanItem, RecipeSpec,
-    RemoteDirListing, RemoteFileContent, ServerInventory, ServerProfile, SystemdOverview,
-    VaultServerInput,
+    AiDoctorDiagnosis, AiDoctorRequest, AppUpdateCheck, AppUpdateInstallResult, CronJobInput,
+    CronOverview, DockerOverview, DockerRunRequest, DryRunPlan, HardeningConfig, InstallLogEvent,
+    QueuePlanItem, RecipeSpec, RemoteDirListing, RemoteFileContent, ServerInventory, ServerProfile,
+    SystemdOverview, VaultServerInput,
 };
 use crate::ssh::mock::MockSshTransport;
 use crate::ssh::pty::PtyManager;
@@ -35,6 +37,7 @@ pub struct AppState {
     pub inventories: Mutex<HashMap<String, ServerInventory>>,
     pub mock_mode: AtomicBool,
     pub pty_manager: PtyManager,
+    pub resource_dir: Option<PathBuf>,
 }
 
 impl Default for AppState {
@@ -56,6 +59,18 @@ impl AppState {
             inventories: Mutex::new(HashMap::new()),
             mock_mode: AtomicBool::new(mock_mode),
             pty_manager: PtyManager::new(),
+            resource_dir: None,
+        }
+    }
+
+    /// Tauri tarafından sağlanan veri ve kaynak dizinleriyle uygulama durumunu başlatır.
+    pub fn with_dirs(vault_dir: Option<PathBuf>, resource_dir: Option<PathBuf>) -> Self {
+        Self {
+            vault: Mutex::new(LocalVault::load_or_init_with_dir(vault_dir)),
+            inventories: Mutex::new(HashMap::new()),
+            mock_mode: AtomicBool::new(resolve_initial_mock_mode()),
+            pty_manager: PtyManager::new(),
+            resource_dir,
         }
     }
 }
@@ -125,7 +140,13 @@ async fn discover_with_state(state: &AppState, server_id: &str) -> Result<Server
             .map_err(|e| format!("Kasa kilidi hatası: {e}"))?;
         vault.get_connection_config(server_id)?
     };
-    let recipes = recipes::load_all_recipes()?;
+    let recipes = match recipes::load_all_recipes_from(state.resource_dir.as_deref()) {
+        Ok(loaded) => loaded,
+        Err(err) => {
+            eprintln!("[ForgeSSH Discovery] Reçeteler yüklenemedi, yalnızca sistem envanteri taranacak: {err}");
+            Vec::new()
+        }
+    };
     let is_mock = state.mock_mode.load(Ordering::Relaxed);
     let mut transport = make_transport(is_mock);
 
@@ -167,7 +188,7 @@ async fn execute_queue_with_state<F>(
 where
     F: FnMut(InstallLogEvent),
 {
-    let recipes = recipes::load_all_recipes()?;
+    let recipes = recipes::load_all_recipes_from(state.resource_dir.as_deref())?;
     let inventory = get_or_discover_inventory(state, server_id).await?;
     let plan = planner::build_dry_run_plan(&inventory, &items, &recipes);
 
@@ -209,6 +230,38 @@ struct PtyEmitBuffer {
 #[tauri::command]
 fn ping_backend() -> String {
     "forgessh-core-ready".to_string()
+}
+
+#[tauri::command]
+fn get_app_version() -> String {
+    updater::current_version()
+}
+
+#[tauri::command]
+async fn check_app_update() -> Result<AppUpdateCheck, String> {
+    updater::check_for_update().await
+}
+
+#[tauri::command]
+async fn download_and_install_update(
+    app: tauri::AppHandle,
+    download_url: String,
+    asset_name: String,
+) -> Result<AppUpdateInstallResult, String> {
+    let result = updater::download_and_install(&download_url, &asset_name, |event| {
+        let _ = app.emit("app-update-progress", event);
+    })
+    .await?;
+
+    if result.will_exit {
+        let app_clone = app.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(450)).await;
+            app_clone.exit(0);
+        });
+    }
+
+    Ok(result)
 }
 
 #[tauri::command]
@@ -261,8 +314,8 @@ async fn discover_server(state: State<'_, AppState>, server_id: String) -> Resul
 }
 
 #[tauri::command]
-fn load_recipes() -> Result<Vec<RecipeSpec>, String> {
-    recipes::load_all_recipes()
+fn load_recipes(state: State<'_, AppState>) -> Result<Vec<RecipeSpec>, String> {
+    recipes::load_all_recipes_from(state.resource_dir.as_deref())
 }
 
 #[tauri::command]
@@ -271,7 +324,7 @@ async fn build_dry_run_plan(
     server_id: String,
     items: Vec<QueuePlanItem>,
 ) -> Result<DryRunPlan, String> {
-    let recipes = recipes::load_all_recipes()?;
+    let recipes = recipes::load_all_recipes_from(state.resource_dir.as_deref())?;
     let inventory = get_or_discover_inventory(&state, &server_id).await?;
     Ok(planner::build_dry_run_plan(&inventory, &items, &recipes))
 }
@@ -592,9 +645,17 @@ async fn files_delete(
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .manage(AppState::new())
+        .setup(|app| {
+            let resource_dir = app.path().resource_dir().ok();
+            let vault_dir = app.path().app_local_data_dir().ok();
+            app.manage(AppState::with_dirs(vault_dir, resource_dir));
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             ping_backend,
+            get_app_version,
+            check_app_update,
+            download_and_install_update,
             get_mock_mode,
             set_mock_mode,
             list_servers,

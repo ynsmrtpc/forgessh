@@ -152,3 +152,21 @@ export function RefreshIcon(props: IconProps) {
     </TechnicalIcon>
   );
 }
+
+export function SettingsIcon(props: IconProps) {
+  return (
+    <TechnicalIcon {...props}>
+      <circle cx="8" cy="8" r="2.25" />
+      <path d="M8 2V3.5M8 12.5V14M2 8H3.5M12.5 8H14M3.75 3.75L4.85 4.85M11.15 11.15L12.25 12.25M12.25 3.75L11.15 4.85M4.85 11.15L3.75 12.25" />
+    </TechnicalIcon>
+  );
+}
+
+export function DownloadIcon(props: IconProps) {
+  return (
+    <TechnicalIcon {...props}>
+      <path d="M8 2.25V10.5M4.75 7.5L8 10.75L11.25 7.5" />
+      <path d="M2.5 13.25H13.5" />
+    </TechnicalIcon>
+  );
+}

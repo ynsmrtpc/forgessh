@@ -12,7 +12,8 @@ export type PageId =
   | "docker"
   | "cron"
   | "systemd"
-  | "files";
+  | "files"
+  | "settings";
 
 export interface NavItemSpec {
   id: PageId;
@@ -32,6 +33,7 @@ export const NAV_ITEMS: readonly NavItemSpec[] = [
   { id: "cron", index: "08", label: "Cron & Zamanlayıcı", shortTitle: "Cron Görevleri & Zamanlayıcı" },
   { id: "systemd", index: "09", label: "Systemd Servisler", shortTitle: "Systemd Servis & Journald Logları" },
   { id: "files", index: "10", label: "Dosya & Konfigürasyon", shortTitle: "Uzak Dosya & Konfigürasyon Editörü" },
+  { id: "settings", index: "11", label: "Ayarlar", shortTitle: "Uygulama Ayarları & Güncelleme" },
 ] as const;
 
 export type SshAuthKind = "key_file" | "password";
@@ -294,4 +296,34 @@ export interface RemoteFileContent {
   path: string;
   content: string;
   sizeBytes: number;
+}
+
+export interface AppUpdateCheck {
+  currentVersion: string;
+  latestVersion: string;
+  updateAvailable: boolean;
+  releaseName: string;
+  releaseNotes: string;
+  publishedAt?: string | null;
+  releaseUrl: string;
+  assetName?: string | null;
+  assetDownloadUrl?: string | null;
+  assetSizeBytes?: number | null;
+  platform: string;
+  canAutoInstall: boolean;
+}
+
+export interface AppUpdateProgressEvent {
+  stage: "downloading" | "installing" | "restarting" | "done" | "error" | string;
+  downloadedBytes: number;
+  totalBytes?: number | null;
+  percent?: number | null;
+  message: string;
+}
+
+export interface AppUpdateInstallResult {
+  mode: "auto_restart" | "opened_package" | "downloaded_only" | string;
+  filePath: string;
+  message: string;
+  willExit: boolean;
 }

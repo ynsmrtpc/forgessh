@@ -160,6 +160,8 @@ impl SshTransport for RusshTransport {
             .await
             .map_err(|e| SshError::CommandFailed(e.to_string()))?;
 
+        let _ = channel.eof().await;
+
         let mut stdout_bytes = Vec::new();
         let mut stderr_bytes = Vec::new();
         let mut exit_code: Option<i32> = None;

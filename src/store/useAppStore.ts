@@ -6,10 +6,14 @@ import {
   translate,
 } from "../lib/i18n";
 import {
+  ipcCheckAppUpdate,
   ipcDeleteServer,
   ipcDiscoverServer,
+  ipcDownloadAndInstallUpdate,
   ipcExecuteQueuePlan,
+  ipcGetAppVersion,
   ipcGetMockMode,
+  ipcListenAppUpdateProgress,
   ipcListenInstallLogs,
   ipcListServers,
   ipcLoadRecipes,
@@ -18,6 +22,8 @@ import {
   isTauriRuntime,
 } from "../lib/ipc";
 import type {
+  AppUpdateCheck,
+  AppUpdateProgressEvent,
   InstallLogEvent,
   Locale,
   PageId,
@@ -33,6 +39,37 @@ import type {
 
 const TOAST_DURATION_MS = 4500;
 const MAX_TERMINAL_LOG_LINES = 50;
+const THEME_STORAGE_KEY = "forgessh.theme";
+
+function detectInitialTheme(): ThemeMode {
+  try {
+    if (typeof localStorage !== "undefined") {
+      const stored = localStorage.getItem(THEME_STORAGE_KEY);
+      if (stored === "atolye" || stored === "karbon") {
+        return stored;
+      }
+    }
+  } catch {
+    // Ignore storage access errors in restricted contexts.
+  }
+  return "atolye";
+}
+
+function applyThemeAttribute(theme: ThemeMode): void {
+  if (typeof document !== "undefined") {
+    document.documentElement.setAttribute("data-theme", theme);
+  }
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(THEME_STORAGE_KEY, theme);
+    }
+  } catch {
+    // Ignore storage access errors in restricted contexts.
+  }
+}
+
+const initialTheme = detectInitialTheme();
+applyThemeAttribute(initialTheme);
 
 const initialLocale = detectSystemLocale();
 if (typeof document !== "undefined") {
@@ -41,17 +78,17 @@ if (typeof document !== "undefined") {
 
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
 
-function applyThemeAttribute(theme: ThemeMode): void {
-  if (typeof document !== "undefined") {
-    document.documentElement.setAttribute("data-theme", theme);
-  }
-}
-
 function clearToastTimer(): void {
   if (toastTimer !== null) {
     clearTimeout(toastTimer);
     toastTimer = null;
   }
+}
+
+function formatErrorMessage(err: unknown): string {
+  if (err instanceof Error && err.message.trim()) return err.message;
+  if (typeof err === "string" && err.trim()) return err;
+  return "Bilinmeyen bir hata oluştu.";
 }
 
 const EMPTY_TOAST: QueueToastState = {
@@ -76,9 +113,12 @@ export interface AppState {
   saveServer: (input: VaultServerInput) => Promise<ServerProfile>;
   deleteServer: (serverId: string) => Promise<void>;
   inventories: Record<string, ServerInventory>;
+  inventoryErrors: Record<string, string>;
   scanningServerId: string | null;
   refreshInventory: (serverId?: string) => Promise<ServerInventory | null>;
   recipes: RecipeSpec[];
+  recipesLoading: boolean;
+  recipesError: string | null;
   loadRecipes: () => Promise<RecipeSpec[]>;
   profiles: StackProfile[];
   addStackProfile: (profile: StackProfile) => void;
@@ -98,13 +138,22 @@ export interface AppState {
   executeQueue: () => Promise<void>;
   terminalLogBuffer: string[];
   appendTerminalLog: (line: string) => void;
+  appVersion: string;
+  updateCheck: AppUpdateCheck | null;
+  checkingUpdate: boolean;
+  updateError: string | null;
+  updateProgress: AppUpdateProgressEvent | null;
+  installingUpdate: boolean;
+  updateNotice: string | null;
+  checkForUpdates: (options?: { silent?: boolean }) => Promise<AppUpdateCheck | null>;
+  installAppUpdate: () => Promise<void>;
   bootstrap: () => Promise<void>;
   toast: QueueToastState;
   dismissToast: () => void;
 }
 
 export const useAppStore = create<AppState>((set, get) => ({
-  theme: "atolye",
+  theme: initialTheme,
   setTheme: (theme) => {
     applyThemeAttribute(theme);
     set({ theme });
@@ -152,11 +201,18 @@ export const useAppStore = create<AppState>((set, get) => ({
       const nextServers = exists
         ? state.servers.map((s) => (s.id === saved.id ? saved : s))
         : [...state.servers, saved];
+      const { [saved.id]: _staleInv, ...restInventories } = state.inventories;
+      const { [saved.id]: _staleErr, ...restErrors } = state.inventoryErrors;
       return {
         servers: nextServers,
         activeServerId: saved.id,
+        inventories: restInventories,
+        inventoryErrors: restErrors,
       };
     });
+    if (isTauriRuntime()) {
+      void get().refreshInventory(saved.id);
+    }
     return saved;
   },
   deleteServer: async (serverId) => {
@@ -164,6 +220,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     set((state) => {
       const nextServers = state.servers.filter((s) => s.id !== serverId);
       const { [serverId]: _removed, ...restInventories } = state.inventories;
+      const { [serverId]: _removedErr, ...restErrors } = state.inventoryErrors;
       const nextActiveId =
         state.activeServerId === serverId
           ? (nextServers[0]?.id ?? "")
@@ -171,17 +228,25 @@ export const useAppStore = create<AppState>((set, get) => ({
       return {
         servers: nextServers,
         inventories: restInventories,
+        inventoryErrors: restErrors,
         activeServerId: nextActiveId,
       };
     });
   },
   inventories: {},
+  inventoryErrors: {},
   scanningServerId: null,
   refreshInventory: async (serverId) => {
     const targetId = serverId ?? get().activeServerId;
     if (!targetId || !isTauriRuntime()) return null;
 
-    set({ scanningServerId: targetId });
+    set((state) => {
+      const { [targetId]: _prevErr, ...restErrors } = state.inventoryErrors;
+      return {
+        scanningServerId: targetId,
+        inventoryErrors: restErrors,
+      };
+    });
     try {
       const inv = await ipcDiscoverServer(targetId);
       if (inv) {
@@ -202,6 +267,12 @@ export const useAppStore = create<AppState>((set, get) => ({
         }));
       }
       return inv;
+    } catch (err) {
+      const message = formatErrorMessage(err);
+      set((state) => ({
+        inventoryErrors: { ...state.inventoryErrors, [targetId]: message },
+      }));
+      return null;
     } finally {
       if (get().scanningServerId === targetId) {
         set({ scanningServerId: null });
@@ -209,14 +280,24 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
   recipes: [],
+  recipesLoading: false,
+  recipesError: null,
   loadRecipes: async () => {
     if (!isTauriRuntime()) {
-      set({ recipes: [] });
+      set({ recipes: [], recipesLoading: false, recipesError: null });
       return [];
     }
-    const loaded = await ipcLoadRecipes();
-    set({ recipes: loaded });
-    return loaded;
+    set({ recipesLoading: true, recipesError: null });
+    try {
+      const loaded = await ipcLoadRecipes();
+      set({ recipes: loaded, recipesError: null });
+      return loaded;
+    } catch (err) {
+      set({ recipesError: formatErrorMessage(err) });
+      return [];
+    } finally {
+      set({ recipesLoading: false });
+    }
   },
   profiles: BUILT_IN_PROFILES,
   addStackProfile: (profile) =>
@@ -342,28 +423,125 @@ export const useAppStore = create<AppState>((set, get) => ({
       ),
     }));
   },
+  appVersion: "0.1.0",
+  updateCheck: null,
+  checkingUpdate: false,
+  updateError: null,
+  updateProgress: null,
+  installingUpdate: false,
+  updateNotice: null,
+  checkForUpdates: async (options) => {
+    if (get().checkingUpdate) return get().updateCheck;
+    const silent = Boolean(options?.silent);
+    set({
+      checkingUpdate: true,
+      ...(silent ? {} : { updateError: null, updateNotice: null }),
+    });
+    try {
+      const check = await ipcCheckAppUpdate();
+      set({
+        updateCheck: check,
+        appVersion: check.currentVersion || get().appVersion,
+        updateError: null,
+      });
+      return check;
+    } catch (err) {
+      if (!silent) {
+        set({ updateError: formatErrorMessage(err) });
+      }
+      return null;
+    } finally {
+      set({ checkingUpdate: false });
+    }
+  },
+  installAppUpdate: async () => {
+    const { updateCheck, installingUpdate } = get();
+    if (
+      installingUpdate ||
+      !updateCheck?.assetDownloadUrl ||
+      !updateCheck.assetName
+    ) {
+      return;
+    }
+
+    set({
+      installingUpdate: true,
+      updateError: null,
+      updateNotice: null,
+      updateProgress: {
+        stage: "downloading",
+        downloadedBytes: 0,
+        totalBytes: updateCheck.assetSizeBytes ?? null,
+        percent: 0,
+        message: `${updateCheck.assetName} indiriliyor...`,
+      },
+    });
+
+    let unlisten: (() => void) | null = null;
+    try {
+      unlisten = await ipcListenAppUpdateProgress((event) => {
+        set({ updateProgress: event });
+      });
+      const result = await ipcDownloadAndInstallUpdate(
+        updateCheck.assetDownloadUrl,
+        updateCheck.assetName
+      );
+      set({ updateNotice: result.message });
+    } catch (err) {
+      set({ updateError: formatErrorMessage(err) });
+    } finally {
+      if (unlisten) {
+        unlisten();
+      }
+      set({ installingUpdate: false });
+    }
+  },
   bootstrap: async () => {
     if (!isTauriRuntime()) {
       return;
     }
-    const [mockMode, loadedServers, loadedRecipes] = await Promise.all([
-      ipcGetMockMode(),
-      ipcListServers(),
-      ipcLoadRecipes(),
-    ]);
+    set({ recipesLoading: true });
+    const [mockResult, serversResult, recipesResult, versionResult] =
+      await Promise.allSettled([
+        ipcGetMockMode(),
+        ipcListServers(),
+        ipcLoadRecipes(),
+        ipcGetAppVersion(),
+      ]);
+
+    const mockMode =
+      mockResult.status === "fulfilled" ? mockResult.value : get().mockMode;
+    const loadedServers =
+      serversResult.status === "fulfilled" ? serversResult.value : get().servers;
+    const loadedRecipes =
+      recipesResult.status === "fulfilled" ? recipesResult.value : get().recipes;
+    const recipesError =
+      recipesResult.status === "rejected"
+        ? formatErrorMessage(recipesResult.reason)
+        : null;
+    const appVersion =
+      versionResult.status === "fulfilled" && versionResult.value
+        ? versionResult.value
+        : get().appVersion;
+
     const currentActive = get().activeServerId;
     const nextActiveId = loadedServers.some((s) => s.id === currentActive)
       ? currentActive
       : (loadedServers[0]?.id ?? "");
+
     set({
       mockMode,
       servers: loadedServers,
       recipes: loadedRecipes,
+      recipesLoading: false,
+      recipesError,
+      appVersion,
       activeServerId: nextActiveId,
     });
     if (nextActiveId) {
-      await get().refreshInventory(nextActiveId);
+      void get().refreshInventory(nextActiveId);
     }
+    void get().checkForUpdates({ silent: true });
   },
   toast: EMPTY_TOAST,
   dismissToast: () => {

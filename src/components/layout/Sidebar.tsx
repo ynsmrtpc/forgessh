@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useI18n } from "../../lib/i18n";
 import { NAV_ITEMS } from "../../lib/types";
 import { useAppStore } from "../../store/useAppStore";
-import { ChevronDownIcon, Led, LockIcon, PlusIcon } from "../ui";
+import { ChevronDownIcon, Led, LockIcon, PlusIcon, SettingsIcon } from "../ui";
 
 export interface SidebarProps {
   mobileOpen?: boolean;
@@ -11,7 +11,9 @@ export interface SidebarProps {
 
 export function Sidebar({ mobileOpen = false, onCloseMobile }: SidebarProps) {
   const theme = useAppStore((s) => s.theme);
-  const setTheme = useAppStore((s) => s.setTheme);
+  const toggleTheme = useAppStore((s) => s.toggleTheme);
+  const appVersion = useAppStore((s) => s.appVersion);
+  const updateCheck = useAppStore((s) => s.updateCheck);
   const activePage = useAppStore((s) => s.activePage);
   const setActivePage = useAppStore((s) => s.setActivePage);
   const servers = useAppStore((s) => s.servers);
@@ -19,7 +21,7 @@ export function Sidebar({ mobileOpen = false, onCloseMobile }: SidebarProps) {
   const setActiveServerId = useAppStore((s) => s.setActiveServerId);
   const queue = useAppStore((s) => s.queue);
   const queueFlashTick = useAppStore((s) => s.queueFlashTick);
-  const { locale, setLocale, t, nav } = useI18n();
+  const { t, nav } = useI18n();
 
   const [flashing, setFlashing] = useState(false);
 
@@ -62,7 +64,7 @@ export function Sidebar({ mobileOpen = false, onCloseMobile }: SidebarProps) {
               </span>
             </div>
             <span className="rounded-[2px] border border-hairline bg-surface px-[5px] py-[2px] font-mono text-[10px] font-semibold text-ink-secondary">
-              v0.1
+              v{appVersion}
             </span>
           </div>
 
@@ -153,6 +155,8 @@ export function Sidebar({ mobileOpen = false, onCloseMobile }: SidebarProps) {
             const isActive = activePage === item.id;
             const isQueue = item.id === "queue";
             const isTerminal = item.id === "terminal";
+            const isSettings = item.id === "settings";
+            const hasUpdate = Boolean(updateCheck?.updateAvailable);
 
             return (
               <button
@@ -201,92 +205,60 @@ export function Sidebar({ mobileOpen = false, onCloseMobile }: SidebarProps) {
                     }
                   />
                 )}
+
+                {isSettings && hasUpdate && (
+                  <Led
+                    variant="accent"
+                    title={t("sidebar.updateAvailable")}
+                  />
+                )}
               </button>
             );
           })}
         </nav>
       </div>
 
-      {/* Footer: Vault Strip + Language & Theme Switch */}
-      <div className="flex flex-col gap-[10px] border-t border-hairline bg-sidebar px-[14px] py-3">
+      {/* Footer: Vault Strip + Quick Theme & Settings Row */}
+      <div className="flex flex-col gap-2 border-t border-hairline bg-sidebar px-[14px] py-3">
         <div className="flex items-center gap-[6px] rounded-[2px] border border-hairline bg-surface px-2 py-[6px] font-mono text-[10px] font-medium text-ink-secondary">
           <LockIcon size={12} className="text-ink-secondary" />
           <span className="truncate">{t("sidebar.localVault")}</span>
         </div>
 
-        <div className="flex flex-col gap-[5px]">
-          <div className="flex items-center justify-between font-display text-[10px] font-bold uppercase tracking-[0.09em] text-ink-muted">
-            <span>{t("sidebar.lang")}</span>
-          </div>
-          <div
-            role="group"
-            aria-label={t("sidebar.langAria")}
-            className="grid grid-cols-2 overflow-hidden rounded-[2px] border border-hard bg-surface"
-          >
-            <button
-              type="button"
-              onClick={() => setLocale("tr")}
-              aria-pressed={locale === "tr"}
-              className={`cursor-pointer border-0 px-2 py-[6px] font-display text-[10px] font-bold uppercase tracking-[0.08em] transition-colors duration-100 ${
-                locale === "tr"
-                  ? "bg-ink text-card"
-                  : "bg-transparent text-ink-secondary hover:text-ink"
-              }`}
-            >
-              {t("sidebar.langTr")}
-            </button>
-            <button
-              type="button"
-              onClick={() => setLocale("en")}
-              aria-pressed={locale === "en"}
-              className={`cursor-pointer border-0 border-l border-hairline px-2 py-[6px] font-display text-[10px] font-bold uppercase tracking-[0.08em] transition-colors duration-100 ${
-                locale === "en"
-                  ? "bg-ink text-card"
-                  : "bg-transparent text-ink-secondary hover:text-ink"
-              }`}
-            >
-              {t("sidebar.langEn")}
-            </button>
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-[5px]">
-          <div className="flex items-center justify-between font-display text-[10px] font-bold uppercase tracking-[0.09em] text-ink-muted">
-            <span>{t("sidebar.theme")}</span>
-            <span className="rounded-[2px] border border-hairline bg-surface px-1 py-[1px] font-mono text-[9.5px] font-semibold text-ink-secondary">
-              [T]
-            </span>
-          </div>
-          <div
-            role="group"
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={toggleTheme}
             aria-label={t("sidebar.themeAria")}
-            className="grid grid-cols-2 overflow-hidden rounded-[2px] border border-hard bg-surface"
+            className="flex cursor-pointer items-center justify-between rounded-[2px] border border-hard bg-card px-2 py-[6px] font-display text-[10px] font-bold uppercase tracking-[0.07em] text-ink transition-colors duration-100 hover:bg-hover"
           >
-            <button
-              type="button"
-              onClick={() => setTheme("atolye")}
-              aria-pressed={theme === "atolye"}
-              className={`cursor-pointer border-0 px-2 py-[6px] font-display text-[10px] font-bold uppercase tracking-[0.08em] transition-colors duration-100 ${
-                theme === "atolye"
-                  ? "bg-ink text-card"
-                  : "bg-transparent text-ink-secondary hover:text-ink"
-              }`}
-            >
-              {t("sidebar.themeWorkshop")}
-            </button>
-            <button
-              type="button"
-              onClick={() => setTheme("karbon")}
-              aria-pressed={theme === "karbon"}
-              className={`cursor-pointer border-0 border-l border-hairline px-2 py-[6px] font-display text-[10px] font-bold uppercase tracking-[0.08em] transition-colors duration-100 ${
-                theme === "karbon"
-                  ? "bg-ink text-card"
-                  : "bg-transparent text-ink-secondary hover:text-ink"
-              }`}
-            >
-              {t("sidebar.themeCarbon")}
-            </button>
-          </div>
+            <span className="truncate">
+              {theme === "atolye"
+                ? t("sidebar.themeWorkshop")
+                : t("sidebar.themeCarbon")}
+            </span>
+            <span className="rounded-[2px] border border-hairline bg-surface px-1 py-[1px] font-mono text-[9.5px] font-semibold text-ink-secondary">
+              T
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleNavigate("settings")}
+            className={`flex cursor-pointer items-center justify-between gap-1.5 rounded-[2px] border px-2 py-[6px] font-display text-[10px] font-bold uppercase tracking-[0.07em] transition-colors duration-100 ${
+              activePage === "settings"
+                ? "border-hard bg-ink text-card"
+                : "border-hard bg-card text-ink hover:bg-hover"
+            }`}
+          >
+            <span className="inline-flex min-w-0 items-center gap-1.5">
+              <SettingsIcon size={12} />
+              <span className="truncate">{t("sidebar.settings")}</span>
+            </span>
+            {updateCheck?.updateAvailable && (
+              <Led variant="accent" title={t("sidebar.updateAvailable")} />
+            )}
+          </button>
         </div>
       </div>
     </aside>

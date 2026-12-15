@@ -11,7 +11,7 @@ ports:
   - 3000
   - 80
   - 443
-detect_cmd: "sudo docker service ls --format '{{.Name}}' 2>/dev/null | grep -qx 'dokploy' && echo 'dokploy-installed'"
+detect_cmd: "(docker service ls --format '{{.Name}}' 2>/dev/null || sudo -n docker service ls --format '{{.Name}}' 2>/dev/null) | grep -qx 'dokploy' && echo 'dokploy-installed'"
 install_steps:
   - "sudo apt-get update -qq"
   - "sudo apt-get install -y curl ca-certificates"

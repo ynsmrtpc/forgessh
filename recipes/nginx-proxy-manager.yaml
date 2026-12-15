@@ -11,7 +11,7 @@ ports:
   - 80
   - 81
   - 443
-detect_cmd: "test -f /opt/nginx-proxy-manager/docker-compose.yml && sudo docker ps --format '{{.Names}}' 2>/dev/null | grep -q 'nginx-proxy-manager' && echo 'npm-installed'"
+detect_cmd: "test -f /opt/nginx-proxy-manager/docker-compose.yml && (docker ps --format '{{.Names}}' 2>/dev/null || sudo -n docker ps --format '{{.Names}}' 2>/dev/null) | grep -q 'nginx-proxy-manager' && echo 'npm-installed'"
 install_steps:
   - "sudo apt-get update -qq"
   - "sudo apt-get install -y curl ca-certificates"
