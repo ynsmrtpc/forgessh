@@ -5,28 +5,61 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      platform:
+        description: "Which platform to (re)build. Assets are attached to the existing draft release of the same version."
+        type: choice
+        default: all
+        options:
+          - all
+          - macos
+          - windows
+          - linux
 
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
+  # Builds the matrix so a single platform can be re-run manually
+  # (e.g. when GitHub's macOS runner pool is saturated) without rebuilding the others.
+  matrix:
+    runs-on: ubuntu-latest
+    outputs:
+      include: ${{ steps.set.outputs.include }}
+    steps:
+      - id: set
+        shell: bash
+        env:
+          PLATFORM: ${{ inputs.platform || 'all' }}
+        run: |
+          all='[
+            {"name":"macos","os":"macos-latest","args":"--target universal-apple-darwin","rust_targets":"aarch64-apple-darwin,x86_64-apple-darwin"},
+            {"name":"linux","os":"ubuntu-22.04","args":"","rust_targets":""},
+            {"name":"windows","os":"windows-latest","args":"","rust_targets":""}
+          ]'
+          if [ "$PLATFORM" = "all" ]; then
+            include=$(echo "$all" | jq -c '.')
+          else
+            include=$(echo "$all" | jq -c --arg p "$PLATFORM" 'map(select(.name == $p))')
+          fi
+          echo "include=$include" >> "$GITHUB_OUTPUT"
+
   publish-tauri:
+    needs: matrix
+    name: publish-tauri (${{ matrix.name }})
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: macos-latest
-            args: "--target aarch64-apple-darwin"
-          - platform: macos-latest
-            args: "--target x86_64-apple-darwin"
-          - platform: ubuntu-22.04
-            args: ""
-          - platform: windows-latest
-            args: ""
+        include: ${{ fromJSON(needs.matrix.outputs.include) }}
 
-    runs-on: ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -36,15 +69,16 @@ jobs:
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+          targets: ${{ matrix.rust_targets }}
 
       - name: Rust cache
         uses: swatinem/rust-cache@v2
         with:
           workspaces: "./src-tauri -> target"
+          key: ${{ matrix.name }}
 
       - name: Install Linux Tauri dependencies
-        if: matrix.platform == 'ubuntu-22.04'
+        if: matrix.name == 'linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
@@ -56,7 +90,7 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Opsiyonel macOS imzalama & noterleştirme (GitHub Secrets tanımlıysa otomatik devreye girer)
+          # Optional macOS signing & notarization (used automatically when these secrets exist)
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
@@ -69,11 +103,14 @@ jobs:
           releaseBody: |
             ## ForgeSSH v__VERSION__
 
-            - **macOS (Apple Silicon & Intel):** `.dmg`
-            - **Windows:** `.msi` / `.exe`
-            - **Linux:** `.AppImage` / `.deb`
+            | Platform | File |
+            | :--- | :--- |
+            | macOS (Apple Silicon + Intel, universal) | `.dmg` |
+            | Windows 10/11 (x64) | `.msi` / `-setup.exe` |
+            | Linux (x64) | `.AppImage` / `.deb` / `.rpm` |
 
-            > Note: If macOS reports an unverified developer on unsigned builds, run `xattr -cr /Applications/ForgeSSH.app` after dragging to Applications.
+            > **macOS:** unsigned builds are blocked by Gatekeeper. After dragging the app to Applications run
+            > `xattr -cr /Applications/ForgeSSH.app` once.
           releaseDraft: true
           prerelease: false
           args: ${{ matrix.args }}

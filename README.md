@@ -1,100 +1,203 @@
-[Türkçe README](README.tr.md)
+<div align="center">
 
-# ForgeSSH — Local-First SSH Server Discovery & Orchestrator
+<img src="public/logo.png" alt="ForgeSSH logo" width="96" height="96">
 
-ForgeSSH is a local-first desktop SSH server discovery, package orchestration, and operations workshop built on **Tauri v2** (Rust) and **React 19** (TypeScript). It connects directly to Linux servers over SSH, performs non-destructive inventory discovery before making any changes, validates port and resource constraints via Dry-Run previews, and executes idempotent YAML-driven installations with live terminal and hardening workflows.
+# ForgeSSH
 
-Target platforms (MVP): **Ubuntu 22.04 / 24.04** and **Debian 12**.
+**Local-first SSH server discovery, package orchestration and hardening workbench for Linux servers.**
 
----
+Connect over SSH, see what is already on the box, preview every command with a dry-run, then install, harden and operate — from one desktop app, with no cloud in between.
 
-## Core Features
+[![Release](https://img.shields.io/github/v/release/ynsmrtpc/forgessh?include_prereleases&label=release)](https://github.com/ynsmrtpc/forgessh/releases)
+[![CI](https://github.com/ynsmrtpc/forgessh/actions/workflows/ci.yml/badge.svg)](https://github.com/ynsmrtpc/forgessh/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-2E6F40.svg)](LICENSE)
+![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-181816)
+![Tauri v2](https://img.shields.io/badge/Tauri-v2-24C8DB?logo=tauri&logoColor=white)
+![Rust](https://img.shields.io/badge/Rust-stable-000000?logo=rust)
+![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 
-| Module | Capability | Summary |
-| :--- | :--- | :--- |
-| `01` | **Overview & Inventory** | Non-destructive OS fingerprinting (`/etc/os-release`), kernel, architecture (`x86_64` / `ARM64`), live CPU/RAM/Swap/disk metrics, active listening ports (`ss -tulpn`), `detect_cmd` software discovery, and automatic Low-RAM Swap guard. |
-| `02` | **14 YAML Package Catalog** | Externalized `/recipes/*.yaml` definitions (`Docker`, `Docker Compose`, `Coolify`, `Dokploy`, `CasaOS`, `aaPanel`, `Nginx Proxy Manager`, `Caddy`, `PostgreSQL`, `Redis`, `UFW`, `Fail2ban`, `Tailscale`, `Node.js + Git`) with `INSTALLED` state badges and port collision checks. |
-| `03` | **Stack Profiles (Blueprints)** | Reusable server stack bundles. Computes an inventory diff against the selected host and queues only missing packages. |
-| `04` | **Install Queue, Dry-Run & Conflict Resolver** | Previews exact shell commands, required ports, and memory footprint prior to execution. Detects port collisions (such as `80`/`443` conflicts), offers port reassignment or removal, injects Swap if needed, and streams live monospace logs before refreshing inventory. Accessible from 3 points (Sidebar, Top Bar `Q`, and toast shortcut). |
-| `05` | **Live `xterm.js` PTY Terminal & Error Doctor** | Interactive full-PTY SSH terminal bridged between `xterm.js` and Rust `russh`. Optional Error Doctor captures the last 50 log lines on failure and queries a user-configured local (Ollama / LM Studio) or cloud LLM endpoint for diagnosis; suggested commands always require manual user approval. |
-| `06` | **AES-256-GCM Local Vault & Day-0 Hardening** | Local-only credential vault (`aes-gcm` encryption + OS storage) for host IPs, SSH keys, and passwords. Integrated Day-0 Hardening wizard queues SSH key deployment, `PermitRootLogin no`, password auth disable, custom SSH port, UFW baseline rules, Fail2ban, and unattended security updates. |
-| `07` | **Docker Container & Image Management** | Inspect, start/stop/restart, and manage running containers and pulled images directly on the target host. |
-| `08` | **Cron & Scheduler** | View, audit, and manage scheduled cron jobs across target servers. |
-| `09` | **Systemd Services & Journald** | Inspect `systemd` unit states, control service lifecycles, and stream filtered `journald` logs. |
-| `10` | **Remote File & Configuration Editor** | Browse, inspect, and edit remote server files and service configurations over SSH. |
+[Download](#download) · [Features](#features) · [Recipes](#recipes) · [Security](#security-model) · [Development](#development) · [Türkçe](README.tr.md)
+
+</div>
 
 ---
 
-## Architecture & Security Model
+## Why ForgeSSH?
 
-### Tech Stack
-- **Desktop Runtime:** Tauri v2 (`tauri`, `tokio`, `serde`, `serde_yaml`, `thiserror`)
-- **SSH Layer:** `russh` native Rust SSH client behind an `SshTransport` trait, paired with an isolated `MockSshTransport` mode for UI and integration testing
-- **Frontend:** React 19, TypeScript 5.7, Vite 6, Tailwind CSS 3, Zustand 5, `@xterm/xterm` 6 + `@xterm/addon-fit`
-- **Recipe Engine:** Declarative `/recipes/*.yaml` schema (`id`, `name`, `category`, `description`, `supported_os`, `min_ram_mb`, `ports`, `detect_cmd`, `install_steps`, `verify_cmd`, `rollback_cmd`) — zero installation scripts hardcoded in Rust or React
+Setting up a fresh VPS usually means a pile of copy-pasted shell snippets, guessing which ports are taken and hoping nothing breaks. ForgeSSH turns that into a visible, reviewable workflow:
 
-### Zero-Cloud Security Model
-- **100% Local Execution:** All SSH connections originate directly from the user's workstation. No telemetry, no relay servers, and no external control plane.
-- **Encrypted Credential Vault:** Private keys, passphrases, and server credentials are encrypted locally using **AES-256-GCM** (`aes-gcm`) and never leave the device.
-- **Explicit Execution Control:** Dry-Run plans and Error Doctor suggestions never auto-execute without explicit operator action.
+1. **Discover** — read-only inventory of the server: OS, kernel, architecture, CPU/RAM/disk, listening ports and already-installed software.
+2. **Plan** — pick packages or a stack profile; ForgeSSH computes what is missing and shows a dry-run with the exact commands, ports and memory needed.
+3. **Resolve** — port collisions (`80`/`443`, `5432`, …) and low-RAM hosts are detected before anything runs; you choose to reassign, drop or add swap.
+4. **Execute** — idempotent, YAML-defined install steps run with a live log stream, followed by verification and an inventory refresh.
+5. **Operate** — live PTY terminal, Docker, cron, systemd/journald and remote file editing on the same host.
 
----
+Everything runs from your workstation. There is no agent to install on the server, no account and no telemetry.
 
-## Design System & Localization
-
-ForgeSSH follows a **Swiss Industrial / Technical Manual** aesthetic (Braun / Teenage Engineering discipline):
-- **Dual Themes (`T` shortcut):**
-  - **ATÖLYE (Light, Default):** Archival stone canvas (`#F4F2EC` / `#EBE8DF`), carbon ink (`#181816`), `1px` structural hairlines (`#D6D2C7`).
-  - **KARBON (Dark):** Matte charcoal surface (`#141413` / `#1C1C1A`), off-white ink (`#ECEAE2`), `1px` borders (`#2E2E2B`).
-- **Functional Signals:** Signal Vermilion (`#D9411E`) for primary actions and queue focus, Matte Olive (`#2E6F40`) for healthy/installed states, Technical Ochre (`#B87A14`) for warnings/conflicts, and hazard stripes for critical alerts.
-- **Typography & Geometry:** `Archivo` headings, `IBM Plex Sans` UI copy, `IBM Plex Mono` (`tabular-nums`) for metrics, IPs, ports, logs, and terminal; strict `2px` border radius and `1px` grid lines.
-- **Automatic TR / EN Support:** Interface strings support Turkish and English localization with automatic detection and manual switching.
+**Supported targets (MVP):** Ubuntu 22.04 / 24.04 and Debian 12.
 
 ---
 
-## Keyboard Shortcuts
+## Download
 
-| Key | Action |
+Prebuilt installers are published on the [Releases](https://github.com/ynsmrtpc/forgessh/releases) page.
+
+| Platform | Package |
 | :--- | :--- |
-| `1` | Switch to `01 / Overview & Inventory` |
-| `2` | Switch to `02 / Package Catalog` |
-| `3` | Switch to `03 / Stack Profiles` |
-| `4` | Switch to `04 / Install Queue` |
-| `5` | Switch to `05 / Live Terminal` |
-| `6` | Switch to `06 / Vault & Hardening` |
-| `7` | Switch to `07 / Docker` |
-| `8` | Switch to `08 / Cron` |
-| `9` | Switch to `09 / Systemd` |
-| `0` | Switch to `10 / Remote Files` |
-| `Q` | Open / jump to Install Queue from anywhere |
-| `T` | Toggle theme (`ATÖLYE` / `KARBON`) |
+| macOS (Apple Silicon & Intel, universal) | `.dmg` |
+| Windows 10 / 11 (x64) | `.msi` or `-setup.exe` |
+| Linux (x64) | `.AppImage`, `.deb`, `.rpm` |
+
+> **macOS:** builds are not notarized yet. After moving the app to *Applications*, run
+> `xattr -cr /Applications/ForgeSSH.app` once to clear the Gatekeeper quarantine flag.
 
 ---
 
-## Setup & Development
+## Features
 
-### Prerequisites
-- [Bun](https://bun.sh/) (or Node.js)
-- [Rust](https://www.rust-lang.org/tools/install) (stable toolchain) and Tauri v2 system dependencies
+| # | Module | What it does |
+| :--- | :--- | :--- |
+| `01` | **Overview & Inventory** | Non-destructive OS fingerprinting (`/etc/os-release`), kernel, architecture (`x86_64` / `ARM64`), live CPU/RAM/swap/disk metrics, listening ports (`ss -tulpn`), installed-software detection via each recipe's `detect_cmd`, and a low-RAM swap guard. |
+| `02` | **Package Catalog** | 14 YAML recipes: Docker, Docker Compose, Coolify, Dokploy, CasaOS, aaPanel, Nginx Proxy Manager, Caddy, PostgreSQL, Redis, UFW, Fail2ban, Tailscale, Node.js + Git — with `INSTALLED` badges and port-collision warnings. |
+| `03` | **Stack Profiles** | Reusable server blueprints. Diffs the profile against the selected host and queues only what is missing. |
+| `04` | **Install Queue & Dry-Run** | Shows the exact commands, ports and memory footprint before execution. Resolves port conflicts (reassign or remove), injects a swap step when needed, streams live logs and refreshes inventory when done. Reachable from the sidebar, the `Q` key and toast shortcuts. |
+| `05` | **Live Terminal & Error Doctor** | Full PTY SSH terminal (`xterm.js` ↔ Rust `russh`). The optional Error Doctor sends the last 50 log lines of a failed step to an LLM endpoint you configure (Ollama, LM Studio or a cloud API). Suggested fixes never run without your approval. |
+| `06` | **Vault & Day-0 Hardening** | AES-256-GCM encrypted local vault for hosts, keys and passwords. Hardening wizard: SSH key deployment, `PermitRootLogin no`, password-auth off, custom SSH port, UFW baseline, Fail2ban, unattended security updates. |
+| `07` | **Docker** | List, start, stop and restart containers; inspect images on the target host. |
+| `08` | **Cron** | View, audit and manage scheduled jobs. |
+| `09` | **Systemd & Journald** | Unit states, service lifecycle control and filtered `journald` log streaming. |
+| `10` | **Remote Files** | Browse and edit remote files and service configuration over SSH. |
 
-### Commands
+The interface is available in **English and Turkish** (auto-detected, switchable at runtime) and ships with a light (**ATÖLYE**) and a dark (**KARBON**) theme.
 
-```bash
-# Install frontend dependencies
-bun install
+---
 
-# Run Tauri desktop app in development mode
-bun run tauri dev
+## Recipes
 
-# Type-check and build frontend bundle
-bun run build
+Installers are data, not code. Each package lives in [`recipes/`](recipes) as a declarative YAML file; nothing is hardcoded in Rust or React.
 
-# Run Rust backend unit and integration tests
-cargo test --manifest-path src-tauri/Cargo.toml
+```yaml
+id: redis
+name: Redis
+category: Database & Cache
+description: In-memory cache and data structure store.
+supported_os: [ubuntu-22.04, ubuntu-24.04, debian-12]
+min_ram_mb: 256
+ports: [6379]
+detect_cmd: "command -v redis-server >/dev/null 2>&1 && redis-server --version"
+install_steps:
+  - "sudo apt-get update -qq"
+  - "sudo DEBIAN_FRONTEND=noninteractive apt-get install -y redis-server"
+  - "sudo systemctl enable --now redis-server"
+verify_cmd: "redis-cli ping | grep -q PONG && sudo systemctl is-active redis-server"
+rollback_cmd: "sudo systemctl stop redis-server && sudo apt-get purge -y redis-server redis-tools"
+```
+
+| Field | Purpose |
+| :--- | :--- |
+| `detect_cmd` | Exit code `0` means the package is already installed, so the planner does not queue it again (idempotency). |
+| `ports` / `min_ram_mb` | Used by the dry-run to detect collisions and low-memory hosts. |
+| `install_steps` | Executed in order; the queue stops at the first failure. |
+| `verify_cmd` | Confirms the result after installation. |
+| `rollback_cmd` | Documents how to undo the install (stored with the recipe; not run automatically). |
+
+To add a package, drop a new `.yaml` file into `recipes/` and open a pull request.
+
+---
+
+## Security model
+
+- **100% local.** SSH sessions start on your machine and go straight to your server. No relay, no control plane, no telemetry.
+- **Encrypted vault.** Private keys, passphrases and credentials are encrypted with **AES-256-GCM** and never leave the device.
+- **Nothing runs implicitly.** Dry-run plans and Error Doctor suggestions always wait for explicit operator approval.
+- **Read before write.** Discovery is read-only; changes happen only through the install queue.
+
+---
+
+## Tech stack
+
+| Layer | Technology |
+| :--- | :--- |
+| Desktop runtime | Tauri v2, Tokio, Serde, `serde_yaml`, `thiserror` |
+| SSH | `russh` behind an `SshTransport` trait, with `MockSshTransport` for UI and integration tests |
+| Crypto | `aes-gcm` |
+| Frontend | React 19, TypeScript 5.7, Vite 6, Tailwind CSS 3, Zustand 5 |
+| Terminal | `@xterm/xterm` 6 + `@xterm/addon-fit` |
+
+```
+forgessh/
+├── recipes/          YAML package recipes (bundled with the app)
+├── src/              React frontend (pages, components, hooks, store)
+└── src-tauri/src/    Rust core
+    ├── ssh/          SshTransport trait, russh client, mock transport, PTY
+    ├── discovery/    inventory & fingerprinting
+    ├── planner/      dry-run, diff, conflict resolution
+    ├── recipes/      YAML recipe loader
+    ├── vault/        encrypted credential store
+    ├── hardening/    Day-0 hardening steps
+    ├── doctor/       Error Doctor (LLM diagnosis)
+    └── docker/ cron/ systemd/ files/
 ```
 
 ---
 
+## Keyboard shortcuts
+
+| Key | Action |
+| :--- | :--- |
+| `1` – `9`, `0` | Jump to modules `01` – `10` |
+| `Q` | Open the install queue from anywhere |
+| `T` | Toggle theme (ATÖLYE / KARBON) |
+
+---
+
+## Development
+
+**Requirements:** [Bun](https://bun.sh/) (or Node.js), the [Rust](https://www.rust-lang.org/tools/install) stable toolchain and the [Tauri v2 prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS.
+
+```bash
+bun install                                         # frontend dependencies
+bun run tauri dev                                   # run the desktop app in dev mode
+bun run build                                       # type-check + production frontend build
+cargo test --manifest-path src-tauri/Cargo.toml     # Rust unit & integration tests
+bun run tauri build                                 # build installers for the current OS
+```
+
+On Debian/Ubuntu you also need:
+
+```bash
+sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+```
+
+### Releasing
+
+Push a version tag (`git tag v0.1.1 && git push origin v0.1.1`). The **Release** workflow builds macOS (universal), Windows and Linux installers and attaches them to a draft release. If one platform fails or times out, re-run just that platform from *Actions → Release → Run workflow* by choosing it in the **platform** input; its files are added to the same draft.
+
+---
+
+## Contributing
+
+Issues and pull requests are welcome — especially new recipes and support for more distributions.
+
+1. Fork the repository and create a branch.
+2. Make sure `bun run build` and `cargo test --manifest-path src-tauri/Cargo.toml` pass.
+3. Open a pull request describing what changed and how you tested it.
+
+## Contributors
+
+<table>
+  <tr>
+    <td align="center">
+      <a href="https://github.com/ynsmrtpc">
+        <img src="https://github.com/ynsmrtpc.png?size=100" width="80" alt="ynsmrtpc"><br>
+        <sub><b>ynsmrtpc</b></sub>
+      </a>
+    </td>
+  </tr>
+</table>
+
 ## License
 
-This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
+Released under the [MIT License](LICENSE).
+
+<sub>Keywords: ssh client, ssh manager, server management, vps setup, server provisioning, devops, homelab, self-hosted, linux server, ubuntu, debian, docker, coolify, dokploy, caddy, ufw, fail2ban, server hardening, tauri, rust, react, desktop app.</sub>

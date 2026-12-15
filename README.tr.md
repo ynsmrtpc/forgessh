@@ -1,100 +1,203 @@
-[English README](README.md)
+<div align="center">
 
-# ForgeSSH — Yerel SSH Sunucu Keşif ve Orkestratör
+<img src="public/logo.png" alt="ForgeSSH logosu" width="96" height="96">
 
-ForgeSSH, **Tauri v2** (Rust) ve **React 19** (TypeScript) üzerine inşa edilmiş yerel öncelikli (local-first) bir SSH sunucu keşif, paket orkestrasyon ve operasyon atölyesidir. Sunuculara doğrudan SSH ile bağlanır, herhangi bir değişiklik yapmadan önce tahribatsız (non-destructive) envanter keşfi gerçekleştirir, port ve kaynak kısıtlarını Dry-Run ön izlemesiyle doğrular ve YAML tabanlı idempotent kurulumları canlı terminal ile zırhlama akışları eşliğinde yürütür.
+# ForgeSSH
 
-Hedef sistemler (MVP): **Ubuntu 22.04 / 24.04** ve **Debian 12**.
+**Linux sunucular için yerel öncelikli SSH keşif, paket orkestrasyonu ve zırhlama atölyesi.**
 
----
+SSH ile bağlan, sunucuda neyin kurulu olduğunu gör, her komutu Dry-Run ile önceden incele; sonra kur, zırhla ve yönet — tek bir masaüstü uygulamasından, araya bulut girmeden.
 
-## Temel Özellikler
+[![Sürüm](https://img.shields.io/github/v/release/ynsmrtpc/forgessh?include_prereleases&label=s%C3%BCr%C3%BCm)](https://github.com/ynsmrtpc/forgessh/releases)
+[![CI](https://github.com/ynsmrtpc/forgessh/actions/workflows/ci.yml/badge.svg)](https://github.com/ynsmrtpc/forgessh/actions/workflows/ci.yml)
+[![Lisans: MIT](https://img.shields.io/badge/lisans-MIT-2E6F40.svg)](LICENSE)
+![Platformlar](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-181816)
+![Tauri v2](https://img.shields.io/badge/Tauri-v2-24C8DB?logo=tauri&logoColor=white)
+![Rust](https://img.shields.io/badge/Rust-stable-000000?logo=rust)
+![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 
-| Modül | Yetenek | Teknik Özet |
-| :--- | :--- | :--- |
-| `01` | **Genel Bakış & Envanter** | `/etc/os-release` ile tahribatsız OS algılama, çekirdek, mimari (`x86_64` / `ARM64`), canlı CPU/RAM/Swap/disk metrikleri, açık portlar (`ss -tulpn`), `detect_cmd` ile kurulu yazılım tespiti ve otomatik Düşük RAM Swap koruması. |
-| `02` | **14 YAML Paket Kataloğu** | Harici `/recipes/*.yaml` reçeteleri (`Docker`, `Docker Compose`, `Coolify`, `Dokploy`, `CasaOS`, `aaPanel`, `Nginx Proxy Manager`, `Caddy`, `PostgreSQL`, `Redis`, `UFW`, `Fail2ban`, `Tailscale`, `Node.js + Git`), `KURULU` durum rozetleri ve port çakışma uyarıları. |
-| `03` | **Yığın Profilleri (Blueprints)** | Tekrar kullanılabilir sunucu yığın profilleri. Seçili sunucunun mevcut envanteriyle fark (diff) analizi yaparak yalnızca eksik paketleri kuyruğa ekler. |
-| `04` | **Kurulum Kuyruğu, Dry-Run & Port Çakışma Çözücü** | Çalıştırılacak komutları, açılacak portları ve RAM gereksinimini önceden şeffaf biçimde listeler. `80`/`443` gibi port çakışmalarını yakalayıp alternatif port atama veya çıkarma seçeneği sunar; gerekirse 1. sıraya Swap adımı ekler, canlı monospace log akışı sağlar ve bitişte envanteri yeniler. 3 noktadan erişilebilir (Sol menü, Üst çubuk `Q`, bildirim çubuğu). |
-| `05` | **Canlı `xterm.js` PTY Terminal & Hata Doktoru** | `xterm.js` ile Rust `russh` arasında tam yetkili interaktif SSH PTY terminali. Opsiyonel Hata Doktoru, hata anında son 50 satır logu yakalar ve kullanıcının tanımladığı yerel (Ollama / LM Studio) veya bulut LLM API'sine ileterek teşhis üretir; önerilen komutlar kullanıcı onayı olmadan asla çalıştırılmaz. |
-| `06` | **AES-256-GCM Yerel Kasa & İlk Gün Zırhlama** | Sunucu IP, SSH anahtarı ve parolalar için tamamen yerel şifreli kasa (`aes-gcm`). Day-0 Zırhlama sihirbazı; SSH anahtarı kopyalama, `PermitRootLogin no`, parola girişini kapatma, özel SSH portu, UFW varsayılan kuralları, Fail2ban ve otomatik güvenlik güncellemelerini tek akışta kuyruğa ekler. |
-| `07` | **Docker Konteyner & İmaj Yönetimi** | Hedef sunucudaki konteyner ve imajları listeleme, başlatma/durdurma/yeniden başlatma ve durum denetimi. |
-| `08` | **Cron & Zamanlayıcı** | Uzak sunucudaki zamanlanmış cron görevlerini görüntüleme, denetleme ve yönetme. |
-| `09` | **Systemd Servisler & Journald** | `systemd` birim durumlarını inceleme, servis yaşam döngüsü kontrolü ve filtrelenmiş `journald` günlük akışı. |
-| `10` | **Uzak Dosya & Konfigürasyon Editörü** | SSH üzerinden uzak sunucu dizinlerini gezme, servis yapılandırma dosyalarını okuma ve düzenleme. |
+[Kurulum dosyaları](#kurulum-dosyaları) · [Özellikler](#özellikler) · [Reçeteler](#reçeteler) · [Güvenlik](#güvenlik-modeli) · [Geliştirme](#geliştirme) · [English](README.md)
+
+</div>
 
 ---
 
-## Mimari ve Güvenlik Modeli
+## Neden ForgeSSH?
 
-### Teknoloji Yığını
-- **Masaüstü Kabuğu:** Tauri v2 (`tauri`, `tokio`, `serde`, `serde_yaml`, `thiserror`)
-- **SSH Katmanı:** `SshTransport` trait'i arkasında yerel `russh` SSH istemcisi ve arayüz/entegrasyon testleri için izole `MockSshTransport` modu
-- **Frontend:** React 19, TypeScript 5.7, Vite 6, Tailwind CSS 3, Zustand 5, `@xterm/xterm` 6 + `@xterm/addon-fit`
-- **Reçete Motoru:** Bildirimsel `/recipes/*.yaml` şeması (`id`, `name`, `category`, `description`, `supported_os`, `min_ram_mb`, `ports`, `detect_cmd`, `install_steps`, `verify_cmd`, `rollback_cmd`) — Rust veya React koduna gömülü kurulum komutu içermez
+Yeni bir VPS hazırlamak genelde kopyala-yapıştır komut yığını, hangi portun dolu olduğunu tahmin etmek ve bir şeyin bozulmamasını ummak demektir. ForgeSSH bunu görünür ve gözden geçirilebilir bir akışa çevirir:
 
-### Sıfır Bulut Güvenlik Modeli
-- **%100 Yerel Çalışma:** Tüm SSH oturumları doğrudan kullanıcının bilgisayarından açılır. Telemetri, aracı sunucu veya bulut kontrol düzlemi yoktur.
-- **Şifreli Yerel Kasa:** Özel anahtarlar, parolalar ve bağlantı bilgileri **AES-256-GCM** (`aes-gcm`) ile yerel cihazda şifrelenir ve dışarı aktarılmaz.
-- **Açık Operatör Onayı:** Dry-Run planları ve Hata Doktoru önerileri operatör onayı olmadan otomatik yürütülmez.
+1. **Keşfet** — sunucunun salt okunur envanteri: işletim sistemi, çekirdek, mimari, CPU/RAM/disk, dinlenen portlar ve kurulu yazılımlar.
+2. **Planla** — paket ya da yığın profili seç; ForgeSSH eksik olanı hesaplar, çalışacak komutları, açılacak portları ve gereken belleği Dry-Run ile gösterir.
+3. **Çöz** — port çakışmaları (`80`/`443`, `5432` …) ve düşük RAM'li sunucular hiçbir şey çalışmadan yakalanır; portu değiştirmeyi, paketi çıkarmayı ya da swap eklemeyi sen seçersin.
+4. **Uygula** — YAML ile tanımlı idempotent kurulum adımları canlı log akışıyla çalışır, ardından doğrulama yapılır ve envanter yenilenir.
+5. **Yönet** — aynı sunucuda canlı PTY terminal, Docker, cron, systemd/journald ve uzak dosya düzenleme.
 
----
+Her şey kendi bilgisayarından çalışır. Sunucuya ajan kurulmaz; hesap ve telemetri yoktur.
 
-## Tasarım Sistemi ve Dil Desteği
-
-ForgeSSH, **İsviçre Endüstriyel / Teknik Kullanım Kılavuzu** estetiğini (Braun / Teenage Engineering disiplini) uygular:
-- **Çift Tema (`T` kısayolu):**
-  - **ATÖLYE (Varsayılan Açık Tema):** Sıcak arşiv taşı zemin (`#F4F2EC` / `#EBE8DF`), kömür mürekkep (`#181816`), `1px` kılcal sınırlar (`#D6D2C7`).
-  - **KARBON (Koyu Tema):** Mat kömür zemin (`#141413` / `#1C1C1A`), kırık beyaz mürekkep (`#ECEAE2`), `1px` sınır çizgileri (`#2E2E2B`).
-- **İşlevsel Renkler:** Ana aksiyon ve kuyruk için Sinyal Vermilyonu (`#D9411E`), sağlıklı/kurulu durumlar için Mat Zeytin (`#2E6F40`), uyarı ve port çakışmaları için Teknik Okr (`#B87A14`) ve kritik uyarılarda taramalı uyarı bandı.
-- **Tipografi ve Geometri:** Başlıklarda `Archivo`, arayüzde `IBM Plex Sans`, metrik/IP/port/terminal/loglarda `IBM Plex Mono` (`tabular-nums`); keskin `2px` köşe yarıçapı ve `1px` ızgara çizgileri.
-- **TR / EN Otomatik Dil Desteği:** Sistem dilini otomatik algılar ve Türkçe / İngilizce arasında anlık geçiş sunar.
+**Desteklenen hedefler (MVP):** Ubuntu 22.04 / 24.04 ve Debian 12.
 
 ---
 
-## Klavye Kısayolları
+## Kurulum dosyaları
 
-| Tuş | İşlev |
+Hazır kurulum dosyaları [Releases](https://github.com/ynsmrtpc/forgessh/releases) sayfasında yayımlanır.
+
+| Platform | Paket |
 | :--- | :--- |
-| `1` | `01 / Genel Bakış & Envanter` sayfasına geç |
-| `2` | `02 / Paket Kataloğu` sayfasına geç |
-| `3` | `03 / Yığın Profilleri` sayfasına geç |
-| `4` | `04 / Kurulum Kuyruğu` sayfasına geç |
-| `5` | `05 / Canlı Terminal` sayfasına geç |
-| `6` | `06 / Kasa & Zırhlama` sayfasına geç |
-| `7` | `07 / Docker Yönetimi` sayfasına geç |
-| `8` | `08 / Cron & Zamanlayıcı` sayfasına geç |
-| `9` | `09 / Systemd & Journald` sayfasına geç |
-| `0` | `10 / Uzak Dosya Editörü` sayfasına geç |
-| `Q` | Kurulum Kuyruğunu her ekrandan aç |
-| `T` | Tema değiştir (`ATÖLYE` / `KARBON`) |
+| macOS (Apple Silicon ve Intel, universal) | `.dmg` |
+| Windows 10 / 11 (x64) | `.msi` veya `-setup.exe` |
+| Linux (x64) | `.AppImage`, `.deb`, `.rpm` |
+
+> **macOS:** Derlemeler henüz noterden geçirilmedi. Uygulamayı *Applications* klasörüne taşıdıktan sonra
+> Gatekeeper karantinasını kaldırmak için bir kez `xattr -cr /Applications/ForgeSSH.app` çalıştır.
 
 ---
 
-## Kurulum ve Çalıştırma
+## Özellikler
 
-### Gereksinimler
-- [Bun](https://bun.sh/) (veya Node.js)
-- [Rust](https://www.rust-lang.org/tools/install) (stable araç zinciri) ve Tauri v2 sistem bağımlılıkları
+| # | Modül | Ne yapar |
+| :--- | :--- | :--- |
+| `01` | **Genel Bakış & Envanter** | `/etc/os-release` ile tahribatsız işletim sistemi tespiti, çekirdek, mimari (`x86_64` / `ARM64`), canlı CPU/RAM/swap/disk metrikleri, açık portlar (`ss -tulpn`), reçetelerin `detect_cmd` komutuyla kurulu yazılım tespiti ve düşük RAM swap koruması. |
+| `02` | **Paket Kataloğu** | 14 YAML reçete: Docker, Docker Compose, Coolify, Dokploy, CasaOS, aaPanel, Nginx Proxy Manager, Caddy, PostgreSQL, Redis, UFW, Fail2ban, Tailscale, Node.js + Git — `KURULU` rozetleri ve port çakışma uyarılarıyla. |
+| `03` | **Yığın Profilleri** | Tekrar kullanılabilir sunucu şablonları. Profili seçili sunucuyla karşılaştırır, yalnızca eksikleri kuyruğa ekler. |
+| `04` | **Kurulum Kuyruğu & Dry-Run** | Çalıştırmadan önce komutları, portları ve bellek ihtiyacını gösterir. Port çakışmalarını çözer (port değiştir ya da çıkar), gerekirse swap adımı ekler, canlı log akıtır ve bitince envanteri yeniler. Sol menüden, `Q` tuşundan ve bildirimlerden açılır. |
+| `05` | **Canlı Terminal & Hata Doktoru** | Tam PTY SSH terminali (`xterm.js` ↔ Rust `russh`). Opsiyonel Hata Doktoru, başarısız adımın son 50 log satırını senin tanımladığın LLM ucuna (Ollama, LM Studio veya bulut API) gönderir. Önerilen düzeltmeler onayın olmadan çalışmaz. |
+| `06` | **Kasa & İlk Gün Zırhlama** | Sunucular, anahtarlar ve parolalar için AES-256-GCM şifreli yerel kasa. Zırhlama sihirbazı: SSH anahtarı kopyalama, `PermitRootLogin no`, parola girişini kapatma, özel SSH portu, UFW temel kuralları, Fail2ban, otomatik güvenlik güncellemeleri. |
+| `07` | **Docker** | Konteynerleri listeleme, başlatma, durdurma, yeniden başlatma; imajları inceleme. |
+| `08` | **Cron** | Zamanlanmış görevleri görüntüleme, denetleme ve yönetme. |
+| `09` | **Systemd & Journald** | Birim durumları, servis yaşam döngüsü kontrolü ve filtrelenmiş `journald` log akışı. |
+| `10` | **Uzak Dosyalar** | SSH üzerinden uzak dosya ve servis yapılandırmalarını gezme ve düzenleme. |
 
-### Komutlar
+Arayüz **Türkçe ve İngilizce**dir (sistem dilinden otomatik algılanır, çalışırken değiştirilebilir); açık (**ATÖLYE**) ve koyu (**KARBON**) tema ile gelir.
 
-```bash
-# Frontend bağımlılıklarını yükle
-bun install
+---
 
-# Tauri masaüstü uygulamasını geliştirme modunda başlat
-bun run tauri dev
+## Reçeteler
 
-# Tip denetimi ve frontend üretim derlemesi al
-bun run build
+Kurulumlar kod değil, veridir. Her paket [`recipes/`](recipes) klasöründe bildirimsel bir YAML dosyasıdır; Rust veya React içine gömülü kurulum komutu yoktur.
 
-# Rust backend birim ve entegrasyon testlerini çalıştır
-cargo test --manifest-path src-tauri/Cargo.toml
+```yaml
+id: redis
+name: Redis
+category: Veritabanı & Önbellek
+description: Yüksek performanslı bellek içi önbellek ve veri yapısı deposu.
+supported_os: [ubuntu-22.04, ubuntu-24.04, debian-12]
+min_ram_mb: 256
+ports: [6379]
+detect_cmd: "command -v redis-server >/dev/null 2>&1 && redis-server --version"
+install_steps:
+  - "sudo apt-get update -qq"
+  - "sudo DEBIAN_FRONTEND=noninteractive apt-get install -y redis-server"
+  - "sudo systemctl enable --now redis-server"
+verify_cmd: "redis-cli ping | grep -q PONG && sudo systemctl is-active redis-server"
+rollback_cmd: "sudo systemctl stop redis-server && sudo apt-get purge -y redis-server redis-tools"
+```
+
+| Alan | Görevi |
+| :--- | :--- |
+| `detect_cmd` | Çıkış kodu `0` ise paket kurulu sayılır, planlayıcı tekrar kuyruğa eklemez (idempotentlik). |
+| `ports` / `min_ram_mb` | Dry-Run bunlarla port çakışmasını ve düşük belleği yakalar. |
+| `install_steps` | Sırayla çalışır; kuyruk ilk hatada durur. |
+| `verify_cmd` | Kurulumdan sonra sonucu doğrular. |
+| `rollback_cmd` | Kurulumun nasıl geri alınacağını tanımlar (reçetede saklanır, otomatik çalıştırılmaz). |
+
+Yeni paket eklemek için `recipes/` klasörüne bir `.yaml` dosyası ekleyip pull request aç.
+
+---
+
+## Güvenlik modeli
+
+- **%100 yerel.** SSH oturumları senin bilgisayarında başlar, doğrudan sunucuna gider. Aracı sunucu, kontrol düzlemi ve telemetri yoktur.
+- **Şifreli kasa.** Özel anahtarlar, parolalar ve bağlantı bilgileri **AES-256-GCM** ile şifrelenir, cihazdan çıkmaz.
+- **Hiçbir şey kendiliğinden çalışmaz.** Dry-Run planları ve Hata Doktoru önerileri her zaman açık operatör onayı bekler.
+- **Önce oku, sonra yaz.** Keşif salt okunurdur; değişiklik yalnızca kurulum kuyruğu üzerinden yapılır.
+
+---
+
+## Teknoloji yığını
+
+| Katman | Teknoloji |
+| :--- | :--- |
+| Masaüstü | Tauri v2, Tokio, Serde, `serde_yaml`, `thiserror` |
+| SSH | `SshTransport` trait'i arkasında `russh`; arayüz ve entegrasyon testleri için `MockSshTransport` |
+| Şifreleme | `aes-gcm` |
+| Frontend | React 19, TypeScript 5.7, Vite 6, Tailwind CSS 3, Zustand 5 |
+| Terminal | `@xterm/xterm` 6 + `@xterm/addon-fit` |
+
+```
+forgessh/
+├── recipes/          YAML paket reçeteleri (uygulamayla birlikte paketlenir)
+├── src/              React arayüzü (pages, components, hooks, store)
+└── src-tauri/src/    Rust çekirdeği
+    ├── ssh/          SshTransport trait'i, russh istemcisi, mock, PTY
+    ├── discovery/    envanter ve sistem tespiti
+    ├── planner/      Dry-Run, fark analizi, çakışma çözümü
+    ├── recipes/      YAML reçete yükleyici
+    ├── vault/        şifreli kimlik kasası
+    ├── hardening/    ilk gün zırhlama adımları
+    ├── doctor/       Hata Doktoru (LLM teşhisi)
+    └── docker/ cron/ systemd/ files/
 ```
 
 ---
 
+## Klavye kısayolları
+
+| Tuş | İşlev |
+| :--- | :--- |
+| `1` – `9`, `0` | `01` – `10` modüllerine geç |
+| `Q` | Kurulum kuyruğunu her ekrandan aç |
+| `T` | Tema değiştir (ATÖLYE / KARBON) |
+
+---
+
+## Geliştirme
+
+**Gereksinimler:** [Bun](https://bun.sh/) (veya Node.js), [Rust](https://www.rust-lang.org/tools/install) stable araç zinciri ve işletim sistemine göre [Tauri v2 ön koşulları](https://v2.tauri.app/start/prerequisites/).
+
+```bash
+bun install                                         # frontend bağımlılıkları
+bun run tauri dev                                   # masaüstü uygulamasını geliştirme modunda çalıştır
+bun run build                                       # tip denetimi + frontend üretim derlemesi
+cargo test --manifest-path src-tauri/Cargo.toml     # Rust birim ve entegrasyon testleri
+bun run tauri build                                 # bulunduğun işletim sistemi için kurulum dosyası üret
+```
+
+Debian/Ubuntu üzerinde ayrıca:
+
+```bash
+sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+```
+
+### Sürüm yayımlama
+
+Sürüm etiketi gönder (`git tag v0.1.1 && git push origin v0.1.1`). **Release** iş akışı macOS (universal), Windows ve Linux kurulum dosyalarını derleyip taslak bir sürüme ekler. Bir platform başarısız olur ya da zaman aşımına uğrarsa *Actions → Release → Run workflow* ekranında **platform** alanından yalnızca o platformu seçip yeniden çalıştır; dosyaları aynı taslağa eklenir.
+
+---
+
+## Katkıda bulunma
+
+Issue ve pull request'ler memnuniyetle karşılanır — özellikle yeni reçeteler ve yeni dağıtım desteği.
+
+1. Repoyu fork'la ve bir dal aç.
+2. `bun run build` ve `cargo test --manifest-path src-tauri/Cargo.toml` komutlarının geçtiğinden emin ol.
+3. Neyi değiştirdiğini ve nasıl test ettiğini anlatan bir pull request aç.
+
+## Katkıda bulunanlar
+
+<table>
+  <tr>
+    <td align="center">
+      <a href="https://github.com/ynsmrtpc">
+        <img src="https://github.com/ynsmrtpc.png?size=100" width="80" alt="ynsmrtpc"><br>
+        <sub><b>ynsmrtpc</b></sub>
+      </a>
+    </td>
+  </tr>
+</table>
+
 ## Lisans
 
-Bu proje MIT Lisansı ile lisanslanmıştır — ayrıntılar için [LICENSE](LICENSE) dosyasına bakın.
+[MIT Lisansı](LICENSE) ile yayımlanmıştır.
+
+<sub>Anahtar kelimeler: ssh istemcisi, ssh yöneticisi, sunucu yönetimi, vps kurulumu, sunucu hazırlama, devops, homelab, self-hosted, linux sunucu, ubuntu, debian, docker, coolify, dokploy, caddy, ufw, fail2ban, sunucu güvenliği, tauri, rust, react, masaüstü uygulaması.</sub>
