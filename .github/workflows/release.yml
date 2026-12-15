@@ -131,6 +131,6 @@ jobs:
 
             > **macOS:** unsigned builds are blocked by Gatekeeper. After dragging the app to Applications run
             > `xattr -cr /Applications/ForgeSSH.app` once.
-          releaseDraft: true
+          releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}

@@ -281,15 +281,15 @@ export async function ipcFilesDelete(
 }
 
 export async function ipcGetAppVersion(): Promise<string> {
-  if (!isTauriRuntime()) return "0.1.0";
+  if (!isTauriRuntime()) return "0.1.1";
   return invoke<string>("get_app_version");
 }
 
 export async function ipcCheckAppUpdate(): Promise<AppUpdateCheck> {
   if (!isTauriRuntime()) {
     return {
-      currentVersion: "0.1.0",
-      latestVersion: "0.1.0",
+      currentVersion: "0.1.1",
+      latestVersion: "0.1.1",
       updateAvailable: false,
       releaseName: "Web Preview",
       releaseNotes: "",
