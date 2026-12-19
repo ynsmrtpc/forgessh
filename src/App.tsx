@@ -23,6 +23,8 @@ export default function App() {
   const activeServerId = useAppStore((s) => s.activeServerId);
   const inventories = useAppStore((s) => s.inventories);
   const bootstrap = useAppStore((s) => s.bootstrap);
+  const checkForUpdates = useAppStore((s) => s.checkForUpdates);
+  const lastUpdateCheckAt = useAppStore((s) => s.lastUpdateCheckAt);
   useHotkeys();
 
   const activeServer =
@@ -33,6 +35,21 @@ export default function App() {
   useEffect(() => {
     void bootstrap();
   }, [bootstrap]);
+
+  useEffect(() => {
+    const UPDATE_FOCUS_THROTTLE_MS = 30 * 60 * 1000;
+    const onFocus = () => {
+      const elapsed =
+        lastUpdateCheckAt === null
+          ? Number.POSITIVE_INFINITY
+          : Date.now() - lastUpdateCheckAt;
+      if (elapsed >= UPDATE_FOCUS_THROTTLE_MS) {
+        void checkForUpdates({ silent: true });
+      }
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [checkForUpdates, lastUpdateCheckAt]);
 
   useEffect(() => {
     if (isTermux && activePage === "docker") {

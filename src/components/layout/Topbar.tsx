@@ -14,6 +14,7 @@ export function Topbar({ onOpenMobileMenu }: TopbarProps) {
   const activeServerId = useAppStore((s) => s.activeServerId);
   const inventories = useAppStore((s) => s.inventories);
   const queue = useAppStore((s) => s.queue);
+  const updateCheck = useAppStore((s) => s.updateCheck);
   const { t, nav } = useI18n();
 
   const activeServer =
@@ -82,6 +83,20 @@ export function Topbar({ onOpenMobileMenu }: TopbarProps) {
             <Led variant="err" />
             <span>{t("topbar.noServer")}</span>
           </div>
+        )}
+
+        {updateCheck?.updateAvailable && (
+          <button
+            type="button"
+            onClick={() => setActivePage("settings")}
+            title={t("topbar.updateBtnTitle")}
+            className="inline-flex cursor-pointer items-center gap-[6px] rounded-[2px] border border-accent bg-card px-[10px] py-[6px] font-mono text-[11px] font-semibold text-accent transition-colors duration-100 hover:bg-hover"
+          >
+            <Led variant="accent" />
+            <span className="tabular-mono">
+              {t("topbar.updateBtn")} v{updateCheck.latestVersion} ↗
+            </span>
+          </button>
         )}
 
         <button

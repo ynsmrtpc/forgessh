@@ -1,9 +1,10 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import {
   AlertIcon,
   AlertStrip,
   Button,
   CheckIcon,
+  CopyIcon,
   DownloadIcon,
   Led,
   Panel,
@@ -14,7 +15,7 @@ import {
   Tag,
 } from "../components/ui";
 import { useI18n } from "../lib/i18n";
-import { isTauriRuntime } from "../lib/ipc";
+import { ipcOpenReleaseUrl, isTauriRuntime } from "../lib/ipc";
 import { getVisibleNavItems, isTermuxServer } from "../lib/platform";
 import { useAppStore } from "../store/useAppStore";
 
@@ -63,6 +64,40 @@ export function SettingsPage() {
 
   const { locale, setLocale, t } = useI18n();
   const isDesktop = isTauriRuntime();
+  const [copiedUrl, setCopiedUrl] = useState(false);
+  const [copiedMacCmd, setCopiedMacCmd] = useState(false);
+  const [openUrlError, setOpenUrlError] = useState<string | null>(null);
+  const isMacBuild = Boolean(
+    updateCheck?.platform?.toLowerCase().startsWith("macos")
+  );
+  const macGatekeeperCmd = "xattr -cr /Applications/ForgeSSH.app";
+
+  const handleCopyText = async (
+    value: string,
+    kind: "url" | "mac"
+  ): Promise<void> => {
+    try {
+      await navigator.clipboard.writeText(value);
+      if (kind === "url") {
+        setCopiedUrl(true);
+        setTimeout(() => setCopiedUrl(false), 1800);
+      } else {
+        setCopiedMacCmd(true);
+        setTimeout(() => setCopiedMacCmd(false), 1800);
+      }
+    } catch {
+      // Clipboard API may be unavailable in restricted webviews.
+    }
+  };
+
+  const handleOpenReleaseUrl = async (url: string): Promise<void> => {
+    setOpenUrlError(null);
+    try {
+      await ipcOpenReleaseUrl(url);
+    } catch (err) {
+      setOpenUrlError(err instanceof Error ? err.message : String(err));
+    }
+  };
 
   useEffect(() => {
     if (isDesktop && !updateCheck && !checkingUpdate && !updateError) {
@@ -489,6 +524,38 @@ export function SettingsPage() {
                 </>
               )}
 
+              <div className="font-mono text-[11px] leading-relaxed text-ink-muted">
+                {t("settings.updateSecurityNote")}
+              </div>
+
+              {isMacBuild && (
+                <div className="flex flex-col gap-1.5 rounded-[2px] border border-hairline bg-surface px-3 py-2">
+                  <div className="text-[11.5px] text-ink-secondary">
+                    {t("settings.updateMacGatekeeper")}
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <code className="font-mono text-[11.5px] text-ink">
+                      {macGatekeeperCmd}
+                    </code>
+                    <Button
+                      size="sm"
+                      onClick={() => void handleCopyText(macGatekeeperCmd, "mac")}
+                    >
+                      {copiedMacCmd ? (
+                        <CheckIcon size={12} />
+                      ) : (
+                        <CopyIcon size={12} />
+                      )}
+                      <span>
+                        {copiedMacCmd
+                          ? t("settings.updateCopied")
+                          : t("common.copy")}
+                      </span>
+                    </Button>
+                  </div>
+                </div>
+              )}
+
               <div className="flex flex-col gap-2 border-t border-hairline pt-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-ink-muted">
@@ -496,11 +563,40 @@ export function SettingsPage() {
                     {updateCheck?.releaseName ? ` · ${updateCheck.releaseName}` : ""}
                   </span>
                   {updateCheck?.releaseUrl && (
-                    <span className="font-mono text-[10.5px] text-ink-muted">
-                      {t("settings.updateReleasePage")}: {updateCheck.releaseUrl}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Button
+                        size="sm"
+                        onClick={() =>
+                          void handleCopyText(updateCheck.releaseUrl, "url")
+                        }
+                      >
+                        {copiedUrl ? (
+                          <CheckIcon size={12} />
+                        ) : (
+                          <CopyIcon size={12} />
+                        )}
+                        <span>
+                          {copiedUrl
+                            ? t("settings.updateCopied")
+                            : t("settings.updateCopyUrl")}
+                        </span>
+                      </Button>
+                      <Button
+                        size="sm"
+                        onClick={() =>
+                          void handleOpenReleaseUrl(updateCheck.releaseUrl)
+                        }
+                      >
+                        <span>{t("settings.updateOpenUrl")} ↗</span>
+                      </Button>
+                    </div>
                   )}
                 </div>
+                {openUrlError && (
+                  <div className="font-mono text-[11px] text-status-err">
+                    {openUrlError}
+                  </div>
+                )}
                 <pre className="max-h-[260px] overflow-y-auto whitespace-pre-wrap break-words rounded-[2px] border border-hairline bg-surface p-3 font-mono text-[11.5px] leading-[1.6] text-ink-secondary">
                   {updateCheck?.releaseNotes?.trim()
                     ? updateCheck.releaseNotes

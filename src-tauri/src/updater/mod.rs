@@ -1,9 +1,13 @@
+use std::collections::HashMap;
 use std::path::Path;
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use reqwest::header::{ACCEPT, USER_AGENT};
+use reqwest::redirect::Policy;
 use reqwest::StatusCode;
 use serde::Deserialize;
+use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
 
 use crate::models::{AppUpdateCheck, AppUpdateInstallResult, AppUpdateProgressEvent};
@@ -17,6 +21,44 @@ pub struct GithubAsset {
     pub name: String,
     pub browser_download_url: String,
     pub size: u64,
+    #[serde(default)]
+    pub digest: Option<String>,
+}
+
+fn known_asset_digests() -> &'static Mutex<HashMap<String, String>> {
+    static DIGESTS: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
+    DIGESTS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn parse_sha256_digest(raw: &str) -> Option<String> {
+    let hex = raw.trim().strip_prefix("sha256:")?.trim();
+    if hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        Some(hex.to_ascii_lowercase())
+    } else {
+        None
+    }
+}
+
+fn bytes_to_hex(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        use std::fmt::Write;
+        let _ = write!(&mut out, "{b:02x}");
+    }
+    out
+}
+
+fn github_redirect_policy() -> Policy {
+    Policy::custom(|attempt| {
+        if attempt.previous().len() >= 10 {
+            return attempt.error("Çok fazla yönlendirme (maksimum 10).");
+        }
+        let next_url = attempt.url().as_str();
+        if let Err(err) = validate_download_url(next_url) {
+            return attempt.error(err);
+        }
+        attempt.follow()
+    })
 }
 
 #[derive(Debug, Deserialize)]
@@ -211,6 +253,70 @@ pub fn validate_download_url(raw_url: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Yalnızca resmi GitHub depo sayfalarının tarayıcıda açılmasına izin verir.
+pub fn validate_release_page_url(raw_url: &str) -> Result<(), String> {
+    let parsed = reqwest::Url::parse(raw_url.trim())
+        .map_err(|e| format!("Geçersiz sürüm sayfası adresi: {e}"))?;
+    if parsed.scheme() != "https" {
+        return Err("Yalnızca HTTPS adresleri açılabilir.".to_string());
+    }
+    let host = parsed
+        .host_str()
+        .map(|h| h.to_ascii_lowercase())
+        .unwrap_or_default();
+    if host != "github.com" {
+        return Err(format!("Yalnızca github.com sürüm sayfaları açılabilir ({host})."));
+    }
+    let expected_prefix = format!("/{GITHUB_OWNER}/{GITHUB_REPO}");
+    let path = parsed.path();
+    if path != expected_prefix && !path.starts_with(&format!("{expected_prefix}/")) {
+        return Err("Sürüm adresi resmi ForgeSSH deposuna ait değil.".to_string());
+    }
+    Ok(())
+}
+
+/// Resmi ForgeSSH GitHub sürüm sayfasını varsayılan tarayıcıda açar.
+pub fn open_release_url(raw_url: &str) -> Result<(), String> {
+    validate_release_page_url(raw_url)?;
+    let url = raw_url.trim();
+
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(url)
+            .spawn()
+            .map_err(|e| format!("Tarayıcı açılamadı: {e}"))?;
+        return Ok(());
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(url)
+            .spawn()
+            .map_err(|e| format!("Tarayıcı açılamadı: {e}"))?;
+        return Ok(());
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        std::process::Command::new("rundll32.exe")
+            .args(["url.dll,FileProtocolHandler", url])
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+            .map_err(|e| format!("Tarayıcı açılamadı: {e}"))?;
+        return Ok(());
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+    {
+        let _ = url;
+        Err("Bu platformda tarayıcı otomatik açılamıyor.".to_string())
+    }
+}
+
 /// İndirilecek dosya adının dizin geçişi veya geçersiz karakter içermediğini doğrular.
 pub fn sanitize_asset_filename(name: &str) -> Result<String, String> {
     let trimmed = name.trim();
@@ -319,6 +425,13 @@ pub async fn check_for_update() -> Result<AppUpdateCheck, String> {
     );
 
     let asset_name = selected_asset.map(|a| a.name.clone());
+    if let Some(asset) = selected_asset {
+        if let Some(hex) = asset.digest.as_deref().and_then(parse_sha256_digest) {
+            if let Ok(mut map) = known_asset_digests().lock() {
+                map.insert(asset.browser_download_url.trim().to_string(), hex);
+            }
+        }
+    }
     let can_auto_install = can_auto_install_asset(asset_name.as_deref());
 
     Ok(AppUpdateCheck {
@@ -362,8 +475,14 @@ where
 
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(600))
+        .redirect(github_redirect_policy())
         .build()
         .map_err(|e| format!("İndirme istemcisi başlatılamadı: {e}"))?;
+
+    let expected_sha256 = known_asset_digests()
+        .lock()
+        .ok()
+        .and_then(|map| map.get(download_url.trim()).cloned());
 
     let mut response = client
         .get(download_url.trim())
@@ -410,6 +529,7 @@ where
         .await
         .map_err(|e| format!("Geçici kurulum dosyası oluşturulamadı: {e}"))?;
 
+    let mut hasher = Sha256::new();
     let mut downloaded: u64 = 0;
     let mut last_reported_bytes: u64 = 0;
     let mut last_reported_pct: Option<u8> = Some(0);
@@ -448,6 +568,7 @@ where
             return Err(msg);
         }
 
+        hasher.update(&chunk);
         downloaded = downloaded.saturating_add(chunk.len() as u64);
         let pct = total_bytes.and_then(|tot| {
             if tot > 0 {
@@ -477,6 +598,24 @@ where
         return Err(format!("İndirilen dosya tamamlanamadı: {err}"));
     }
     drop(file);
+
+    if let Some(expected_hex) = expected_sha256 {
+        let actual_hex = bytes_to_hex(&hasher.finalize());
+        if actual_hex != expected_hex {
+            let _ = tokio::fs::remove_file(&part_path).await;
+            let msg = format!(
+                "SHA-256 doğrulaması başarısız (beklenen: {expected_hex}, alınan: {actual_hex}). Güncelleme dosyası güvenlik nedeniyle silindi."
+            );
+            on_progress(AppUpdateProgressEvent {
+                stage: "error".to_string(),
+                downloaded_bytes: downloaded,
+                total_bytes,
+                percent: last_reported_pct,
+                message: msg.clone(),
+            });
+            return Err(msg);
+        }
+    }
 
     if final_path.exists() {
         let _ = tokio::fs::remove_file(&final_path).await;
@@ -686,6 +825,7 @@ mod tests {
                 "https://github.com/ynsmrtpc/forgessh/releases/download/v0.2.0/{name}"
             ),
             size: 1024,
+            digest: None,
         }
     }
 
@@ -750,5 +890,24 @@ mod tests {
         assert!(sanitize_asset_filename("../evil.exe").is_err());
         assert!(sanitize_asset_filename("dir/evil.exe").is_err());
         assert!(sanitize_asset_filename("").is_err());
+    }
+
+    #[test]
+    fn parses_sha256_digest_and_validates_release_urls() {
+        let valid = format!("sha256:{}", "ab".repeat(32));
+        assert_eq!(parse_sha256_digest(&valid), Some("ab".repeat(32)));
+        assert_eq!(parse_sha256_digest("sha512:deadbeef"), None);
+        assert_eq!(parse_sha256_digest("sha256:xyz"), None);
+
+        assert!(validate_release_page_url(
+            "https://github.com/ynsmrtpc/forgessh/releases/tag/v0.2.0"
+        )
+        .is_ok());
+        assert!(validate_release_page_url(
+            "https://github.com/other/repo/releases/tag/v0.2.0"
+        )
+        .is_err());
+        assert!(validate_release_page_url("http://github.com/ynsmrtpc/forgessh/releases").is_err());
+        assert!(validate_release_page_url("https://evil.example.com/ynsmrtpc/forgessh").is_err());
     }
 }

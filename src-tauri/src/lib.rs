@@ -341,6 +341,11 @@ async fn check_app_update() -> Result<AppUpdateCheck, String> {
 }
 
 #[tauri::command]
+fn open_release_url(url: String) -> Result<(), String> {
+    updater::open_release_url(&url)
+}
+
+#[tauri::command]
 async fn download_and_install_update(
     app: tauri::AppHandle,
     download_url: String,
@@ -1155,6 +1160,7 @@ pub fn run() {
             ping_backend,
             get_app_version,
             check_app_update,
+            open_release_url,
             download_and_install_update,
             get_mock_mode,
             set_mock_mode,

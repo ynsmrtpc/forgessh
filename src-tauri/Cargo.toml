@@ -1,6 +1,6 @@
 [package]
 name = "forgessh"
-version = "0.1.1"
+version = "0.2.0"
 description = "ForgeSSH — Yerel SSH Sunucu Keşif ve Orkestratör"
 authors = ["ForgeSSH"]
 edition = "2021"

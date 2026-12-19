@@ -9,6 +9,7 @@ export {
   BatteryIcon,
   CheckIcon,
   ChevronDownIcon,
+  CopyIcon,
   DatabaseIcon,
   DownloadIcon,
   GlobeIcon,

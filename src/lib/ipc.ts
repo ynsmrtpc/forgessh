@@ -309,15 +309,15 @@ export async function ipcFilesDelete(
 }
 
 export async function ipcGetAppVersion(): Promise<string> {
-  if (!isTauriRuntime()) return "0.1.1";
+  if (!isTauriRuntime()) return "0.2.0";
   return invoke<string>("get_app_version");
 }
 
 export async function ipcCheckAppUpdate(): Promise<AppUpdateCheck> {
   if (!isTauriRuntime()) {
     return {
-      currentVersion: "0.1.1",
-      latestVersion: "0.1.1",
+      currentVersion: "0.2.0",
+      latestVersion: "0.2.0",
       updateAvailable: false,
       releaseName: "Web Preview",
       releaseNotes: "",
@@ -331,6 +331,14 @@ export async function ipcCheckAppUpdate(): Promise<AppUpdateCheck> {
     };
   }
   return invoke<AppUpdateCheck>("check_app_update");
+}
+
+export async function ipcOpenReleaseUrl(url: string): Promise<void> {
+  if (!isTauriRuntime()) {
+    window.open(url, "_blank", "noopener,noreferrer");
+    return;
+  }
+  return invoke<void>("open_release_url", { url });
 }
 
 export async function ipcDownloadAndInstallUpdate(

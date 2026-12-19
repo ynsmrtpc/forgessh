@@ -145,6 +145,9 @@ export interface AppState {
   updateProgress: AppUpdateProgressEvent | null;
   installingUpdate: boolean;
   updateNotice: string | null;
+  dismissedUpdateVersion: string | null;
+  lastUpdateCheckAt: number | null;
+  dismissUpdateBanner: (version: string) => void;
   checkForUpdates: (options?: { silent?: boolean }) => Promise<AppUpdateCheck | null>;
   installAppUpdate: () => Promise<void>;
   bootstrap: () => Promise<void>;
@@ -429,13 +432,16 @@ export const useAppStore = create<AppState>((set, get) => ({
       ),
     }));
   },
-  appVersion: "0.1.1",
+  appVersion: "0.2.0",
   updateCheck: null,
   checkingUpdate: false,
   updateError: null,
   updateProgress: null,
   installingUpdate: false,
   updateNotice: null,
+  dismissedUpdateVersion: null,
+  lastUpdateCheckAt: null,
+  dismissUpdateBanner: (version) => set({ dismissedUpdateVersion: version }),
   checkForUpdates: async (options) => {
     if (get().checkingUpdate) return get().updateCheck;
     const silent = Boolean(options?.silent);
@@ -449,6 +455,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         updateCheck: check,
         appVersion: check.currentVersion || get().appVersion,
         updateError: null,
+        lastUpdateCheckAt: Date.now(),
       });
       return check;
     } catch (err) {

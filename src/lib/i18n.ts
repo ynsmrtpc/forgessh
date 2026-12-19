@@ -184,6 +184,11 @@ export const TRANSLATIONS: Record<Locale, Record<string, string>> = {
     "settings.updateNotesTitle": "SÜRÜM NOTLARI",
     "settings.updateNoNotes": "Bu sürüm için ek sürüm notu girilmemiş.",
     "settings.updateReleasePage": "Sürüm Sayfası",
+    "settings.updateOpenUrl": "Tarayıcıda Aç",
+    "settings.updateCopyUrl": "Bağlantıyı Kopyala",
+    "settings.updateCopied": "Kopyalandı",
+    "settings.updateSecurityNote": "Yönlendirmeler yalnızca HTTPS github.com / githubusercontent.com ile sınırlıdır; GitHub SHA-256 özeti varsa otomatik doğrulanır.",
+    "settings.updateMacGatekeeper": "macOS (imzasız derleme): Uygulamayı Applications klasörüne taşıdıktan sonra bir kez çalıştırın:",
     "settings.updateDesktopOnly": "Uygulama içi güncelleme yalnızca Tauri masaüstü derlemesinde çalışır.",
     "settings.updateProgressLabel": "İNDİRME & KURULUM DURUMU",
     "settings.activeBadge": "AKTİF",
@@ -193,6 +198,14 @@ export const TRANSLATIONS: Record<Locale, Record<string, string>> = {
     "topbar.noServer": "SUNUCU YOK",
     "topbar.queue": "KUYRUK",
     "topbar.queueTitle": "Kurulum Kuyruğuna Git (Kısayol: Q)",
+    "topbar.updateBtn": "GÜNCELLE",
+    "topbar.updateBtnTitle": "Yeni sürümü incele ve güncelle",
+
+    // Global Update Banner
+    "updateBanner.badge": "GÜNCELLEME",
+    "updateBanner.message": "Yeni sürüm yayınlandı:",
+    "updateBanner.action": "Güncelleme Sayfasına Git →",
+    "updateBanner.dismiss": "Gizle",
 
     // Queue Toast
     "toast.queueUpdated": "KUYRUK GÜNCELLENDİ",
@@ -335,6 +348,11 @@ export const TRANSLATIONS: Record<Locale, Record<string, string>> = {
     "settings.updateNotesTitle": "RELEASE NOTES",
     "settings.updateNoNotes": "No release notes provided for this version.",
     "settings.updateReleasePage": "Release URL",
+    "settings.updateOpenUrl": "Open in Browser",
+    "settings.updateCopyUrl": "Copy Link",
+    "settings.updateCopied": "Copied",
+    "settings.updateSecurityNote": "Redirects are locked to HTTPS github.com / githubusercontent.com; GitHub SHA-256 digests are verified automatically when present.",
+    "settings.updateMacGatekeeper": "macOS (unsigned build): After dragging the app to Applications, run once:",
     "settings.updateDesktopOnly": "In-app updates require the Tauri desktop build.",
     "settings.updateProgressLabel": "DOWNLOAD & INSTALL PROGRESS",
     "settings.activeBadge": "ACTIVE",
@@ -344,6 +362,14 @@ export const TRANSLATIONS: Record<Locale, Record<string, string>> = {
     "topbar.noServer": "NO SERVER",
     "topbar.queue": "QUEUE",
     "topbar.queueTitle": "Go to Install Queue (Shortcut: Q)",
+    "topbar.updateBtn": "UPDATE",
+    "topbar.updateBtnTitle": "Review and install the new release",
+
+    // Global Update Banner
+    "updateBanner.badge": "UPDATE",
+    "updateBanner.message": "New release available:",
+    "updateBanner.action": "Open Updater →",
+    "updateBanner.dismiss": "Dismiss",
 
     // Queue Toast
     "toast.queueUpdated": "QUEUE UPDATED",

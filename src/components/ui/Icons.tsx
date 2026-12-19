@@ -221,3 +221,12 @@ export function DatabaseIcon(props: IconProps) {
     </TechnicalIcon>
   );
 }
+
+export function CopyIcon(props: IconProps) {
+  return (
+    <TechnicalIcon {...props}>
+      <rect x="5.25" y="5.25" width="8" height="8" />
+      <path d="M10.75 5.25V2.75H2.75V10.75H5.25" />
+    </TechnicalIcon>
+  );
+}
