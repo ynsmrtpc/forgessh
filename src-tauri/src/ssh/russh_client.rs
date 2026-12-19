@@ -234,6 +234,18 @@ pub async fn open_local_tcp_tunnel(
     })
 }
 
+/// macOS, Yerel Ağ izni olmayan uygulamanın LAN bağlantısını EHOSTUNREACH (os error 65) ile keser;
+/// ham hata yanıltıcı olduğundan izni nereden açacağını söyleyen bir ipucu eklenir.
+fn with_local_network_hint(message: String) -> String {
+    if cfg!(target_os = "macos") && message.contains("os error 65") {
+        format!(
+            "{message} — macOS Yerel Ağ izni engelliyor olabilir: Sistem Ayarları → Gizlilik ve Güvenlik → Yerel Ağ bölümünde ForgeSSH'yi kapatıp açın ve uygulamayı yeniden başlatın."
+        )
+    } else {
+        message
+    }
+}
+
 fn expand_tilde(path: &str) -> PathBuf {
     if let Some(stripped) = path.strip_prefix("~/") {
         if let Some(home) = dirs::home_dir() {
@@ -303,7 +315,7 @@ pub(crate) async fn connect_and_authenticate_russh(
             if let Some(msg) = mismatch {
                 return Err(SshError::ConnectionFailed(msg));
             }
-            return Err(SshError::ConnectionFailed(err.to_string()));
+            return Err(SshError::ConnectionFailed(with_local_network_hint(err.to_string())));
         }
         Ok(Ok(session)) => session,
     };
@@ -446,6 +458,15 @@ impl SshTransport for RusshTransport {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_network_hint_only_for_ehostunreach_on_macos() {
+        let hinted = with_local_network_hint("No route to host (os error 65)".to_string());
+        assert_eq!(hinted.contains("Yerel Ağ"), cfg!(target_os = "macos"));
+
+        let other = "Connection refused (os error 61)".to_string();
+        assert_eq!(with_local_network_hint(other.clone()), other);
+    }
 
     #[test]
     fn tofu_fingerprint_verification_accepts_first_and_match_rejects_mismatch() {

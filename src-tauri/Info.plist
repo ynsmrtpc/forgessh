@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyLists/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Tauri bu dosyayı paketlenen Info.plist ile birleştirir. -->
+	<!-- macOS 15+: yerel ağdaki SSH sunucularına (192.168.x.x, Termux vb.) bağlanmak için Yerel Ağ izni gerekir. -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>ForgeSSH, yerel ağınızdaki sunuculara ve Termux cihazlarına SSH ile bağlanmak için yerel ağ erişimine ihtiyaç duyar.</string>
+</dict>
+</plist>

@@ -89,9 +89,11 @@ jobs:
       # Optional macOS signing & notarization. Variables are exported only when the
       # secret exists: an empty APPLE_CERTIFICATE makes Tauri attempt (and fail) codesigning.
       - name: Configure macOS signing (if secrets are set)
+        id: macsign
         if: matrix.name == 'macos'
         shell: bash
         env:
+          FORGESSH_MACOS_CERT_P12_BASE64: ${{ secrets.FORGESSH_MACOS_CERT_P12_BASE64 }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
@@ -100,7 +102,13 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           if [ -z "$APPLE_CERTIFICATE" ]; then
-            echo "No APPLE_CERTIFICATE secret: building an unsigned macOS bundle."
+            if [ -n "$FORGESSH_MACOS_CERT_P12_BASE64" ]; then
+              # Stable self-signed identity: keeps macOS privacy grants (Local Network) valid across updates.
+              echo "No APPLE_CERTIFICATE secret: signing with the stable ForgeSSH self-signed certificate."
+              echo "selfsign=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "No signing secrets: building an ad-hoc signed macOS bundle."
+            fi
             exit 0
           fi
           for v in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
@@ -114,6 +122,7 @@ jobs:
           done
 
       - name: Build & Upload Tauri Release
+        if: steps.macsign.outputs.selfsign != 'true'
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -134,3 +143,33 @@ jobs:
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
+
+      # Tauri only accepts trusted (find-identity -v) identities, so the self-signed path builds an
+      # unsigned .app, signs it with codesign and packages the DMG itself.
+      - name: Build macOS app (self-signed path)
+        if: steps.macsign.outputs.selfsign == 'true'
+        run: bun run tauri build ${{ matrix.args }} --bundles app
+
+      - name: Sign, package & upload macOS DMG (self-signed path)
+        if: steps.macsign.outputs.selfsign == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FORGESSH_MACOS_CERT_P12_BASE64: ${{ secrets.FORGESSH_MACOS_CERT_P12_BASE64 }}
+          FORGESSH_MACOS_CERT_PASSWORD: ${{ secrets.FORGESSH_MACOS_CERT_PASSWORD }}
+        run: |
+          VERSION=$(jq -r .version src-tauri/tauri.conf.json)
+          TAG="v$VERSION"
+          APP="src-tauri/target/universal-apple-darwin/release/bundle/macos/ForgeSSH.app"
+          DMG="ForgeSSH_${VERSION}_universal.dmg"
+          scripts/macos-sign-and-dmg.sh "$APP" "$DMG"
+
+          # The Linux/Windows jobs create the release via tauri-action; wait for it (max ~30 min).
+          for _ in $(seq 1 60); do
+            gh release view "$TAG" >/dev/null 2>&1 && break
+            sleep 30
+          done
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "ForgeSSH $TAG" --notes "ForgeSSH $TAG"
+          fi
+          gh release upload "$TAG" "$DMG" --clobber
