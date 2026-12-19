@@ -615,7 +615,24 @@ if nginx -t 2>&1; then systemctl reload nginx 2>&1; else ln -sf \"$AVAIL\" \"$EN
             None => String::new(),
         };
         let cmd = format!(
-            "rm -f \"/etc/nginx/sites-enabled\"/{qname} \"/etc/nginx/sites-available\"/{qname}{rm_files_cmd} && nginx -t 2>&1 && systemctl reload nginx 2>&1"
+            "AVAIL=\"/etc/nginx/sites-available\"/{qname}; \
+ENAB=\"/etc/nginx/sites-enabled\"/{qname}; \
+WAS_ENABLED=0; [ -e \"$ENAB\" ] || [ -L \"$ENAB\" ] && WAS_ENABLED=1; \
+BACKUP=\"\"; \
+if [ -f \"$AVAIL\" ]; then \
+  BACKUP=\"$(mktemp /tmp/forgessh-nginx-del.XXXXXX)\"; \
+  trap 'rm -f \"$BACKUP\"' EXIT; \
+  cp -a \"$AVAIL\" \"$BACKUP\"; \
+fi; \
+rm -f \"$ENAB\" \"$AVAIL\"; \
+if nginx -t 2>&1; then \
+  systemctl reload nginx 2>&1{rm_files_cmd}; \
+else \
+  [ -n \"$BACKUP\" ] && [ -f \"$BACKUP\" ] && cp -a \"$BACKUP\" \"$AVAIL\"; \
+  [ \"$WAS_ENABLED\" = \"1\" ] && [ -f \"$AVAIL\" ] && ln -sf \"$AVAIL\" \"$ENAB\"; \
+  echo '__ROLLBACK__'; \
+  exit 1; \
+fi"
         );
         let out = tokio::time::timeout(Duration::from_secs(15), transport.exec(&cmd))
             .await
@@ -627,6 +644,9 @@ if nginx -t 2>&1; then systemctl reload nginx 2>&1; else ln -sf \"$AVAIL\" \"$EN
             ok,
             message: if ok {
                 format!("'{id}' sitesi silindi.")
+            } else if out.stdout.contains("__ROLLBACK__") {
+                "nginx -t başarısız olduğu için site yapılandırması ve sembolik bağ geri yüklendi."
+                    .to_string()
             } else {
                 format!("'{id}' sitesi silinemedi.")
             },

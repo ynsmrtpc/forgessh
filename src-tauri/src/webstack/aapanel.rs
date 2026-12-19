@@ -749,16 +749,17 @@ impl WebSiteManager for AaPanelProvider {
         transport: &dyn SshTransport,
         input: &WebSiteCreateInput,
     ) -> Result<WebActionResult, String> {
+        if input.site_type == WebSiteType::Proxy {
+            return Err(
+                "aaPanel üzerinden ters vekil (Proxy) sitesi oluşturma şu an desteklenmiyor; PHP veya Statik site oluşturabilir ya da ters vekil kuralını doğrudan aaPanel arayüzünden tanımlayabilirsiniz."
+                    .to_string(),
+            );
+        }
         validate_site_name(&input.name)?;
         let domain = input.domain.as_deref().unwrap_or(&input.name);
         validate_domain(domain)?;
         let port = input.port.unwrap_or(80);
         validate_port(port, false)?;
-        if let Some(ref target) = input.proxy_target {
-            if !target.trim().is_empty() {
-                super::validate_proxy_target(target)?;
-            }
-        }
         let docroot = match input.root_path.as_deref() {
             Some(p) if !p.trim().is_empty() => validate_docroot(p)?,
             _ => format!("/www/wwwroot/{}", input.name),
@@ -1323,5 +1324,54 @@ mod tests {
         assert_eq!(snap.ftp_accounts.len(), 1);
         assert_eq!(snap.ftp_accounts[0].name, "deploy_ftp");
         assert_eq!(snap.ssl_certs.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn create_site_rejects_proxy_instead_of_creating_php_site() {
+        use crate::models::ServerType;
+        use crate::ssh::mock::MockSshTransport;
+        use crate::ssh::transport::SshConnectionConfig;
+        use std::sync::{Arc, Mutex};
+
+        let conn_config = SshConnectionConfig {
+            host: "aapanel.ornek.com".to_string(),
+            port: 22,
+            username: "root".to_string(),
+            server_type: ServerType::Linux,
+            private_key_path: None,
+            password: None,
+            expected_host_key_fingerprint: None,
+        };
+        let ctx = WebCallContext {
+            server_id: "srv-aapanel".to_string(),
+            conn_config: conn_config.clone(),
+            is_mock: true,
+            is_termux: false,
+            aapanel_api_key: Some("mock-key".to_string()),
+            aapanel_port_override: Some(7800),
+            aapanel_use_tls_override: Some(true),
+            observed_host_key: Arc::new(Mutex::new(None)),
+        };
+        let mut transport = MockSshTransport::new();
+        transport.connect(&conn_config).await.unwrap();
+
+        let provider = AaPanelProvider::new(ctx);
+        let err = provider
+            .create_site(
+                &transport,
+                &WebSiteCreateInput {
+                    server_id: "srv-aapanel".to_string(),
+                    name: "api.ornek.com".to_string(),
+                    domain: Some("api.ornek.com".to_string()),
+                    port: Some(80),
+                    site_type: WebSiteType::Proxy,
+                    root_path: None,
+                    proxy_target: Some("http://127.0.0.1:3000".to_string()),
+                    php_version: None,
+                },
+            )
+            .await
+            .expect_err("aaPanel Proxy site oluşturma sessizce PHP'ye düşmemeli");
+        assert!(err.contains("Proxy"));
     }
 }
