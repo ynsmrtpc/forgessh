@@ -260,6 +260,12 @@ export const useAppStore = create<AppState>((set, get) => ({
                   arch: inv.arch,
                   ramTotalMb: inv.ramTotalMb,
                   swapTotalMb: inv.swapTotalMb,
+                  isTermux:
+                    s.serverType === "termux"
+                      ? true
+                      : s.serverType === "linux"
+                        ? false
+                        : Boolean(inv.isTermux ?? s.isTermux),
                   connected: true,
                 }
               : s

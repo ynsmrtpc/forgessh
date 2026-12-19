@@ -83,6 +83,32 @@ export const NAV_LABELS: Record<
   },
 };
 
+export const TERMUX_NAV_OVERRIDES: Record<
+  Locale,
+  Partial<Record<PageId, { label: string; shortTitle: string }>>
+> = {
+  tr: {
+    vault: { label: "Kasa & Cihaz", shortTitle: "Sunucu Kasası & Termux Cihaz" },
+    systemd: { label: "Termux Servisler", shortTitle: "Termux Servisler (runit / sv)" },
+  },
+  en: {
+    vault: { label: "Vault & Device", shortTitle: "Server Vault & Termux Device" },
+    systemd: { label: "Termux Services", shortTitle: "Termux Services (runit / sv)" },
+  },
+};
+
+export function getNavLabel(
+  locale: Locale,
+  pageId: PageId,
+  isTermux = false
+): { label: string; shortTitle: string } {
+  if (isTermux) {
+    const override = TERMUX_NAV_OVERRIDES[locale][pageId];
+    if (override) return override;
+  }
+  return NAV_LABELS[locale][pageId];
+}
+
 export const TRANSLATIONS: Record<Locale, Record<string, string>> = {
   tr: {
     // Sidebar
@@ -94,6 +120,7 @@ export const TRANSLATIONS: Record<Locale, Record<string, string>> = {
     "sidebar.addServer": "Sunucu Ekle",
     "sidebar.selectServerAria": "Aktif sunucu seçimi",
     "sidebar.os": "OS",
+    "sidebar.type": "TİP",
     "sidebar.arch": "MİMARİ",
     "sidebar.ram": "RAM",
     "sidebar.navAria": "Çalışma Alanı Menüsü",
@@ -213,6 +240,26 @@ export const TRANSLATIONS: Record<Locale, Record<string, string>> = {
     "status.error": "HATA",
     "status.warning": "UYARI",
     "status.ok": "TAMAM",
+
+    // Termux & Server Type
+    "termux.badge": "TERMUX",
+    "termux.serverTypeLabel": "Sunucu Tipi",
+    "termux.typeAuto": "Otomatik",
+    "termux.typeLinux": "Linux (Ubuntu/Debian)",
+    "termux.typeTermux": "Termux (Android)",
+    "termux.portHint": "Termux varsayılan SSH portu: 8022 · kullanıcı genelde u0_aXXX",
+    "termux.rootWarning": "Termux rootsuz çalışır; kullanıcı adını whoami çıktısı (ör. u0_aXXX) ile kontrol edin.",
+    "termux.deviceTitle": "TERMUX CİHAZ & DONANIM DURUMU",
+    "termux.battery": "BATARYA",
+    "termux.wifi": "WI-FI",
+    "termux.wakeLock": "WAKE-LOCK",
+    "termux.wakeLockOn": "Wake-Lock Aç",
+    "termux.wakeLockOff": "Wake-Lock Kapat",
+    "termux.storage": "DEPOLAMA",
+    "termux.panelDetected": "TERMUX-PANEL TESPİT EDİLDİ",
+    "termux.portsRestricted": "Android 10+ SELinux politikası /proc/net okumayı engellediği için açık port listesi salt-okunur alınamadı.",
+    "termux.editServer": "Düzenle",
+    "termux.cancelEdit": "Düzenlemeden Vazgeç",
   },
   en: {
     // Sidebar
@@ -224,6 +271,7 @@ export const TRANSLATIONS: Record<Locale, Record<string, string>> = {
     "sidebar.addServer": "Add Server",
     "sidebar.selectServerAria": "Select active server",
     "sidebar.os": "OS",
+    "sidebar.type": "TYPE",
     "sidebar.arch": "ARCH",
     "sidebar.ram": "RAM",
     "sidebar.navAria": "Workspace Menu",
@@ -343,6 +391,26 @@ export const TRANSLATIONS: Record<Locale, Record<string, string>> = {
     "status.error": "ERROR",
     "status.warning": "WARNING",
     "status.ok": "OK",
+
+    // Termux & Server Type
+    "termux.badge": "TERMUX",
+    "termux.serverTypeLabel": "Server Type",
+    "termux.typeAuto": "Auto",
+    "termux.typeLinux": "Linux (Ubuntu/Debian)",
+    "termux.typeTermux": "Termux (Android)",
+    "termux.portHint": "Default Termux SSH port: 8022 · user is usually u0_aXXX",
+    "termux.rootWarning": "Termux runs non-root; verify username via whoami (e.g. u0_aXXX).",
+    "termux.deviceTitle": "TERMUX DEVICE & TELEMETRY",
+    "termux.battery": "BATTERY",
+    "termux.wifi": "WI-FI",
+    "termux.wakeLock": "WAKE-LOCK",
+    "termux.wakeLockOn": "Acquire Wake-Lock",
+    "termux.wakeLockOff": "Release Wake-Lock",
+    "termux.storage": "STORAGE",
+    "termux.panelDetected": "TERMUX-PANEL DETECTED",
+    "termux.portsRestricted": "Android 10+ SELinux blocks /proc/net reads, so listening ports cannot be listed unprivileged.",
+    "termux.editServer": "Edit",
+    "termux.cancelEdit": "Cancel Edit",
   },
 };
 
@@ -368,8 +436,8 @@ export function useI18n() {
   );
 
   const nav = useCallback(
-    (pageId: PageId): { label: string; shortTitle: string } =>
-      NAV_LABELS[locale][pageId],
+    (pageId: PageId, isTermux = false): { label: string; shortTitle: string } =>
+      getNavLabel(locale, pageId, isTermux),
     [locale]
   );
 

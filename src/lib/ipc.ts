@@ -20,8 +20,14 @@ import type {
   RemoteFileContent,
   ServerInventory,
   ServerProfile,
+  ServerType,
   SystemdAction,
   SystemdOverview,
+  TermuxActionResult,
+  TermuxDeviceStatus,
+  TermuxServiceAction,
+  TermuxServiceLogResult,
+  TermuxServicesResponse,
   VaultServerInput,
 } from "./types";
 
@@ -50,6 +56,8 @@ export async function ipcListServers(): Promise<ServerProfile[]> {
 }
 
 export async function ipcSaveServer(input: VaultServerInput): Promise<ServerProfile> {
+  const serverType: ServerType = input.serverType ?? "auto";
+  const isTermux = serverType === "termux";
   if (!isTauriRuntime()) {
     return {
       id: input.id ?? `srv-${Date.now()}`,
@@ -58,14 +66,21 @@ export async function ipcSaveServer(input: VaultServerInput): Promise<ServerProf
       port: input.port,
       username: input.username,
       authKind: input.authKind,
-      osLabel: "Ubuntu 24.04 LTS",
-      arch: "x86_64",
-      ramTotalMb: 4096,
-      swapTotalMb: 1024,
+      serverType,
+      isTermux,
+      osLabel: isTermux ? "Termux (Android)" : "Ubuntu 24.04 LTS",
+      arch: isTermux ? "aarch64" : "x86_64",
+      ramTotalMb: isTermux ? 6144 : 4096,
+      swapTotalMb: isTermux ? 0 : 1024,
       connected: true,
     };
   }
-  return invoke<ServerProfile>("save_server", { input });
+  return invoke<ServerProfile>("save_server", {
+    input: {
+      ...input,
+      serverType,
+    },
+  });
 }
 
 export async function ipcDeleteServer(serverId: string): Promise<void> {
@@ -131,10 +146,14 @@ export async function ipcListenInstallLogs(
 }
 
 export async function ipcGenerateHardeningSteps(
-  config: HardeningConfig
+  config: HardeningConfig,
+  options?: { serverId?: string; serverType?: ServerType }
 ): Promise<string[]> {
   if (!isTauriRuntime()) return [];
-  return invoke<string[]>("generate_hardening_steps", { config });
+  const payload: Record<string, unknown> = { config };
+  if (options?.serverId) payload.serverId = options.serverId;
+  if (options?.serverType) payload.serverType = options.serverType;
+  return invoke<string[]>("generate_hardening_steps", payload);
 }
 
 export async function ipcAnalyzeLogs(
@@ -325,4 +344,150 @@ export async function ipcListenAppUpdateProgress(
   return listen<AppUpdateProgressEvent>("app-update-progress", (e) =>
     handler(e.payload)
   );
+}
+
+const PREVIEW_TERMUX_STATUS: TermuxDeviceStatus = {
+  isTermux: true,
+  termuxVersion: "0.118.1",
+  prefixDir: "/data/data/com.termux/files/usr",
+  homeDir: "/data/data/com.termux/files/home",
+  androidVersion: "13",
+  deviceModel: "POCO M3 Pro 5G (Önizleme)",
+  battery: {
+    percentage: 84,
+    status: "CHARGING",
+    plugged: "PLUGGED_AC",
+    health: "GOOD",
+    temperature: 31.4,
+    voltage: 4180,
+    current: 620,
+    ageSeconds: 18,
+  },
+  wifi: {
+    ip: "192.168.1.42",
+    ssid: "ATOLYE-5G",
+    rssi: -52,
+    linkSpeedMbps: 433,
+    frequencyMhz: 5180,
+    ageSeconds: 18,
+  },
+  termuxApiAvailable: true,
+  termuxServicesAvailable: true,
+  storageLinked: true,
+  panelDetected: true,
+  wakeLockLikelyActive: true,
+  note: "Web önizleme verisi gösteriliyor; gerçek cihaz verisi masaüstü SSH oturumunda alınır.",
+};
+
+let previewWakeLock = true;
+let previewTermuxServices: TermuxServicesResponse = {
+  installed: true,
+  svDir: "/data/data/com.termux/files/usr/var/service",
+  services: [
+    { name: "sshd", state: "run", pid: 14122, sinceSeconds: 86420, autostart: true, hasLog: true },
+    { name: "nginx", state: "run", pid: 14805, sinceSeconds: 43120, autostart: true, hasLog: true },
+    { name: "php-fpm", state: "run", pid: 14830, sinceSeconds: 43115, autostart: true, hasLog: true },
+    { name: "mysqld", state: "down", pid: null, sinceSeconds: 3200, autostart: false, hasLog: true },
+    { name: "ttyd", state: "run", pid: 15102, sinceSeconds: 9540, autostart: true, hasLog: true },
+    { name: "durum", state: "run", pid: 15210, sinceSeconds: 1200, autostart: true, hasLog: true },
+  ],
+};
+
+export async function ipcTermuxGetStatus(serverId: string): Promise<TermuxDeviceStatus> {
+  if (!isTauriRuntime()) {
+    return {
+      ...PREVIEW_TERMUX_STATUS,
+      wakeLockLikelyActive: previewWakeLock,
+    };
+  }
+  return invoke<TermuxDeviceStatus>("termux_get_status", { serverId });
+}
+
+export async function ipcTermuxSetWakeLock(
+  serverId: string,
+  enabled: boolean
+): Promise<TermuxActionResult> {
+  if (!isTauriRuntime()) {
+    previewWakeLock = enabled;
+    return {
+      ok: true,
+      output: enabled
+        ? "termux-wake-lock etkinleştirildi (önizleme)."
+        : "termux-wake-unlock çalıştırıldı (önizleme).",
+    };
+  }
+  return invoke<TermuxActionResult>("termux_set_wake_lock", {
+    serverId,
+    enabled,
+  });
+}
+
+export async function ipcTermuxListServices(
+  serverId: string
+): Promise<TermuxServicesResponse> {
+  if (!isTauriRuntime()) {
+    return previewTermuxServices;
+  }
+  return invoke<TermuxServicesResponse>("termux_list_services", { serverId });
+}
+
+export async function ipcTermuxServiceAction(
+  serverId: string,
+  name: string,
+  action: TermuxServiceAction
+): Promise<TermuxActionResult> {
+  if (!isTauriRuntime()) {
+    previewTermuxServices = {
+      ...previewTermuxServices,
+      services: previewTermuxServices.services.map((svc) => {
+        if (svc.name !== name) return svc;
+        if (action === "start" || action === "restart") {
+          return { ...svc, state: "run", pid: svc.pid ?? 19000, sinceSeconds: 1 };
+        }
+        if (action === "stop") {
+          return { ...svc, state: "down", pid: null, sinceSeconds: 1 };
+        }
+        if (action === "enable") {
+          return { ...svc, autostart: true };
+        }
+        if (action === "disable") {
+          return { ...svc, autostart: false };
+        }
+        return svc;
+      }),
+    };
+    return {
+      ok: true,
+      output: `sv ${action} ${name} tamamlandı (önizleme).`,
+    };
+  }
+  return invoke<TermuxActionResult>("termux_service_action", {
+    serverId,
+    name,
+    action,
+  });
+}
+
+export async function ipcTermuxServiceLogs(
+  serverId: string,
+  name: string,
+  lines = 200
+): Promise<TermuxServiceLogResult> {
+  if (!isTauriRuntime()) {
+    const path = `/data/data/com.termux/files/usr/var/log/sv/${name}/current`;
+    return {
+      ok: true,
+      path,
+      text: [
+        `2026-12-19_13:40:12.01234 [runit] ${name} starting in $PREFIX/var/service/${name}`,
+        `2026-12-19_13:40:12.24810 [${name}] listening ready (preview log tail)`,
+        `2026-12-19_13:51:04.88120 [${name}] heartbeat ok · lines=${lines}`,
+      ].join("\n"),
+    };
+  }
+  return invoke<TermuxServiceLogResult>("termux_service_logs", {
+    serverId,
+    name,
+    lines,
+  });
 }

@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { AppShell } from "./components/layout/AppShell";
 import { useHotkeys } from "./hooks/useHotkeys";
+import { isTermuxServer } from "./lib/platform";
 import { CatalogPage } from "./pages/CatalogPage";
 import { CronPage } from "./pages/CronPage";
 import { DockerPage } from "./pages/DockerPage";
@@ -16,12 +17,27 @@ import { useAppStore } from "./store/useAppStore";
 
 export default function App() {
   const activePage = useAppStore((s) => s.activePage);
+  const setActivePage = useAppStore((s) => s.setActivePage);
+  const servers = useAppStore((s) => s.servers);
+  const activeServerId = useAppStore((s) => s.activeServerId);
+  const inventories = useAppStore((s) => s.inventories);
   const bootstrap = useAppStore((s) => s.bootstrap);
   useHotkeys();
+
+  const activeServer =
+    servers.find((srv) => srv.id === activeServerId) ?? servers[0];
+  const activeInventory = activeServer ? inventories[activeServer.id] : undefined;
+  const isTermux = isTermuxServer(activeServer, activeInventory);
 
   useEffect(() => {
     void bootstrap();
   }, [bootstrap]);
+
+  useEffect(() => {
+    if (isTermux && activePage === "docker") {
+      setActivePage("overview");
+    }
+  }, [isTermux, activePage, setActivePage]);
 
   return (
     <AppShell>
@@ -31,7 +47,7 @@ export default function App() {
       {activePage === "queue" && <QueuePage />}
       {activePage === "terminal" && <TerminalPage />}
       {activePage === "vault" && <VaultHardeningPage />}
-      {activePage === "docker" && <DockerPage />}
+      {activePage === "docker" && !isTermux && <DockerPage />}
       {activePage === "cron" && <CronPage />}
       {activePage === "systemd" && <SystemdPage />}
       {activePage === "files" && <FilesPage />}

@@ -13,6 +13,7 @@ import {
   Tag,
 } from "../components/ui";
 import { isTauriRuntime } from "../lib/ipc";
+import { isRecipeCompatibleWithTermux, isTermuxServer } from "../lib/platform";
 import type {
   QueueItem,
   RecipeSpec,
@@ -102,6 +103,7 @@ export function CatalogPage() {
   const activeInventory = activeServer
     ? inventories[activeServer.id]
     : undefined;
+  const isTermux = isTermuxServer(activeServer, activeInventory);
 
   const categories = useMemo(() => {
     const unique: string[] = [];
@@ -182,6 +184,22 @@ export function CatalogPage() {
         </div>
       </div>
 
+      {isTermux && (
+        <AlertStrip variant="warn">
+          <AlertIcon size={15} className="shrink-0 text-status-warn" />
+          <div className="text-[12.5px] text-ink">
+            <span className="font-semibold">Termux Paket Modu (pkg):</span>{" "}
+            <span className="text-ink-secondary">
+              Ubuntu/Debian <span className="font-mono">apt</span> ve{" "}
+              <span className="font-mono">systemd</span> gerektiren reçeteler{" "}
+              <span className="font-mono">SADECE LINUX</span> olarak kilitlenir.
+              Termux paketlerini Canlı Terminal üzerinden{" "}
+              <span className="font-mono">pkg install</span> ile kurabilirsiniz.
+            </span>
+          </div>
+        </AlertStrip>
+      )}
+
       {recipesError && (
         <AlertStrip
           variant="conflict"
@@ -221,7 +239,7 @@ export function CatalogPage() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Paket adı, kategori, açıklama veya port ara (örn. docker, 80, postgres)..."
-                className="w-full rounded-[2px] border border-hairline bg-surface px-3 py-1.5 font-sans text-[13px] text-ink placeholder:text-ink-muted focus:border-[#D9411E] focus:outline-none"
+                className="w-full rounded-[2px] border border-hairline bg-surface px-3 py-1.5 font-sans text-[13px] text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
               />
             </div>
             <div className="flex items-center gap-2">
@@ -309,9 +327,12 @@ export function CatalogPage() {
               (item) => item.recipeId === recipe.id
             );
             const isQueued = Boolean(queuedItem);
-            const portConflicts = installedMatch
-              ? []
-              : findRecipePortConflicts(recipe, activeInventory, queue);
+            const linuxOnlyLocked =
+              isTermux && !isRecipeCompatibleWithTermux(recipe);
+            const portConflicts =
+              installedMatch || linuxOnlyLocked
+                ? []
+                : findRecipePortConflicts(recipe, activeInventory, queue);
             const hasConflict = portConflicts.length > 0;
 
             return (
@@ -333,6 +354,8 @@ export function CatalogPage() {
                     right={
                       installedMatch ? (
                         <Tag variant="ok">KURULU</Tag>
+                      ) : linuxOnlyLocked ? (
+                        <Tag variant="default">SADECE LINUX</Tag>
                       ) : isQueued ? (
                         <Tag variant="accent">Kuyrukta</Tag>
                       ) : hasConflict ? (
@@ -398,6 +421,11 @@ export function CatalogPage() {
                     <Button variant="default" size="sm" disabled>
                       <LockIcon size={13} />
                       Kurulu · Korumalı
+                    </Button>
+                  ) : linuxOnlyLocked ? (
+                    <Button variant="default" size="sm" disabled>
+                      <LockIcon size={13} />
+                      Sadece Linux
                     </Button>
                   ) : isQueued && queuedItem ? (
                     <Button

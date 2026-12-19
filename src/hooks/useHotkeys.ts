@@ -1,19 +1,6 @@
 import { useEffect } from "react";
-import type { PageId } from "../lib/types";
+import { getVisibleNavItems, isTermuxServer } from "../lib/platform";
 import { useAppStore } from "../store/useAppStore";
-
-const PAGE_SHORTCUTS: Record<string, PageId> = {
-  "1": "overview",
-  "2": "catalog",
-  "3": "profiles",
-  "4": "queue",
-  "5": "terminal",
-  "6": "vault",
-  "7": "docker",
-  "8": "cron",
-  "9": "systemd",
-  "0": "files",
-};
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) {
@@ -27,7 +14,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 /**
- * Global klavye kısayollarını (Q, T, 1..6) dinler.
+ * Global klavye kısayollarını (Q, T, 1..9, 0) aktif sunucu tipinin görünür menü sırasına göre dinler.
  */
 export function useHotkeys(): void {
   useEffect(() => {
@@ -39,7 +26,13 @@ export function useHotkeys(): void {
         return;
       }
 
-      const { setActivePage, toggleTheme } = useAppStore.getState();
+      const {
+        servers,
+        activeServerId,
+        inventories,
+        setActivePage,
+        toggleTheme,
+      } = useAppStore.getState();
       const key = event.key;
 
       if (key === "q" || key === "Q") {
@@ -54,10 +47,26 @@ export function useHotkeys(): void {
         return;
       }
 
-      const targetPage = PAGE_SHORTCUTS[key];
-      if (targetPage) {
-        event.preventDefault();
-        setActivePage(targetPage);
+      const digitIndex =
+        key >= "1" && key <= "9"
+          ? Number(key) - 1
+          : key === "0"
+            ? 9
+            : -1;
+      if (digitIndex >= 0) {
+        const activeServer =
+          servers.find((srv) => srv.id === activeServerId) ?? servers[0];
+        const activeInventory = activeServer
+          ? inventories[activeServer.id]
+          : undefined;
+        const navItems = getVisibleNavItems(
+          isTermuxServer(activeServer, activeInventory)
+        );
+        const target = navItems[digitIndex];
+        if (target) {
+          event.preventDefault();
+          setActivePage(target.id);
+        }
       }
     };
 

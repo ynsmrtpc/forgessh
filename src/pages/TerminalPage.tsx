@@ -26,6 +26,11 @@ import {
   ipcPtyWrite,
   isTauriRuntime,
 } from "../lib/ipc";
+import {
+  LINUX_QUICK_COMMANDS,
+  TERMUX_QUICK_COMMANDS,
+  isTermuxServer,
+} from "../lib/platform";
 import type {
   AiDoctorDiagnosis,
   ServerInventory,
@@ -74,13 +79,6 @@ const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     requiresRemoteFields: true,
   },
 ] as const;
-
-const QUICK_COMMANDS: readonly { cmd: string; label: string }[] = [
-  { cmd: "uname -a", label: "uname -a" },
-  { cmd: "free -m", label: "free -m" },
-  { cmd: "ss -tulpn", label: "ss -tulpn" },
-  { cmd: "docker ps", label: "docker ps" },
-];
 
 const ANSI_ESCAPE_RE = /\x1b\[[0-9;?]*[ -/]*[@-~]/g;
 const MAX_CAPTURE_LINES = 50;
@@ -236,6 +234,7 @@ function runLocalLogDiagnosis(
   providerLabel: string
 ): AiDoctorDiagnosis {
   const lower = logTail.toLowerCase();
+  const isTermuxOs = serverOs.toLowerCase().includes("termux") || serverOs.toLowerCase().includes("android");
   const safetyWarning =
     "Önerilen komut asla otomatik çalıştırılmaz. Komutu terminale yazmak için açıkça onaylamanız gerekir.";
 
@@ -243,7 +242,7 @@ function runLocalLogDiagnosis(
     return {
       summary: "Tanılanacak yeterli terminal veya kurulum satırı bulunamadı.",
       rootCause: `${serverOs} oturumu henüz komut çıktısı üretmedi veya günlük tamponu boş.`,
-      suggestedCommand: "uname -a && free -m",
+      suggestedCommand: isTermuxOs ? "uname -a && pkg list-installed | head -n 20" : "uname -a && free -m",
       warning: safetyWarning,
     };
   }
@@ -257,7 +256,9 @@ function runLocalLogDiagnosis(
       summary: "Port çakışması nedeniyle servis dinleme soketi açılamadı.",
       rootCause:
         "Hedef TCP/UDP portu başka bir aktif süreç tarafından tutuluyor. Aynı porta ikinci servis bağlanamıyor.",
-      suggestedCommand: "ss -tulpn | grep -E ':(80|443|5432|6379|8080)'",
+      suggestedCommand: isTermuxOs
+        ? "ps -e -o pid,args && sv status $PREFIX/var/service/*"
+        : "ss -tulpn | grep -E ':(80|443|5432|6379|8080)'",
       warning: safetyWarning,
     };
   }
@@ -270,7 +271,9 @@ function runLocalLogDiagnosis(
       summary: "Docker daemon soketine erişilemedi.",
       rootCause:
         "Docker servisi çalışmıyor, henüz kurulmamış veya mevcut kullanıcı docker grubuna dahil değil.",
-      suggestedCommand: "sudo systemctl status docker --no-pager",
+      suggestedCommand: isTermuxOs
+        ? "sv status $PREFIX/var/service/*"
+        : "sudo systemctl status docker --no-pager",
       warning: safetyWarning,
     };
   }
@@ -282,10 +285,12 @@ function runLocalLogDiagnosis(
   ) {
     return {
       summary: "APT/DPKG paket yöneticisi kilit dosyası meşgul.",
-      rootCause:
-        "Arka planda çalışan unattended-upgrades veya yarım kalan bir apt süreci paket kilidini tutuyor.",
-      suggestedCommand:
-        "sudo fuser -v /var/lib/dpkg/lock-frontend /var/lib/apt/lists/lock",
+      rootCause: isTermuxOs
+        ? "Yarım kalan bir pkg/dpkg süreci kilidi tutuyor olabilir."
+        : "Arka planda çalışan unattended-upgrades veya yarım kalan bir apt süreci paket kilidini tutuyor.",
+      suggestedCommand: isTermuxOs
+        ? "ps -e -o pid,args | grep -E 'apt|dpkg|pkg'"
+        : "sudo fuser -v /var/lib/dpkg/lock-frontend /var/lib/apt/lists/lock",
       warning: safetyWarning,
     };
   }
@@ -297,9 +302,12 @@ function runLocalLogDiagnosis(
   ) {
     return {
       summary: "Yetki yetersizliği nedeniyle işlem reddedildi.",
-      rootCause:
-        "Çalıştırılan komut root veya sudo yetkisi gerektiriyor ya da dosya izinleri kısıtlı.",
-      suggestedCommand: "id && sudo -n true && echo 'sudo-hazir'",
+      rootCause: isTermuxOs
+        ? "Android/Termux rootsuz alanda çalışır; /etc veya sistem dizinlerine erişim engellidir. $HOME ve $PREFIX kullanın."
+        : "Çalıştırılan komut root veya sudo yetkisi gerektiriyor ya da dosya izinleri kısıtlı.",
+      suggestedCommand: isTermuxOs
+        ? "whoami && ls -la $PREFIX/etc"
+        : "id && sudo -n true && echo 'sudo-hazir'",
       warning: safetyWarning,
     };
   }
@@ -312,7 +320,9 @@ function runLocalLogDiagnosis(
     return {
       summary: "Bellek tükenmesi (OOM) belirtisi tespit edildi.",
       rootCause: `${serverOs} üzerinde fiziksel RAM ve swap kapasitesi süreç talebini karşılayamadı.`,
-      suggestedCommand: "free -m && dmesg -T | grep -i oom | tail -n 10",
+      suggestedCommand: isTermuxOs
+        ? "cat /proc/meminfo | head -n 8"
+        : "free -m && dmesg -T | grep -i oom | tail -n 10",
       warning: safetyWarning,
     };
   }
@@ -322,7 +332,9 @@ function runLocalLogDiagnosis(
       summary: "Disk alanı dolduğu için yazma işlemi başarısız oldu.",
       rootCause:
         "Kök dosya sistemi veya /var bölümü %100 doluluğa ulaştı; loglar veya imajlar temizlenmeli.",
-      suggestedCommand: "df -h && sudo du -sh /var/log/* | sort -hr | head -n 8",
+      suggestedCommand: isTermuxOs
+        ? "df -h $PREFIX && du -sh $PREFIX/var/log/* 2>/dev/null"
+        : "df -h && sudo du -sh /var/log/* | sort -hr | head -n 8",
       warning: safetyWarning,
     };
   }
@@ -336,7 +348,9 @@ function runLocalLogDiagnosis(
       summary: `${providerLabel} incelemesinde servis veya komut hata kaydı saptandı.`,
       rootCause:
         "Son satırlarda başarısız çıkış kodu veya servis başlatma uyarısı görülüyor.",
-      suggestedCommand: "sudo journalctl -xe --no-pager -n 30",
+      suggestedCommand: isTermuxOs
+        ? "sv status $PREFIX/var/service/* && tail -n 30 $PREFIX/var/log/sv/*/current"
+        : "sudo journalctl -xe --no-pager -n 30",
       warning: safetyWarning,
     };
   }
@@ -345,7 +359,9 @@ function runLocalLogDiagnosis(
     summary: `${serverOs} son 50 satır günlük incelemesinde kritik hata imzası bulunmadı.`,
     rootCause:
       "Çıktılar olağan sistem akışı içinde görünüyor. İsteğe bağlı olarak kaynak ve port durumu doğrulanabilir.",
-    suggestedCommand: "uptime && ss -tulpn",
+    suggestedCommand: isTermuxOs
+      ? "uptime && sv status $PREFIX/var/service/*"
+      : "uptime && ss -tulpn",
     warning: safetyWarning,
   };
 }
@@ -363,6 +379,8 @@ export function TerminalPage() {
     [servers, activeServerId]
   );
   const inventory = server ? inventories[server.id] : undefined;
+  const isTermux = isTermuxServer(server, inventory);
+  const quickCommands = isTermux ? TERMUX_QUICK_COMMANDS : LINUX_QUICK_COMMANDS;
 
   const terminalHostRef = useRef<HTMLDivElement | null>(null);
   const xtermRef = useRef<Terminal | null>(null);
@@ -958,7 +976,7 @@ export function TerminalPage() {
               <span className="mr-1 font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted">
                 Hızlı Teşhis:
               </span>
-              {QUICK_COMMANDS.map((item) => (
+              {quickCommands.map((item) => (
                 <button
                   key={item.cmd}
                   type="button"

@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from "react";
+import { TermuxSetupPanel } from "../components/termux/TermuxSetupPanel";
 import {
   AlertIcon,
   AlertStrip,
@@ -17,7 +18,17 @@ import {
   Tag,
 } from "../components/ui";
 import { ipcGenerateHardeningSteps, isTauriRuntime } from "../lib/ipc";
-import type { HardeningConfig, SshAuthKind } from "../lib/types";
+import {
+  DEFAULT_LINUX_PORT,
+  DEFAULT_TERMUX_PORT,
+  isTermuxServer,
+} from "../lib/platform";
+import type {
+  HardeningConfig,
+  ServerProfile,
+  ServerType,
+  SshAuthKind,
+} from "../lib/types";
 import { useAppStore } from "../store/useAppStore";
 
 const DAY0_RECIPE_ID = "day0-hardening";
@@ -167,6 +178,7 @@ export function VaultHardeningPage() {
   const servers = useAppStore((s) => s.servers);
   const activeServerId = useAppStore((s) => s.activeServerId);
   const setActiveServerId = useAppStore((s) => s.setActiveServerId);
+  const inventories = useAppStore((s) => s.inventories);
   const saveServer = useAppStore((s) => s.saveServer);
   const deleteServer = useAppStore((s) => s.deleteServer);
   const queue = useAppStore((s) => s.queue);
@@ -174,11 +186,14 @@ export function VaultHardeningPage() {
   const removeFromQueue = useAppStore((s) => s.removeFromQueue);
   const setActivePage = useAppStore((s) => s.setActivePage);
 
-  // Sunucu Kasası formu
+  // Sunucu Kasası formu (ekleme & düzenleme)
+  const [editingServerId, setEditingServerId] = useState<string | null>(null);
   const [serverName, setServerName] = useState("");
   const [host, setHost] = useState("");
-  const [portInput, setPortInput] = useState("22");
+  const [portInput, setPortInput] = useState(DEFAULT_LINUX_PORT);
+  const [portTouched, setPortTouched] = useState(false);
   const [username, setUsername] = useState("root");
+  const [serverType, setServerType] = useState<ServerType>("auto");
   const [authKind, setAuthKind] = useState<SshAuthKind>("key_file");
   const [privateKeyPath, setPrivateKeyPath] = useState("~/.ssh/id_ed25519");
   const [password, setPassword] = useState("");
@@ -206,7 +221,49 @@ export function VaultHardeningPage() {
 
   const activeServer =
     servers.find((item) => item.id === activeServerId) ?? servers[0];
+  const activeInventory = activeServer ? inventories[activeServer.id] : undefined;
+  const isActiveTermux = isTermuxServer(activeServer, activeInventory);
+  const isEditing = editingServerId !== null;
   const isHardeningQueued = queue.some((item) => item.recipeId === DAY0_RECIPE_ID);
+
+  function resetServerForm() {
+    setEditingServerId(null);
+    setServerName("");
+    setHost("");
+    setPortInput(DEFAULT_LINUX_PORT);
+    setPortTouched(false);
+    setUsername("root");
+    setServerType("auto");
+    setAuthKind("key_file");
+    setPrivateKeyPath("~/.ssh/id_ed25519");
+    setPassword("");
+  }
+
+  function handleSelectServerType(nextType: ServerType) {
+    setServerType(nextType);
+    const trimmedPort = portInput.trim();
+    if (nextType === "termux") {
+      if (!portTouched && (trimmedPort === "" || trimmedPort === DEFAULT_LINUX_PORT)) {
+        setPortInput(DEFAULT_TERMUX_PORT);
+      }
+    } else if (!portTouched && trimmedPort === DEFAULT_TERMUX_PORT) {
+      setPortInput(DEFAULT_LINUX_PORT);
+    }
+  }
+
+  function handleEditServer(srv: ServerProfile) {
+    setVaultFeedback(null);
+    setEditingServerId(srv.id);
+    setServerName(srv.name);
+    setHost(srv.host);
+    setPortInput(String(srv.port));
+    setPortTouched(true);
+    setUsername(srv.username);
+    setServerType(srv.serverType ?? "auto");
+    setAuthKind(srv.authKind);
+    setPrivateKeyPath("");
+    setPassword("");
+  }
 
   const parsedCustomSshPort = Number(customSshPortInput.trim());
   const isCustomPortValid =
@@ -263,8 +320,10 @@ export function VaultHardeningPage() {
 
     const trimmedName = serverName.trim();
     const trimmedHost = host.trim();
-    const trimmedUsername = username.trim() || "root";
-    const parsedPort = Number(portInput.trim() || "22");
+    const defaultPort = serverType === "termux" ? DEFAULT_TERMUX_PORT : DEFAULT_LINUX_PORT;
+    const trimmedUsername =
+      username.trim() || (serverType === "termux" ? "u0_a0" : "root");
+    const parsedPort = Number(portInput.trim() || defaultPort);
 
     if (!trimmedName) {
       setVaultFeedback({ type: "err", text: "Sunucu adı zorunludur." });
@@ -281,14 +340,14 @@ export function VaultHardeningPage() {
       });
       return;
     }
-    if (authKind === "key_file" && !privateKeyPath.trim()) {
+    if (!isEditing && authKind === "key_file" && !privateKeyPath.trim()) {
       setVaultFeedback({
         type: "err",
         text: "SSH anahtar dosya yolu boş bırakılamaz.",
       });
       return;
     }
-    if (authKind === "password" && !password) {
+    if (!isEditing && authKind === "password" && !password) {
       setVaultFeedback({
         type: "err",
         text: "Parola doğrulaması için parola girilmelidir.",
@@ -299,23 +358,26 @@ export function VaultHardeningPage() {
     setSavingServer(true);
     try {
       const saved = await saveServer({
+        id: editingServerId ?? undefined,
         name: trimmedName,
         host: trimmedHost,
         port: parsedPort,
         username: trimmedUsername,
         authKind,
+        serverType,
         privateKeyPath:
-          authKind === "key_file" ? privateKeyPath.trim() : undefined,
-        password: authKind === "password" ? password : undefined,
+          authKind === "key_file" && privateKeyPath.trim()
+            ? privateKeyPath.trim()
+            : undefined,
+        password: authKind === "password" && password ? password : undefined,
       });
-      setServerName("");
-      setHost("");
-      setPortInput("22");
-      setUsername("root");
-      setPassword("");
+      const wasEditing = isEditing;
+      resetServerForm();
       setVaultFeedback({
         type: "ok",
-        text: `${saved.name} yerel kasaya şifrelenerek kaydedildi ve aktif seçildi.`,
+        text: wasEditing
+          ? `${saved.name} bilgileri güncellendi ve envanter yeniden taranıyor.`
+          : `${saved.name} yerel kasaya şifrelenerek kaydedildi ve aktif seçildi.`,
       });
     } catch (err) {
       setVaultFeedback({
@@ -336,6 +398,9 @@ export function VaultHardeningPage() {
     setDeletingServerId(id);
     try {
       await deleteServer(id);
+      if (editingServerId === id) {
+        resetServerForm();
+      }
     } catch (err) {
       setVaultFeedback({
         type: "err",
@@ -369,7 +434,10 @@ export function VaultHardeningPage() {
     try {
       let steps: string[] = [];
       if (isTauriRuntime()) {
-        const backendSteps = await ipcGenerateHardeningSteps(hardeningConfig);
+        const backendSteps = await ipcGenerateHardeningSteps(hardeningConfig, {
+          serverId: activeServer?.id,
+          serverType: activeServer?.serverType,
+        });
         steps =
           backendSteps.length > 0
             ? backendSteps
@@ -415,16 +483,23 @@ export function VaultHardeningPage() {
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-hairline pb-3">
         <div>
           <div className="font-mono text-[10.5px] uppercase tracking-[0.1em] text-ink-muted">
-            06 / SUNUCU KASASI & İLK GÜN ZIRHLAMA
+            {isActiveTermux
+              ? "06 / SUNUCU KASASI & TERMUX CİHAZ"
+              : "06 / SUNUCU KASASI & İLK GÜN ZIRHLAMA"}
           </div>
           <h1 className="mt-0.5 font-display text-[20px] font-bold tracking-[-0.01em] text-ink">
-            Sunucu Kasası & İlk Gün Zırhlama
+            {isActiveTermux
+              ? "Sunucu Kasası & Termux Cihaz"
+              : "Sunucu Kasası & İlk Gün Zırhlama"}
           </h1>
         </div>
 
-        <div className="inline-flex items-center gap-1.5 rounded-[2px] border border-hairline bg-surface px-2.5 py-1 font-mono text-[11px] font-semibold text-ink">
-          <Led variant="ok" />
-          <span>GERÇEK SSH (RUSSH)</span>
+        <div className="flex items-center gap-2">
+          {isActiveTermux && <Tag variant="accent">TERMUX</Tag>}
+          <div className="inline-flex items-center gap-1.5 rounded-[2px] border border-hairline bg-surface px-2.5 py-1 font-mono text-[11px] font-semibold text-ink">
+            <Led variant="ok" />
+            <span>GERÇEK SSH (RUSSH)</span>
+          </div>
         </div>
       </div>
 
@@ -461,20 +536,24 @@ export function VaultHardeningPage() {
             <PanelBody className="flex flex-col gap-2.5">
               {servers.length === 0 ? (
                 <div className="rounded-[2px] border border-hairline bg-surface px-3 py-4 text-center text-[12.5px] text-ink-secondary">
-                  Kasada henüz kayıtlı sunucu yok. Aşağıdaki formdan yeni bir
-                  Ubuntu 22.04/24.04 veya Debian 12 sunucusu ekleyin.
+                  Kasada henüz kayıtlı sunucu yok. Aşağıdaki formdan Ubuntu
+                  22.04/24.04, Debian 12 veya Termux (Android) sunucusu ekleyin.
                 </div>
               ) : (
                 servers.map((srv) => {
                   const isSelected = srv.id === activeServer?.id;
                   const isDeleting = deletingServerId === srv.id;
+                  const srvIsTermux = isTermuxServer(srv, inventories[srv.id]);
+                  const isBeingEdited = editingServerId === srv.id;
                   return (
                     <div
                       key={srv.id}
                       className={`flex flex-wrap items-center justify-between gap-3 rounded-[2px] border px-3 py-2.5 ${
-                        isSelected
-                          ? "border-hard bg-hover"
-                          : "border-hairline bg-surface"
+                        isBeingEdited
+                          ? "border-accent bg-accent-soft"
+                          : isSelected
+                            ? "border-hard bg-hover"
+                            : "border-hairline bg-surface"
                       }`}
                     >
                       <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -483,7 +562,9 @@ export function VaultHardeningPage() {
                           <span className="font-display text-[14px] font-bold text-ink">
                             {srv.name}
                           </span>
-                          {isSelected && <Tag variant="accent">AKTİF</Tag>}
+                          {srvIsTermux && <Tag variant="accent">TERMUX</Tag>}
+                          {isSelected && <Tag variant="default">AKTİF</Tag>}
+                          {isBeingEdited && <Tag variant="warn">DÜZENLENİYOR</Tag>}
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5 tabular-mono text-[11px] text-ink-secondary">
                           <span>
@@ -510,6 +591,14 @@ export function VaultHardeningPage() {
                         </Button>
                         <Button
                           size="sm"
+                          variant={isBeingEdited ? "hard" : "default"}
+                          disabled={isDeleting}
+                          onClick={() => handleEditServer(srv)}
+                        >
+                          Düzenle
+                        </Button>
+                        <Button
+                          size="sm"
                           variant="default"
                           disabled={isDeleting}
                           onClick={() => void handleDeleteServer(srv.id)}
@@ -529,16 +618,60 @@ export function VaultHardeningPage() {
               title={
                 <span className="inline-flex items-center gap-2">
                   <PlusIcon size={14} className="text-ink-secondary" />
-                  <span>YENİ SUNUCU EKLE</span>
+                  <span>{isEditing ? "SUNUCUYU DÜZENLE" : "YENİ SUNUCU EKLE"}</span>
                 </span>
               }
-              right={<Tag variant="protected">YEREL KASA</Tag>}
+              right={
+                isEditing ? (
+                  <Button size="sm" onClick={resetServerForm}>
+                    Vazgeç
+                  </Button>
+                ) : (
+                  <Tag variant="protected">YEREL KASA</Tag>
+                )
+              }
             />
             <PanelBody>
               <form
                 onSubmit={(e) => void handleSaveServer(e)}
                 className="flex flex-col gap-3"
               >
+                <div className="flex flex-col gap-1">
+                  <span className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-ink-secondary">
+                    Sunucu Tipi
+                  </span>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(
+                      [
+                        { id: "auto", label: "Otomatik" },
+                        { id: "linux", label: "Linux (Ubuntu/Debian)" },
+                        { id: "termux", label: "Termux (Android)" },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => handleSelectServerType(opt.id)}
+                        aria-pressed={serverType === opt.id}
+                        className={`cursor-pointer rounded-[2px] border px-2 py-[7px] text-center font-mono text-[10.5px] font-semibold transition-colors duration-100 ${
+                          serverType === opt.id
+                            ? opt.id === "termux"
+                              ? "border-accent bg-accent-soft text-accent"
+                              : "border-hard bg-hover text-ink"
+                            : "border-hairline bg-surface text-ink-secondary hover:border-hard"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                  {serverType === "termux" && (
+                    <span className="font-mono text-[10.5px] text-ink-secondary">
+                      Termux varsayılan SSH portu: 8022 · kullanıcı genelde u0_aXXX
+                    </span>
+                  )}
+                </div>
+
                 <div className="flex flex-col gap-1">
                   <label
                     htmlFor="vault-srv-name"
@@ -551,7 +684,11 @@ export function VaultHardeningPage() {
                     type="text"
                     value={serverName}
                     onChange={(e) => setServerName(e.target.value)}
-                    placeholder="Örn. Üretim API-01"
+                    placeholder={
+                      serverType === "termux"
+                        ? "Örn. POCO Termux Node"
+                        : "Örn. Üretim API-01"
+                    }
                     className={inputClassName}
                   />
                 </div>
@@ -587,7 +724,10 @@ export function VaultHardeningPage() {
                       min={1}
                       max={65535}
                       value={portInput}
-                      onChange={(e) => setPortInput(e.target.value)}
+                      onChange={(e) => {
+                        setPortTouched(true);
+                        setPortInput(e.target.value);
+                      }}
                       className={`${inputClassName} tabular-mono`}
                     />
                   </div>
@@ -603,11 +743,23 @@ export function VaultHardeningPage() {
                       type="text"
                       value={username}
                       onChange={(e) => setUsername(e.target.value)}
-                      placeholder="root"
+                      placeholder={serverType === "termux" ? "u0_aXXX" : "root"}
                       className={`${inputClassName} font-mono`}
                     />
                   </div>
                 </div>
+
+                {serverType === "termux" && username.trim() === "root" && (
+                  <AlertStrip variant="warn">
+                    <AlertIcon size={14} className="shrink-0 text-status-warn" />
+                    <span className="text-[11.5px] text-ink">
+                      Termux rootsuz çalışır; kullanıcı adını{" "}
+                      <span className="font-mono font-semibold">whoami</span>{" "}
+                      çıktısıyla (ör. <span className="font-mono">u0_aXXX</span>)
+                      kontrol edin.
+                    </span>
+                  </AlertStrip>
+                )}
 
                 <div className="flex flex-col gap-1">
                   <span className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-ink-secondary">
@@ -652,7 +804,11 @@ export function VaultHardeningPage() {
                       type="text"
                       value={privateKeyPath}
                       onChange={(e) => setPrivateKeyPath(e.target.value)}
-                      placeholder="~/.ssh/id_ed25519"
+                      placeholder={
+                        isEditing
+                          ? "Mevcut bilgi korunacak (değiştirmek için girin)"
+                          : "~/.ssh/id_ed25519"
+                      }
                       className={`${inputClassName} font-mono`}
                     />
                   </div>
@@ -669,7 +825,11 @@ export function VaultHardeningPage() {
                       type="password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Yerel kasada AES-256-GCM ile şifrelenir"
+                      placeholder={
+                        isEditing
+                          ? "Mevcut bilgi korunacak (değiştirmek için girin)"
+                          : "Yerel kasada AES-256-GCM ile şifrelenir"
+                      }
                       className={inputClassName}
                     />
                   </div>
@@ -698,7 +858,9 @@ export function VaultHardeningPage() {
                     <span>
                       {savingServer
                         ? "Kasaya Kaydediliyor..."
-                        : "Sunucuyu Kasaya Kaydet"}
+                        : isEditing
+                          ? "Değişiklikleri Kaydet"
+                          : "Sunucuyu Kasaya Kaydet"}
                     </span>
                   </Button>
                 </div>
@@ -707,8 +869,14 @@ export function VaultHardeningPage() {
           </Panel>
         </div>
 
-        {/* SAĞ BÖLÜM: İLK GÜN ZIRHLAMA SİHİRBAZI */}
+        {/* SAĞ BÖLÜM: İLK GÜN ZIRHLAMA SİHİRBAZI VEYA TERMUX KURULUM PANELİ */}
         <div className="flex flex-col gap-4 xl:col-span-7">
+          {isActiveTermux ? (
+            <TermuxSetupPanel
+              server={activeServer}
+              inventory={activeInventory}
+            />
+          ) : (
           <Panel>
             <PanelHeader
               title={
@@ -947,6 +1115,7 @@ export function VaultHardeningPage() {
               </div>
             </PanelBody>
           </Panel>
+          )}
         </div>
       </div>
     </div>

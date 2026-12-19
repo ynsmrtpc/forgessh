@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertIcon,
   AlertStrip,
@@ -18,6 +18,12 @@ import {
   ipcFilesRead,
   ipcFilesWrite,
 } from "../lib/ipc";
+import {
+  getTermuxBookmarks,
+  getTermuxDefaultPath,
+  getVisibleNavItems,
+  isTermuxServer,
+} from "../lib/platform";
 import type {
   RemoteDirListing,
   RemoteFileContent,
@@ -78,15 +84,28 @@ function sortEntries(entries: RemoteFileEntry[]): RemoteFileEntry[] {
 export function FilesPage() {
   const activeServerId = useAppStore((s) => s.activeServerId);
   const servers = useAppStore((s) => s.servers);
+  const inventories = useAppStore((s) => s.inventories);
   const setActivePage = useAppStore((s) => s.setActivePage);
 
   const activeServer = useMemo(
     () => servers.find((s) => s.id === activeServerId) ?? null,
     [servers, activeServerId]
   );
+  const activeInventory = activeServer ? inventories[activeServer.id] : undefined;
+  const isTermux = isTermuxServer(activeServer, activeInventory);
+  const filesIndex =
+    getVisibleNavItems(isTermux).find((item) => item.id === "files")?.index ?? "10";
+  const defaultPath = useMemo(
+    () => (isTermux ? getTermuxDefaultPath(activeInventory) : DEFAULT_PATH),
+    [isTermux, activeInventory]
+  );
+  const quickBookmarks = useMemo(
+    () => (isTermux ? getTermuxBookmarks(activeInventory) : [...QUICK_BOOKMARKS]),
+    [isTermux, activeInventory]
+  );
 
-  const [currentPath, setCurrentPath] = useState<string>(DEFAULT_PATH);
-  const [pathInput, setPathInput] = useState<string>(DEFAULT_PATH);
+  const [currentPath, setCurrentPath] = useState<string>(defaultPath);
+  const [pathInput, setPathInput] = useState<string>(defaultPath);
   const [listing, setListing] = useState<RemoteDirListing | null>(null);
   const [loadingDir, setLoadingDir] = useState<boolean>(false);
   const [dirError, setDirError] = useState<string | null>(null);
@@ -167,6 +186,9 @@ export function FilesPage() {
     [activeServerId]
   );
 
+  const defaultPathRef = useRef(defaultPath);
+  defaultPathRef.current = defaultPath;
+
   useEffect(() => {
     setSelectedFile(null);
     setOriginalContent("");
@@ -178,11 +200,11 @@ export function FilesPage() {
     setNewDirName("");
 
     if (activeServerId) {
-      void loadDirectory(DEFAULT_PATH);
+      void loadDirectory(defaultPathRef.current);
     } else {
       setListing(null);
     }
-  }, [activeServerId, loadDirectory]);
+  }, [activeServerId, isTermux, loadDirectory]);
 
   const handlePathSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -322,9 +344,10 @@ export function FilesPage() {
     <div className="space-y-4">
       <Panel>
         <PanelHeader
-          title="10 / Uzak Dosya & Konfigürasyon Editörü"
+          title={`${filesIndex} / Uzak Dosya & Konfigürasyon Editörü`}
           right={
             <div className="flex items-center gap-2">
+              {isTermux && <Tag variant="accent">TERMUX</Tag>}
               {isDirty ? (
                 <Tag variant="warn">KAYDEDİLMEMİŞ DEĞİŞİKLİK</Tag>
               ) : (
@@ -345,7 +368,7 @@ export function FilesPage() {
             <span className="font-mono text-[10px] uppercase tracking-wider text-ink-secondary mr-1">
               YER İMLERİ:
             </span>
-            {QUICK_BOOKMARKS.map((bookmark) => {
+            {quickBookmarks.map((bookmark) => {
               const active = normalizeRemotePath(currentPath) === bookmark;
               return (
                 <button
@@ -641,7 +664,7 @@ export function FilesPage() {
                         type="checkbox"
                         checked={createBackup}
                         onChange={(e) => setCreateBackup(e.target.checked)}
-                        className="accent-[#D9411E] w-3.5 h-3.5 rounded-[2px]"
+                        className="accent-accent w-3.5 h-3.5 rounded-[2px]"
                       />
                       <span>
                         Kaydetmeden önce{" "}

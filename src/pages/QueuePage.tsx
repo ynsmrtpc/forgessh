@@ -15,6 +15,7 @@ import {
   TerminalIcon,
 } from "../components/ui";
 import { ipcBuildDryRunPlan, isTauriRuntime } from "../lib/ipc";
+import { isTermuxServer } from "../lib/platform";
 import type {
   DryRunPlan,
   DryRunStep,
@@ -55,12 +56,13 @@ function computeLocalDryRunPlan(
   server: ServerProfile | undefined,
   inventory: ServerInventory | undefined,
   queue: QueueItem[],
-  recipes: RecipeSpec[]
+  recipes: RecipeSpec[],
+  isTermux: boolean
 ): DryRunPlan {
   const ramTotalMb = inventory?.ramTotalMb ?? server?.ramTotalMb ?? 0;
   const swapTotalMb = inventory?.swapTotalMb ?? server?.swapTotalMb ?? 0;
   const swapRecommended =
-    ramTotalMb > 0 && ramTotalMb <= 2048 && swapTotalMb === 0;
+    !isTermux && ramTotalMb > 0 && ramTotalMb <= 2048 && swapTotalMb === 0;
   const hasSwapInQueue = queue.some(
     (item) =>
       item.recipeId === "swap-2gb" ||
@@ -102,7 +104,11 @@ function computeLocalDryRunPlan(
     const baseCommands =
       item.customSteps && item.customSteps.length > 0
         ? item.customSteps
-        : (recipe?.install_steps ?? [`apt-get install -y ${item.recipeId}`]);
+        : (recipe?.install_steps ?? [
+            isTermux
+              ? `pkg install -y ${item.recipeId}`
+              : `apt-get install -y ${item.recipeId}`,
+          ]);
 
     const overrideNotes = item.ports
       .filter(
@@ -230,6 +236,7 @@ export function QueuePage() {
   const server =
     servers.find((item) => item.id === activeServerId) ?? servers[0];
   const inventory = server ? inventories[server.id] : undefined;
+  const isTermux = isTermuxServer(server, inventory);
 
   const localPlan = useMemo(() => {
     if (queue.length === 0 || !server) return null;
@@ -238,9 +245,10 @@ export function QueuePage() {
       server,
       inventory,
       queue,
-      recipes
+      recipes,
+      isTermux
     );
-  }, [server, inventory, queue, recipes]);
+  }, [server, inventory, queue, recipes, isTermux]);
 
   const [tauriPlan, setTauriPlan] = useState<DryRunPlan | null>(null);
   const [planLoading, setPlanLoading] = useState(false);

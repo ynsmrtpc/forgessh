@@ -16,6 +16,7 @@ import {
   Tag,
 } from "../components/ui";
 import { isTauriRuntime } from "../lib/ipc";
+import { isTermuxServer } from "../lib/platform";
 import type { RecipeSpec, StackProfile } from "../lib/types";
 import { useAppStore } from "../store/useAppStore";
 
@@ -74,6 +75,7 @@ export function ProfilesPage() {
   const server =
     servers.find((item) => item.id === activeServerId) ?? servers[0];
   const inventory = server ? inventories[server.id] : undefined;
+  const isTermux = isTermuxServer(server, inventory);
 
   const recipeMap = useMemo(() => {
     const map = new Map<string, RecipeSpec>();
@@ -190,13 +192,26 @@ export function ProfilesPage() {
               setFormError(null);
               setIsCreatorOpen((prev) => !prev);
             }}
-            className="inline-flex items-center gap-1.5 rounded-[2px] border border-[#D9411E] bg-[#D9411E] px-3 py-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-white transition-colors hover:bg-[#B83516]"
+            className="inline-flex items-center gap-1.5 rounded-[2px] border border-accent bg-accent px-3 py-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-accent-ink transition-colors hover:bg-accent-hover"
           >
             <PlusIcon size={13} />
             <span>{isCreatorOpen ? "Formu Kapat" : "Yeni Profil Oluştur"}</span>
           </button>
         </div>
       </div>
+
+      {isTermux && (
+        <AlertStrip variant="warn">
+          <AlertIcon size={15} className="shrink-0 text-status-warn" />
+          <div className="text-[12.5px] text-ink">
+            <span className="font-semibold">Linux Yığın Profilleri Kilitli:</span>{" "}
+            <span className="text-ink-secondary">
+              Docker, UFW ve Fail2ban içeren Linux profilleri Termux (Android)
+              hedefinde uygulanamaz.
+            </span>
+          </div>
+        </AlertStrip>
+      )}
 
       {recipesError && (
         <AlertStrip
@@ -243,7 +258,7 @@ export function ProfilesPage() {
             <button
               type="button"
               onClick={() => setActivePage("queue")}
-              className="inline-flex items-center gap-1 text-[#D9411E] hover:underline"
+              className="inline-flex items-center gap-1 text-accent hover:underline"
             >
               <QueueIcon size={12} />
               <span>KUYRUK [{queue.length}]</span>
@@ -258,7 +273,7 @@ export function ProfilesPage() {
           <PanelHeader
             title={
               <span className="inline-flex items-center gap-2">
-                <PlusIcon size={14} className="text-[#D9411E]" />
+                <PlusIcon size={14} className="text-accent" />
                 <span>YENİ YIĞIN PROFİLİ OLUŞTUR</span>
               </span>
             }
@@ -283,7 +298,7 @@ export function ProfilesPage() {
                       setProfileName(e.target.value);
                     }}
                     placeholder="Örn: Standart VPS Başlangıcım"
-                    className="rounded-[2px] border border-hairline bg-surface px-3 py-2 text-[13px] text-ink placeholder:text-ink-muted focus:border-[#D9411E] focus:outline-none"
+                    className="rounded-[2px] border border-hairline bg-surface px-3 py-2 text-[13px] text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
                   />
                 </label>
 
@@ -296,7 +311,7 @@ export function ProfilesPage() {
                     value={profileDesc}
                     onChange={(e) => setProfileDesc(e.target.value)}
                     placeholder="Örn: Docker + ters vekil + güvenlik duvarı temel paketi"
-                    className="rounded-[2px] border border-hairline bg-surface px-3 py-2 text-[13px] text-ink placeholder:text-ink-muted focus:border-[#D9411E] focus:outline-none"
+                    className="rounded-[2px] border border-hairline bg-surface px-3 py-2 text-[13px] text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
                   />
                 </label>
               </div>
@@ -321,7 +336,7 @@ export function ProfilesPage() {
                         key={recipe.id}
                         className={`flex cursor-pointer items-start gap-2.5 rounded-[2px] border p-2.5 transition-colors ${
                           checked
-                            ? "border-[#D9411E] bg-surface"
+                            ? "border-accent bg-surface"
                             : "border-hairline bg-transparent hover:border-ink-muted"
                         }`}
                       >
@@ -335,7 +350,7 @@ export function ProfilesPage() {
                           aria-hidden="true"
                           className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-[2px] border ${
                             checked
-                              ? "border-[#D9411E] bg-[#D9411E] text-white"
+                              ? "border-accent bg-accent text-accent-ink"
                               : "border-hairline bg-surface text-transparent"
                           }`}
                         >
@@ -347,7 +362,7 @@ export function ProfilesPage() {
                               {recipe.name}
                             </span>
                             {installedOnServer && (
-                              <span className="shrink-0 font-mono text-[10px] uppercase text-[#2E6F40]">
+                              <span className="shrink-0 font-mono text-[10px] uppercase text-status-ok">
                                 KURULU
                               </span>
                             )}
@@ -369,7 +384,7 @@ export function ProfilesPage() {
               </div>
 
               {formError && (
-                <div className="flex items-center gap-2 rounded-[2px] border border-[#D9411E] bg-surface px-3 py-2 font-mono text-[11px] text-[#D9411E]">
+                <div className="flex items-center gap-2 rounded-[2px] border border-accent bg-surface px-3 py-2 font-mono text-[11px] text-accent">
                   <AlertIcon size={14} />
                   <span>{formError}</span>
                 </div>
@@ -394,7 +409,7 @@ export function ProfilesPage() {
                 </Button>
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1.5 rounded-[2px] border border-[#D9411E] bg-[#D9411E] px-3 py-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-white transition-colors hover:bg-[#B83516]"
+                  className="inline-flex items-center gap-1.5 rounded-[2px] border border-accent bg-accent px-3 py-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-accent-ink transition-colors hover:bg-accent-hover"
                 >
                   <CheckIcon size={12} />
                   <span>Profili Kaydet</span>
@@ -450,6 +465,9 @@ export function ProfilesPage() {
             );
             const allInstalled =
               diffEntries.length > 0 && missingEntries.length === 0;
+            const isLinuxOnlyProfile =
+              profile.platform === "linux" || !profile.platform;
+            const blockedOnTermux = isTermux && isLinuxOnlyProfile;
 
             return (
               <Panel
@@ -466,6 +484,9 @@ export function ProfilesPage() {
                     }
                     right={
                       <div className="flex items-center gap-2">
+                        {isLinuxOnlyProfile && (
+                          <Tag variant="default">LINUX</Tag>
+                        )}
                         {profile.builtIn ? (
                           <Tag variant="default">
                             <span className="inline-flex items-center gap-1">
@@ -479,7 +500,7 @@ export function ProfilesPage() {
                             <button
                               type="button"
                               onClick={() => deleteStackProfile(profile.id)}
-                              className="rounded-[2px] border border-hairline bg-surface px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.06em] text-[#D9411E] transition-colors hover:border-[#D9411E]"
+                              className="rounded-[2px] border border-hairline bg-surface px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.06em] text-accent transition-colors hover:border-accent"
                             >
                               Sil
                             </button>
@@ -507,7 +528,7 @@ export function ProfilesPage() {
                         <span className="text-[10px] text-ink-muted">
                           KURULU (ATLA)
                         </span>
-                        <span className="font-semibold text-[#2E6F40]">
+                        <span className="font-semibold text-status-ok">
                           {installedCount}
                         </span>
                       </div>
@@ -518,7 +539,7 @@ export function ProfilesPage() {
                         <span
                           className={`font-semibold ${
                             missingEntries.length > 0
-                              ? "text-[#D9411E]"
+                              ? "text-accent"
                               : "text-ink-muted"
                           }`}
                         >
@@ -553,7 +574,7 @@ export function ProfilesPage() {
 
                           <div className="flex items-center gap-1.5">
                             {!entry.installed && entry.queued && (
-                              <span className="font-mono text-[10px] uppercase text-[#B87A14]">
+                              <span className="font-mono text-[10px] uppercase text-status-warn">
                                 KUYRUKTA
                               </span>
                             )}
@@ -576,7 +597,12 @@ export function ProfilesPage() {
                       : `Ek kaynak: ~${missingRamMb} MB RAM`}
                   </span>
 
-                  {allInstalled ? (
+                  {blockedOnTermux ? (
+                    <Button size="sm" disabled>
+                      <LockIcon size={12} />
+                      Termux Desteklemiyor
+                    </Button>
+                  ) : allInstalled ? (
                     <Button size="sm" disabled>
                       Tüm Paketler Kurulu
                     </Button>
@@ -586,7 +612,7 @@ export function ProfilesPage() {
                       onClick={() =>
                         handleEnqueueMissing(profile, missingEntries)
                       }
-                      className="inline-flex items-center gap-1.5 rounded-[2px] border border-[#D9411E] bg-[#D9411E] px-3 py-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-white transition-colors hover:bg-[#B83516]"
+                      className="inline-flex items-center gap-1.5 rounded-[2px] border border-accent bg-accent px-3 py-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-accent-ink transition-colors hover:bg-accent-hover"
                     >
                       <QueueIcon size={12} />
                       <span>

@@ -38,6 +38,8 @@ export const NAV_ITEMS: readonly NavItemSpec[] = [
 
 export type SshAuthKind = "key_file" | "password";
 
+export type ServerType = "auto" | "linux" | "termux";
+
 export interface ServerProfile {
   id: string;
   name: string;
@@ -45,6 +47,8 @@ export interface ServerProfile {
   port: number;
   username: string;
   authKind: SshAuthKind;
+  serverType?: ServerType;
+  isTermux?: boolean;
   osLabel: string;
   arch: "x86_64" | "ARM64" | string;
   ramTotalMb: number;
@@ -59,6 +63,7 @@ export interface VaultServerInput {
   port: number;
   username: string;
   authKind: SshAuthKind;
+  serverType?: ServerType;
   privateKeyPath?: string;
   password?: string;
 }
@@ -93,6 +98,12 @@ export interface ServerInventory {
   listeningPorts: ListeningPort[];
   installedSoftware: InstalledSoftware[];
   scannedAtIso: string;
+  isTermux?: boolean;
+  homeDir?: string | null;
+  prefixDir?: string | null;
+  portsUnavailable?: boolean;
+  androidVersion?: string | null;
+  deviceModel?: string | null;
 }
 
 export interface RecipeSpec {
@@ -162,6 +173,7 @@ export interface StackProfile {
   description: string;
   recipeIds: string[];
   builtIn?: boolean;
+  platform?: "linux" | "termux" | "all";
 }
 
 export interface HardeningConfig {
@@ -326,4 +338,83 @@ export interface AppUpdateInstallResult {
   filePath: string;
   message: string;
   willExit: boolean;
+}
+
+export interface TermuxBatteryInfo {
+  percentage: number | null;
+  status: string | null;
+  plugged: string | null;
+  health: string | null;
+  temperature: number | null;
+  voltage: number | null;
+  current: number | null;
+  ageSeconds: number | null;
+}
+
+export interface TermuxWifiInfo {
+  ip: string | null;
+  ssid: string | null;
+  rssi: number | null;
+  linkSpeedMbps: number | null;
+  frequencyMhz: number | null;
+  ageSeconds: number | null;
+}
+
+export interface TermuxDeviceStatus {
+  isTermux: boolean;
+  termuxVersion: string | null;
+  prefixDir: string;
+  homeDir: string;
+  androidVersion: string | null;
+  deviceModel: string | null;
+  battery: TermuxBatteryInfo | null;
+  wifi: TermuxWifiInfo | null;
+  termuxApiAvailable: boolean;
+  termuxServicesAvailable: boolean;
+  storageLinked: boolean;
+  panelDetected: boolean;
+  wakeLockLikelyActive: boolean | null;
+  note: string | null;
+}
+
+export type TermuxServiceState =
+  | "run"
+  | "down"
+  | "fail"
+  | "finish"
+  | "warning"
+  | "unknown";
+
+export type TermuxServiceAction =
+  | "start"
+  | "stop"
+  | "restart"
+  | "reload"
+  | "enable"
+  | "disable";
+
+export interface TermuxServiceInfo {
+  name: string;
+  state: TermuxServiceState;
+  pid: number | null;
+  sinceSeconds: number | null;
+  autostart: boolean;
+  hasLog: boolean;
+}
+
+export interface TermuxServicesResponse {
+  installed: boolean;
+  svDir: string;
+  services: TermuxServiceInfo[];
+}
+
+export interface TermuxActionResult {
+  ok: boolean;
+  output: string;
+}
+
+export interface TermuxServiceLogResult {
+  ok: boolean;
+  text: string;
+  path: string;
 }
