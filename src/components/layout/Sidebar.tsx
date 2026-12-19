@@ -155,7 +155,7 @@ export function Sidebar({ mobileOpen = false, onCloseMobile }: SidebarProps) {
           )}
         </div>
 
-        {/* Navigation List (01..11 Linux / 01..10 Termux) */}
+        {/* Navigation List (01..12 Linux / 01..11 Termux) */}
         <nav
           aria-label={t("sidebar.navAria")}
           className="flex flex-1 flex-col gap-[3px] overflow-y-auto px-[10px] py-3"

@@ -204,7 +204,7 @@ export function CronPage() {
   const activeInventory = activeServer ? inventories[activeServer.id] : undefined;
   const isTermux = isTermuxServer(activeServer, activeInventory);
   const cronIndex =
-    getVisibleNavItems(isTermux).find((item) => item.id === "cron")?.index ?? "08";
+    getVisibleNavItems(isTermux).find((item) => item.id === "cron")?.index ?? "09";
 
   const [overview, setOverview] = useState<CronOverview | null>(null);
   const [loading, setLoading] = useState(false);
@@ -367,7 +367,7 @@ export function CronPage() {
     return (
       <div className="mx-auto max-w-[920px] space-y-4">
         <Panel>
-          <PanelHeader title="08 / CRON GÖREVLERİ & ZAMANLAYICI" />
+          <PanelHeader title={`${cronIndex} / CRON GÖREVLERİ & ZAMANLAYICI`} />
           <PanelBody>
             <div className="flex flex-col items-start gap-4 py-4">
               <div className="flex items-center gap-2.5 text-ink">

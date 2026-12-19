@@ -63,6 +63,7 @@ export const NAV_LABELS: Record<
     terminal: { label: "Canlı Terminal", shortTitle: "Canlı Terminal & Hata Doktoru" },
     vault: { label: "Kasa & Zırhlama", shortTitle: "Sunucu Kasası & İlk Gün Zırhlama" },
     docker: { label: "Docker Yönetimi", shortTitle: "Docker Konteyner & İmaj Yönetimi" },
+    webstack: { label: "Web & Veritabanı", shortTitle: "Web, Veritabanı & SSL Yönetimi" },
     cron: { label: "Cron & Zamanlayıcı", shortTitle: "Cron Görevleri & Zamanlayıcı" },
     systemd: { label: "Systemd Servisler", shortTitle: "Systemd Servis & Journald Logları" },
     files: { label: "Dosya & Konfigürasyon", shortTitle: "Uzak Dosya & Konfigürasyon Editörü" },
@@ -76,6 +77,7 @@ export const NAV_LABELS: Record<
     terminal: { label: "Live Terminal", shortTitle: "Live Terminal & AI Doctor" },
     vault: { label: "Vault & Hardening", shortTitle: "Server Vault & First-Day Hardening" },
     docker: { label: "Docker Manager", shortTitle: "Docker Containers & Images" },
+    webstack: { label: "Web & Databases", shortTitle: "Web, Databases & SSL Management" },
     cron: { label: "Cron & Scheduler", shortTitle: "Cron Jobs & Scheduler" },
     systemd: { label: "Systemd Services", shortTitle: "Systemd Services & Journald Logs" },
     files: { label: "Files & Config", shortTitle: "Remote File & Config Editor" },
@@ -89,10 +91,12 @@ export const TERMUX_NAV_OVERRIDES: Record<
 > = {
   tr: {
     vault: { label: "Kasa & Cihaz", shortTitle: "Sunucu Kasası & Termux Cihaz" },
+    webstack: { label: "Siteler, DB & PM2", shortTitle: "Siteler, DB & PM2 Yönetimi" },
     systemd: { label: "Termux Servisler", shortTitle: "Termux Servisler (runit / sv)" },
   },
   en: {
     vault: { label: "Vault & Device", shortTitle: "Server Vault & Termux Device" },
+    webstack: { label: "Sites, DB & PM2", shortTitle: "Sites, DB & PM2 Management" },
     systemd: { label: "Termux Services", shortTitle: "Termux Services (runit / sv)" },
   },
 };
@@ -140,7 +144,7 @@ export const TRANSLATIONS: Record<Locale, Record<string, string>> = {
     "sidebar.updateAvailable": "YENİ SÜRÜM",
 
     // Settings & Updates
-    "settings.eyebrow": "11 / UYGULAMA AYARLARI",
+    "settings.eyebrow": "UYGULAMA AYARLARI",
     "settings.title": "Dil, Tema & Uygulama Güncelleme",
     "settings.langTitle": "ARAYÜZ DİLİ",
     "settings.langDesc": "Uygulama metinleri ve menü etiketleri için aktif dili seçin. Tercih yerel olarak saklanır.",
@@ -291,7 +295,7 @@ export const TRANSLATIONS: Record<Locale, Record<string, string>> = {
     "sidebar.updateAvailable": "UPDATE",
 
     // Settings & Updates
-    "settings.eyebrow": "11 / APPLICATION SETTINGS",
+    "settings.eyebrow": "APPLICATION SETTINGS",
     "settings.title": "Language, Theme & App Updates",
     "settings.langTitle": "INTERFACE LANGUAGE",
     "settings.langDesc": "Select the active language for workbench labels and controls. Saved locally.",

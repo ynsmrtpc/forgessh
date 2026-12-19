@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
+  AaPanelCredentialsInput,
+  AaPanelInfo,
   AiDoctorDiagnosis,
   AiDoctorRequest,
   AppUpdateCheck,
@@ -14,6 +16,7 @@ import type {
   DryRunPlan,
   HardeningConfig,
   InstallLogEvent,
+  Pm2Action,
   QueueItem,
   RecipeSpec,
   RemoteDirListing,
@@ -29,6 +32,12 @@ import type {
   TermuxServiceLogResult,
   TermuxServicesResponse,
   VaultServerInput,
+  WebActionResult,
+  WebDbCreateInput,
+  WebProviderKind,
+  WebSiteConfigResult,
+  WebSiteCreateInput,
+  WebStackOverview,
 } from "./types";
 
 export function isTauriRuntime(): boolean {
@@ -486,6 +495,786 @@ export async function ipcTermuxServiceLogs(
     };
   }
   return invoke<TermuxServiceLogResult>("termux_service_logs", {
+    serverId,
+    name,
+    lines,
+  });
+}
+
+// ---------- WebStack (aaPanel / Native Linux / Termux) ----------
+
+export interface WebPreviewHint {
+  isTermux?: boolean;
+  host?: string;
+  name?: string;
+  aapanelApiConfigured?: boolean;
+}
+
+const previewWebStore = new Map<string, WebStackOverview>();
+
+function cloneOverview(overview: WebStackOverview): WebStackOverview {
+  return {
+    ...overview,
+    aapanel: overview.aapanel ? { ...overview.aapanel } : null,
+    sites: overview.sites.map((s) => ({ ...s })),
+    databases: overview.databases.map((d) => ({ ...d })),
+    sslCerts: overview.sslCerts.map((c) => ({ ...c })),
+    ftpAccounts: overview.ftpAccounts.map((f) => ({ ...f })),
+    pm2Apps: overview.pm2Apps.map((p) => ({ ...p })),
+    capabilities: { ...overview.capabilities },
+    notes: [...overview.notes],
+  };
+}
+
+function createPreviewWebOverview(
+  serverId: string,
+  hint?: WebPreviewHint
+): WebStackOverview {
+  const probe = `${serverId} ${hint?.host ?? ""} ${hint?.name ?? ""}`.toLowerCase();
+  const mode: WebProviderKind =
+    hint?.isTermux || probe.includes("termux")
+      ? "termux"
+      : probe.includes("aapanel") || probe.includes("panel")
+        ? "aapanel"
+        : "native_linux";
+
+  if (mode === "termux") {
+    return {
+      provider: "termux",
+      accessMode: "ssh_native",
+      providerLabel: "Termux Web (Nginx + MariaDB + PM2)",
+      aapanel: null,
+      webServer: "nginx/1.26.2",
+      dbEngine: "mariadb",
+      pm2Installed: true,
+      sites: [
+        {
+          id: "tx-durum",
+          name: "durum-paneli",
+          domain: null,
+          port: 8081,
+          siteType: "static",
+          rootPath: "/data/data/com.termux/files/home/sites/durum-paneli",
+          proxyTarget: null,
+          enabled: true,
+          phpVersion: null,
+          sslEnabled: false,
+          sslDaysLeft: null,
+          source: "termux",
+        },
+        {
+          id: "tx-api",
+          name: "ev-api-proxy",
+          domain: null,
+          port: 8082,
+          siteType: "proxy",
+          rootPath: null,
+          proxyTarget: "http://127.0.0.1:3000",
+          enabled: true,
+          phpVersion: null,
+          sslEnabled: false,
+          sslDaysLeft: null,
+          source: "termux",
+        },
+      ],
+      databases: [
+        {
+          name: "termux_app",
+          engine: "mariadb",
+          username: "termux_user",
+          host: "localhost",
+          sizeBytes: 12_450_000,
+          tableCount: 14,
+          source: "termux",
+        },
+      ],
+      sslCerts: [],
+      ftpAccounts: [],
+      pm2Apps: [
+        {
+          name: "ev-api",
+          pmId: 0,
+          status: "online",
+          pid: 16420,
+          memoryBytes: 68_157_440,
+          cpuPercent: 1.4,
+          uptimeSeconds: 18420,
+          restarts: 1,
+        },
+        {
+          name: "sensor-worker",
+          pmId: 1,
+          status: "stopped",
+          pid: null,
+          memoryBytes: 0,
+          cpuPercent: 0,
+          uptimeSeconds: 0,
+          restarts: 3,
+        },
+      ],
+      capabilities: {
+        canCreateSite: true,
+        canToggleSite: true,
+        canDeleteSite: true,
+        canReadSiteConfig: true,
+        canCreateDb: true,
+        canDeleteDb: true,
+        canBackupDb: true,
+        canRenewSsl: false,
+        canManageFtp: false,
+        canManagePm2: true,
+      },
+      notes: [
+        "Önizleme modu: Termux üzerinde rootsuz portlar 1024+ (öneri: 8081+) kullanılır.",
+        "Yedekler ~/backups altına .sql.gz olarak kaydedilir.",
+      ],
+    };
+  }
+
+  if (mode === "aapanel") {
+    const apiConfigured = Boolean(hint?.aapanelApiConfigured);
+    return {
+      provider: "aapanel",
+      accessMode: apiConfigured ? "aapanel_api" : "ssh_readonly",
+      providerLabel: apiConfigured
+        ? "aaPanel (SSH Tünel + Open API)"
+        : "aaPanel (Salt-Okunur SSH)",
+      aapanel: {
+        detected: true,
+        port: 7800,
+        useTls: true,
+        version: "7.0.14",
+        hasEntrancePath: true,
+        apiEnabled: true,
+        apiKeyConfigured: apiConfigured,
+        panelStatus: "running",
+        tunnelReady: apiConfigured,
+        warning: apiConfigured
+          ? null
+          : "API anahtarı henüz yerel kasada kayıtlı değil; mevcut veriler default.db üzerinden salt-okunur okundu.",
+      },
+      webServer: "nginx/1.24.0 (aaPanel)",
+      dbEngine: "mariadb",
+      pm2Installed: true,
+      sites: [
+        {
+          id: "1",
+          name: "atolye.example.com",
+          domain: "atolye.example.com",
+          port: 443,
+          siteType: "php",
+          rootPath: "/www/wwwroot/atolye.example.com",
+          proxyTarget: null,
+          enabled: true,
+          phpVersion: "8.2",
+          sslEnabled: true,
+          sslDaysLeft: 11,
+          source: "aapanel",
+        },
+        {
+          id: "2",
+          name: "cdn.example.com",
+          domain: "cdn.example.com",
+          port: 80,
+          siteType: "static",
+          rootPath: "/www/wwwroot/cdn.example.com",
+          proxyTarget: null,
+          enabled: true,
+          phpVersion: null,
+          sslEnabled: true,
+          sslDaysLeft: 62,
+          source: "aapanel",
+        },
+      ],
+      databases: [
+        {
+          name: "atolye_wp",
+          engine: "mariadb",
+          username: "atolye_usr",
+          host: "localhost",
+          sizeBytes: 84_210_000,
+          tableCount: 38,
+          source: "aapanel",
+        },
+      ],
+      sslCerts: [
+        {
+          domain: "atolye.example.com",
+          issuer: "Let's Encrypt R11",
+          expiresAt: "2026-12-30",
+          daysLeft: 11,
+          certPath: "/www/server/panel/vhost/cert/atolye.example.com/fullchain.pem",
+          source: "aapanel",
+        },
+        {
+          domain: "cdn.example.com",
+          issuer: "Let's Encrypt R10",
+          expiresAt: "2027-02-19",
+          daysLeft: 62,
+          certPath: "/www/server/panel/vhost/cert/cdn.example.com/fullchain.pem",
+          source: "aapanel",
+        },
+      ],
+      ftpAccounts: [
+        {
+          name: "atolye_ftp",
+          path: "/www/wwwroot/atolye.example.com",
+          status: "active",
+          source: "aapanel",
+        },
+      ],
+      pm2Apps: [
+        {
+          name: "panel-worker",
+          pmId: 0,
+          status: "online",
+          pid: 9240,
+          memoryBytes: 112_500_000,
+          cpuPercent: 0.8,
+          uptimeSeconds: 194200,
+          restarts: 0,
+        },
+      ],
+      capabilities: {
+        canCreateSite: apiConfigured,
+        canToggleSite: apiConfigured,
+        canDeleteSite: apiConfigured,
+        canReadSiteConfig: true,
+        canCreateDb: apiConfigured,
+        canDeleteDb: apiConfigured,
+        canBackupDb: apiConfigured,
+        canRenewSsl: apiConfigured,
+        canManageFtp: apiConfigured,
+        canManagePm2: true,
+      },
+      notes: [
+        "aaPanel dosya yöneticisi güvenlik (CVE) nedeniyle kullanılmaz; dosya işlemleri için Dosya & Konfigürasyon sayfasını kullanın.",
+        "Open API bağlantısı yalnızca SSH direct-tcpip loopback tüneli (127.0.0.1) üzerinden açılır.",
+      ],
+    };
+  }
+
+  return {
+    provider: "native_linux",
+    accessMode: "ssh_native",
+    providerLabel: "Native Linux (Nginx + MariaDB + Certbot)",
+    aapanel: null,
+    webServer: "nginx/1.24.0",
+    dbEngine: "mariadb",
+    pm2Installed: true,
+    sites: [
+      {
+        id: "api.atolye.local",
+        name: "api.atolye.local",
+        domain: "api.atolye.local",
+        port: 443,
+        siteType: "proxy",
+        rootPath: null,
+        proxyTarget: "http://127.0.0.1:8080",
+        enabled: true,
+        phpVersion: null,
+        sslEnabled: true,
+        sslDaysLeft: 48,
+        source: "native_linux",
+      },
+      {
+        id: "docs.atolye.local",
+        name: "docs.atolye.local",
+        domain: "docs.atolye.local",
+        port: 80,
+        siteType: "static",
+        rootPath: "/var/www/docs.atolye.local",
+        proxyTarget: null,
+        enabled: true,
+        phpVersion: null,
+        sslEnabled: true,
+        sslDaysLeft: 9,
+        source: "native_linux",
+      },
+    ],
+    databases: [
+      {
+        name: "forgessh_prod",
+        engine: "mariadb",
+        username: "forge_app",
+        host: "localhost",
+        sizeBytes: 156_800_000,
+        tableCount: 42,
+        source: "native_linux",
+      },
+    ],
+    sslCerts: [
+      {
+        domain: "docs.atolye.local",
+        issuer: "Let's Encrypt R11",
+        expiresAt: "2026-12-28",
+        daysLeft: 9,
+        certPath: "/etc/letsencrypt/live/docs.atolye.local/fullchain.pem",
+        source: "native_linux",
+      },
+      {
+        domain: "api.atolye.local",
+        issuer: "Let's Encrypt R11",
+        expiresAt: "2027-02-05",
+        daysLeft: 48,
+        certPath: "/etc/letsencrypt/live/api.atolye.local/fullchain.pem",
+        source: "native_linux",
+      },
+    ],
+    ftpAccounts: [],
+    pm2Apps: [
+      {
+        name: "forge-api",
+        pmId: 0,
+        status: "online",
+        pid: 4128,
+        memoryBytes: 142_000_000,
+        cpuPercent: 2.6,
+        uptimeSeconds: 345600,
+        restarts: 2,
+      },
+    ],
+    capabilities: {
+      canCreateSite: true,
+      canToggleSite: true,
+      canDeleteSite: true,
+      canReadSiteConfig: true,
+      canCreateDb: true,
+      canDeleteDb: true,
+      canBackupDb: true,
+      canRenewSsl: true,
+      canManageFtp: false,
+      canManagePm2: true,
+    },
+    notes: [
+      "Önizleme verisi gösteriliyor; gerçek site, veritabanı ve SSL işlemleri Tauri SSH oturumunda çalışır.",
+    ],
+  };
+}
+
+function getOrCreatePreviewWeb(
+  serverId: string,
+  hint?: WebPreviewHint
+): WebStackOverview {
+  let existing = previewWebStore.get(serverId);
+  if (!existing) {
+    existing = createPreviewWebOverview(serverId, hint);
+    previewWebStore.set(serverId, existing);
+  }
+  return existing;
+}
+
+function generatePreviewSecret(): string {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+  let out = "";
+  for (let i = 0; i < 16; i += 1) {
+    out += alphabet[Math.floor(Math.random() * alphabet.length)];
+  }
+  return out;
+}
+
+export async function ipcWebGetOverview(
+  serverId: string,
+  previewHint?: WebPreviewHint
+): Promise<WebStackOverview> {
+  if (!isTauriRuntime()) {
+    return cloneOverview(getOrCreatePreviewWeb(serverId, previewHint));
+  }
+  return invoke<WebStackOverview>("web_get_overview", { serverId });
+}
+
+export async function ipcWebSaveAaPanelConfig(
+  input: AaPanelCredentialsInput
+): Promise<AaPanelInfo> {
+  if (!isTauriRuntime()) {
+    const overview = getOrCreatePreviewWeb(input.serverId, {
+      host: "aapanel",
+      aapanelApiConfigured: true,
+    });
+    const info: AaPanelInfo = {
+      detected: true,
+      port: input.port ?? overview.aapanel?.port ?? 7800,
+      useTls: input.useTls ?? overview.aapanel?.useTls ?? true,
+      version: overview.aapanel?.version ?? "7.0.14",
+      hasEntrancePath: overview.aapanel?.hasEntrancePath ?? true,
+      apiEnabled: true,
+      apiKeyConfigured: true,
+      panelStatus: "running",
+      tunnelReady: true,
+      warning: null,
+    };
+    overview.aapanel = info;
+    overview.accessMode = "aapanel_api";
+    overview.providerLabel = "aaPanel (SSH Tünel + Open API)";
+    overview.capabilities = {
+      ...overview.capabilities,
+      canCreateSite: true,
+      canToggleSite: true,
+      canDeleteSite: true,
+      canCreateDb: true,
+      canDeleteDb: true,
+      canBackupDb: true,
+      canRenewSsl: true,
+      canManageFtp: true,
+    };
+    return { ...info };
+  }
+  return invoke<AaPanelInfo>("web_save_aapanel_config", { input });
+}
+
+export async function ipcWebClearAaPanelConfig(
+  serverId: string
+): Promise<AaPanelInfo> {
+  if (!isTauriRuntime()) {
+    const overview = getOrCreatePreviewWeb(serverId, { host: "aapanel" });
+    const info: AaPanelInfo = {
+      detected: true,
+      port: overview.aapanel?.port ?? 7800,
+      useTls: overview.aapanel?.useTls ?? true,
+      version: overview.aapanel?.version ?? "7.0.14",
+      hasEntrancePath: overview.aapanel?.hasEntrancePath ?? true,
+      apiEnabled: true,
+      apiKeyConfigured: false,
+      panelStatus: "running",
+      tunnelReady: false,
+      warning: "API anahtarı yerel kasadan silindi; salt-okunur SSH moduna geçildi.",
+    };
+    overview.aapanel = info;
+    overview.accessMode = "ssh_readonly";
+    overview.providerLabel = "aaPanel (Salt-Okunur SSH)";
+    overview.capabilities = {
+      ...overview.capabilities,
+      canCreateSite: false,
+      canToggleSite: false,
+      canDeleteSite: false,
+      canCreateDb: false,
+      canDeleteDb: false,
+      canBackupDb: false,
+      canRenewSsl: false,
+      canManageFtp: false,
+    };
+    return { ...info };
+  }
+  return invoke<AaPanelInfo>("web_clear_aapanel_config", { serverId });
+}
+
+export async function ipcWebSiteCreate(
+  input: WebSiteCreateInput
+): Promise<WebActionResult> {
+  if (!isTauriRuntime()) {
+    const overview = getOrCreatePreviewWeb(input.serverId);
+    const id = `site-${Date.now()}`;
+    const port =
+      input.port ??
+      (overview.provider === "termux"
+        ? 8081 + overview.sites.length
+        : 80);
+    const rootPath =
+      input.siteType === "proxy"
+        ? null
+        : input.rootPath?.trim() ||
+          (overview.provider === "termux"
+            ? `/data/data/com.termux/files/home/sites/${input.name}`
+            : `/var/www/${input.name}`);
+    overview.sites.push({
+      id,
+      name: input.name,
+      domain: input.domain?.trim() || null,
+      port,
+      siteType: input.siteType,
+      rootPath,
+      proxyTarget: input.siteType === "proxy" ? input.proxyTarget?.trim() || null : null,
+      enabled: true,
+      phpVersion: input.siteType === "php" ? input.phpVersion?.trim() || "8.2" : null,
+      sslEnabled: false,
+      sslDaysLeft: null,
+      source: overview.provider,
+    });
+    return {
+      ok: true,
+      message: `${input.name} sitesi oluşturuldu (önizleme).`,
+      output: `nginx -t: syntax is ok`,
+      backupPath: null,
+      generatedPassword: null,
+    };
+  }
+  return invoke<WebActionResult>("web_site_create", { input });
+}
+
+export async function ipcWebSiteToggle(
+  serverId: string,
+  id: string,
+  enabled: boolean
+): Promise<WebActionResult> {
+  if (!isTauriRuntime()) {
+    const overview = getOrCreatePreviewWeb(serverId);
+    overview.sites = overview.sites.map((s) =>
+      s.id === id ? { ...s, enabled } : s
+    );
+    return {
+      ok: true,
+      message: enabled
+        ? "Site etkinleştirildi (önizleme)."
+        : "Site devre dışı bırakıldı (önizleme).",
+      output: null,
+      backupPath: null,
+      generatedPassword: null,
+    };
+  }
+  return invoke<WebActionResult>("web_site_toggle", { serverId, id, enabled });
+}
+
+export async function ipcWebSiteDelete(
+  serverId: string,
+  id: string,
+  deleteFiles: boolean
+): Promise<WebActionResult> {
+  if (!isTauriRuntime()) {
+    const overview = getOrCreatePreviewWeb(serverId);
+    overview.sites = overview.sites.filter((s) => s.id !== id);
+    return {
+      ok: true,
+      message: deleteFiles
+        ? "Site ve dosyaları silindi (önizleme)."
+        : "Site yapılandırması silindi (önizleme).",
+      output: null,
+      backupPath: null,
+      generatedPassword: null,
+    };
+  }
+  return invoke<WebActionResult>("web_site_delete", {
+    serverId,
+    id,
+    deleteFiles,
+  });
+}
+
+export async function ipcWebSiteGetConfig(
+  serverId: string,
+  id: string
+): Promise<WebSiteConfigResult> {
+  if (!isTauriRuntime()) {
+    const overview = getOrCreatePreviewWeb(serverId);
+    const site = overview.sites.find((s) => s.id === id);
+    const label = site?.domain || site?.name || id;
+    const path =
+      overview.provider === "aapanel"
+        ? `/www/server/panel/vhost/nginx/${label}.conf`
+        : overview.provider === "termux"
+          ? `/data/data/com.termux/files/usr/etc/nginx/sites-enabled/${label}.conf`
+          : `/etc/nginx/sites-available/${label}.conf`;
+    const body =
+      site?.siteType === "proxy"
+        ? `server {\n    listen ${site.port ?? 80};\n    server_name ${label};\n    location / {\n        proxy_pass ${site.proxyTarget ?? "http://127.0.0.1:3000"};\n        proxy_set_header Host $host;\n    }\n}`
+        : `server {\n    listen ${site?.port ?? 80};\n    server_name ${label};\n    root ${site?.rootPath ?? `/var/www/${label}`};\n    index index.php index.html;\n}`;
+    return { ok: true, path, content: body };
+  }
+  return invoke<WebSiteConfigResult>("web_site_get_config", { serverId, id });
+}
+
+export async function ipcWebDbCreate(
+  input: WebDbCreateInput
+): Promise<WebActionResult> {
+  if (!isTauriRuntime()) {
+    const overview = getOrCreatePreviewWeb(input.serverId);
+    const username = input.username?.trim() || `${input.name}_u`;
+    const generated = input.password?.trim() ? null : generatePreviewSecret();
+    overview.databases.push({
+      name: input.name,
+      engine: overview.dbEngine === "unknown" ? "mariadb" : overview.dbEngine,
+      username,
+      host: "localhost",
+      sizeBytes: 0,
+      tableCount: 0,
+      source: overview.provider,
+    });
+    return {
+      ok: true,
+      message: `${input.name} veritabanı oluşturuldu (önizleme).`,
+      output: null,
+      backupPath: null,
+      generatedPassword: generated,
+    };
+  }
+  return invoke<WebActionResult>("web_db_create", { input });
+}
+
+export async function ipcWebDbDelete(
+  serverId: string,
+  name: string,
+  username?: string | null
+): Promise<WebActionResult> {
+  if (!isTauriRuntime()) {
+    const overview = getOrCreatePreviewWeb(serverId);
+    overview.databases = overview.databases.filter((d) => d.name !== name);
+    return {
+      ok: true,
+      message: `${name} veritabanı silindi (önizleme).`,
+      output: null,
+      backupPath: null,
+      generatedPassword: null,
+    };
+  }
+  return invoke<WebActionResult>("web_db_delete", {
+    serverId,
+    name,
+    username: username ?? null,
+  });
+}
+
+export async function ipcWebDbBackup(
+  serverId: string,
+  name: string
+): Promise<WebActionResult> {
+  if (!isTauriRuntime()) {
+    const overview = getOrCreatePreviewWeb(serverId);
+    const ts = new Date()
+      .toISOString()
+      .slice(0, 19)
+      .replaceAll("-", "")
+      .replaceAll(":", "")
+      .replace("T", "");
+    const backupPath =
+      overview.provider === "termux"
+        ? `/data/data/com.termux/files/home/backups/${name}_${ts}.sql.gz`
+        : `/var/backups/forgessh/${name}_${ts}.sql.gz`;
+    return {
+      ok: true,
+      message: `${name} yedeği alındı (önizleme).`,
+      output: null,
+      backupPath,
+      generatedPassword: null,
+    };
+  }
+  return invoke<WebActionResult>("web_db_backup", { serverId, name });
+}
+
+export async function ipcWebSslRenew(
+  serverId: string,
+  domain: string
+): Promise<WebActionResult> {
+  if (!isTauriRuntime()) {
+    const overview = getOrCreatePreviewWeb(serverId);
+    overview.sslCerts = overview.sslCerts.map((c) =>
+      c.domain === domain ? { ...c, daysLeft: 90, expiresAt: "2027-03-19" } : c
+    );
+    overview.sites = overview.sites.map((s) =>
+      s.domain === domain ? { ...s, sslEnabled: true, sslDaysLeft: 90 } : s
+    );
+    return {
+      ok: true,
+      message: `${domain} SSL sertifikası yenilendi (önizleme).`,
+      output: "Certificate renewed successfully (90 days remaining).",
+      backupPath: null,
+      generatedPassword: null,
+    };
+  }
+  return invoke<WebActionResult>("web_ssl_renew", { serverId, domain });
+}
+
+export async function ipcWebFtpCreate(
+  serverId: string,
+  username: string,
+  password?: string | null,
+  path?: string | null
+): Promise<WebActionResult> {
+  if (!isTauriRuntime()) {
+    const overview = getOrCreatePreviewWeb(serverId);
+    const generated = password?.trim() ? null : generatePreviewSecret();
+    overview.ftpAccounts.push({
+      name: username,
+      path: path?.trim() || `/www/wwwroot/${username}`,
+      status: "active",
+      source: overview.provider,
+    });
+    return {
+      ok: true,
+      message: `${username} FTP hesabı oluşturuldu (önizleme).`,
+      output: null,
+      backupPath: null,
+      generatedPassword: generated,
+    };
+  }
+  return invoke<WebActionResult>("web_ftp_create", {
+    serverId,
+    username,
+    password: password ?? null,
+    path: path ?? null,
+  });
+}
+
+export async function ipcWebFtpDelete(
+  serverId: string,
+  name: string
+): Promise<WebActionResult> {
+  if (!isTauriRuntime()) {
+    const overview = getOrCreatePreviewWeb(serverId);
+    overview.ftpAccounts = overview.ftpAccounts.filter((f) => f.name !== name);
+    return {
+      ok: true,
+      message: `${name} FTP hesabı silindi (önizleme).`,
+      output: null,
+      backupPath: null,
+      generatedPassword: null,
+    };
+  }
+  return invoke<WebActionResult>("web_ftp_delete", { serverId, name });
+}
+
+export async function ipcWebPm2Action(
+  serverId: string,
+  name: string,
+  action: Pm2Action
+): Promise<WebActionResult> {
+  if (!isTauriRuntime()) {
+    const overview = getOrCreatePreviewWeb(serverId);
+    if (action === "delete") {
+      overview.pm2Apps = overview.pm2Apps.filter((a) => a.name !== name);
+    } else {
+      overview.pm2Apps = overview.pm2Apps.map((a) => {
+        if (a.name !== name) return a;
+        if (action === "stop") {
+          return { ...a, status: "stopped", pid: null, cpuPercent: 0, memoryBytes: 0, uptimeSeconds: 0 };
+        }
+        return {
+          ...a,
+          status: "online",
+          pid: a.pid ?? 18240,
+          memoryBytes: a.memoryBytes && a.memoryBytes > 0 ? a.memoryBytes : 64_000_000,
+          cpuPercent: a.cpuPercent ?? 0.5,
+          uptimeSeconds: action === "restart" ? 1 : a.uptimeSeconds ?? 1,
+          restarts: (a.restarts ?? 0) + (action === "restart" ? 1 : 0),
+        };
+      });
+    }
+    return {
+      ok: true,
+      message: `pm2 ${action} ${name} tamamlandı (önizleme).`,
+      output: null,
+      backupPath: null,
+      generatedPassword: null,
+    };
+  }
+  return invoke<WebActionResult>("web_pm2_action", { serverId, name, action });
+}
+
+export async function ipcWebPm2Logs(
+  serverId: string,
+  name: string,
+  lines = 120
+): Promise<WebSiteConfigResult> {
+  if (!isTauriRuntime()) {
+    return {
+      ok: true,
+      path: `~/.pm2/logs/${name}-out.log`,
+      content: [
+        `[PM2][${name}] starting worker process (preview tail, lines=${lines})`,
+        `[PM2][${name}] listening on 127.0.0.1:3000`,
+        `[PM2][${name}] healthcheck status=ok`,
+      ].join("\n"),
+    };
+  }
+  return invoke<WebSiteConfigResult>("web_pm2_logs", {
     serverId,
     name,
     lines,

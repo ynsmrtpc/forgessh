@@ -496,17 +496,27 @@ export function OverviewPage() {
               <div className="p-3.5">
                 <AlertStrip variant="warn">
                   <AlertIcon size={15} className="shrink-0 text-status-warn" />
-                  <div className="text-[12px] text-ink">
-                    <span className="font-semibold">
-                      SELinux Port Okuma Kısıtı:
-                    </span>{" "}
-                    <span className="text-ink-secondary">
-                      Android 10+ güvenlik politikası rootsuz oturumlarda{" "}
-                      <span className="font-mono">/proc/net</span> okumasını
-                      engellediği için açık port listesi alınamıyor. Bu bir
-                      bağlantı hatası değildir.
-                    </span>
-                  </div>
+                  {isTermux ? (
+                    <div className="text-[12px] text-ink">
+                      <span className="font-semibold">
+                        SELinux Port Okuma Kısıtı:
+                      </span>{" "}
+                      <span className="text-ink-secondary">
+                        Android 10+ güvenlik politikası rootsuz oturumlarda{" "}
+                        <span className="font-mono">/proc/net</span> okumasını
+                        engellediği için açık port listesi alınamıyor. Bu bir
+                        bağlantı hatası değildir.
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="text-[12px] text-ink">
+                      <span className="font-semibold">Port Listesi Alınamadı:</span>{" "}
+                      <span className="text-ink-secondary">
+                        <span className="font-mono">ss</span> komutu bulunamadı
+                        veya port listesi okunamadı.
+                      </span>
+                    </div>
+                  )}
                 </AlertStrip>
               </div>
             ) : listeningPorts.length === 0 ? (

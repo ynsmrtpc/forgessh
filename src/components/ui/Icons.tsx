@@ -200,3 +200,24 @@ export function WifiIcon(props: IconProps) {
     </TechnicalIcon>
   );
 }
+
+export function GlobeIcon(props: IconProps) {
+  return (
+    <TechnicalIcon {...props}>
+      <circle cx="8" cy="8" r="6" />
+      <path d="M2 8H14" />
+      <path d="M8 2C9.8 3.9 10.6 5.9 10.6 8C10.6 10.1 9.8 12.1 8 14" />
+      <path d="M8 2C6.2 3.9 5.4 5.9 5.4 8C5.4 10.1 6.2 12.1 8 14" />
+    </TechnicalIcon>
+  );
+}
+
+export function DatabaseIcon(props: IconProps) {
+  return (
+    <TechnicalIcon {...props}>
+      <ellipse cx="8" cy="3.75" rx="5.25" ry="1.75" />
+      <path d="M2.75 3.75V12.25C2.75 13.22 5.1 14 8 14C10.9 14 13.25 13.22 13.25 12.25V3.75" />
+      <path d="M2.75 8C2.75 8.97 5.1 9.75 8 9.75C10.9 9.75 13.25 8.97 13.25 8" />
+    </TechnicalIcon>
+  );
+}

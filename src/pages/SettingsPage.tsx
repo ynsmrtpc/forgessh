@@ -15,6 +15,7 @@ import {
 } from "../components/ui";
 import { useI18n } from "../lib/i18n";
 import { isTauriRuntime } from "../lib/ipc";
+import { getVisibleNavItems, isTermuxServer } from "../lib/platform";
 import { useAppStore } from "../store/useAppStore";
 
 function formatBytes(bytes?: number | null): string {
@@ -49,6 +50,16 @@ export function SettingsPage() {
   const updateNotice = useAppStore((s) => s.updateNotice);
   const checkForUpdates = useAppStore((s) => s.checkForUpdates);
   const installAppUpdate = useAppStore((s) => s.installAppUpdate);
+  const servers = useAppStore((s) => s.servers);
+  const activeServerId = useAppStore((s) => s.activeServerId);
+  const inventories = useAppStore((s) => s.inventories);
+
+  const activeServer =
+    servers.find((srv) => srv.id === activeServerId) ?? servers[0];
+  const activeInventory = activeServer ? inventories[activeServer.id] : undefined;
+  const isTermux = isTermuxServer(activeServer, activeInventory);
+  const settingsIndex =
+    getVisibleNavItems(isTermux).find((item) => item.id === "settings")?.index ?? "12";
 
   const { locale, setLocale, t } = useI18n();
   const isDesktop = isTauriRuntime();
@@ -85,7 +96,7 @@ export function SettingsPage() {
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-hairline pb-3">
         <div>
           <div className="font-mono text-[10.5px] uppercase tracking-[0.1em] text-ink-muted">
-            {t("settings.eyebrow")}
+            {settingsIndex} / {t("settings.eyebrow")}
           </div>
           <h1 className="mt-0.5 font-display text-[20px] font-bold tracking-[-0.01em] text-ink">
             {t("settings.title")}

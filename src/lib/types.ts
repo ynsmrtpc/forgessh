@@ -10,6 +10,7 @@ export type PageId =
   | "terminal"
   | "vault"
   | "docker"
+  | "webstack"
   | "cron"
   | "systemd"
   | "files"
@@ -30,10 +31,11 @@ export const NAV_ITEMS: readonly NavItemSpec[] = [
   { id: "terminal", index: "05", label: "Canlı Terminal", shortTitle: "Canlı Terminal & Hata Doktoru" },
   { id: "vault", index: "06", label: "Kasa & Zırhlama", shortTitle: "Sunucu Kasası & İlk Gün Zırhlama" },
   { id: "docker", index: "07", label: "Docker Yönetimi", shortTitle: "Docker Konteyner & İmaj Yönetimi" },
-  { id: "cron", index: "08", label: "Cron & Zamanlayıcı", shortTitle: "Cron Görevleri & Zamanlayıcı" },
-  { id: "systemd", index: "09", label: "Systemd Servisler", shortTitle: "Systemd Servis & Journald Logları" },
-  { id: "files", index: "10", label: "Dosya & Konfigürasyon", shortTitle: "Uzak Dosya & Konfigürasyon Editörü" },
-  { id: "settings", index: "11", label: "Ayarlar", shortTitle: "Uygulama Ayarları & Güncelleme" },
+  { id: "webstack", index: "08", label: "Web & Veritabanı", shortTitle: "Web, Veritabanı & SSL Yönetimi" },
+  { id: "cron", index: "09", label: "Cron & Zamanlayıcı", shortTitle: "Cron Görevleri & Zamanlayıcı" },
+  { id: "systemd", index: "10", label: "Systemd Servisler", shortTitle: "Systemd Servis & Journald Logları" },
+  { id: "files", index: "11", label: "Dosya & Konfigürasyon", shortTitle: "Uzak Dosya & Konfigürasyon Editörü" },
+  { id: "settings", index: "12", label: "Ayarlar", shortTitle: "Uygulama Ayarları & Güncelleme" },
 ] as const;
 
 export type SshAuthKind = "key_file" | "password";
@@ -54,6 +56,10 @@ export interface ServerProfile {
   ramTotalMb: number;
   swapTotalMb: number;
   connected: boolean;
+  sshHostKeyFingerprint?: string | null;
+  aapanelPort?: number | null;
+  aapanelUseTls?: boolean | null;
+  aapanelApiConfigured?: boolean;
 }
 
 export interface VaultServerInput {
@@ -417,4 +423,148 @@ export interface TermuxServiceLogResult {
   ok: boolean;
   text: string;
   path: string;
+}
+
+export type WebProviderKind = "aapanel" | "native_linux" | "termux" | "none";
+
+export type WebSiteType = "php" | "static" | "proxy";
+
+export type WebAccessMode = "ssh_readonly" | "aapanel_api" | "ssh_native";
+
+export type DbEngine = "mariadb" | "mysql" | "postgresql" | "unknown";
+
+export type Pm2Action = "start" | "stop" | "restart" | "delete";
+
+export interface AaPanelInfo {
+  detected: boolean;
+  port: number | null;
+  useTls: boolean;
+  version: string | null;
+  hasEntrancePath: boolean;
+  apiEnabled: boolean;
+  apiKeyConfigured: boolean;
+  panelStatus: string | null;
+  tunnelReady: boolean;
+  warning: string | null;
+}
+
+export interface WebSiteItem {
+  id: string;
+  name: string;
+  domain: string | null;
+  port: number | null;
+  siteType: WebSiteType;
+  rootPath: string | null;
+  proxyTarget: string | null;
+  enabled: boolean;
+  phpVersion: string | null;
+  sslEnabled: boolean;
+  sslDaysLeft: number | null;
+  source: WebProviderKind;
+}
+
+export interface WebDatabaseItem {
+  name: string;
+  engine: DbEngine;
+  username: string | null;
+  host: string | null;
+  sizeBytes: number | null;
+  tableCount: number | null;
+  source: WebProviderKind;
+}
+
+export interface WebSslCertItem {
+  domain: string;
+  issuer: string | null;
+  expiresAt: string | null;
+  daysLeft: number | null;
+  certPath: string;
+  source: WebProviderKind;
+}
+
+export interface WebFtpItem {
+  name: string;
+  path: string | null;
+  status: string;
+  source: WebProviderKind;
+}
+
+export interface Pm2AppItem {
+  name: string;
+  pmId: number;
+  status: string;
+  pid: number | null;
+  memoryBytes: number | null;
+  cpuPercent: number | null;
+  uptimeSeconds: number | null;
+  restarts: number | null;
+}
+
+export interface WebCapabilities {
+  canCreateSite: boolean;
+  canToggleSite: boolean;
+  canDeleteSite: boolean;
+  canReadSiteConfig: boolean;
+  canCreateDb: boolean;
+  canDeleteDb: boolean;
+  canBackupDb: boolean;
+  canRenewSsl: boolean;
+  canManageFtp: boolean;
+  canManagePm2: boolean;
+}
+
+export interface WebStackOverview {
+  provider: WebProviderKind;
+  accessMode: WebAccessMode;
+  providerLabel: string;
+  aapanel: AaPanelInfo | null;
+  webServer: string | null;
+  dbEngine: DbEngine;
+  pm2Installed: boolean;
+  sites: WebSiteItem[];
+  databases: WebDatabaseItem[];
+  sslCerts: WebSslCertItem[];
+  ftpAccounts: WebFtpItem[];
+  pm2Apps: Pm2AppItem[];
+  capabilities: WebCapabilities;
+  notes: string[];
+}
+
+export interface AaPanelCredentialsInput {
+  serverId: string;
+  apiKey: string;
+  port?: number | null;
+  useTls?: boolean | null;
+}
+
+export interface WebSiteCreateInput {
+  serverId: string;
+  name: string;
+  domain?: string | null;
+  port?: number | null;
+  siteType: WebSiteType;
+  rootPath?: string | null;
+  proxyTarget?: string | null;
+  phpVersion?: string | null;
+}
+
+export interface WebDbCreateInput {
+  serverId: string;
+  name: string;
+  username?: string | null;
+  password?: string | null;
+}
+
+export interface WebActionResult {
+  ok: boolean;
+  message: string;
+  output: string | null;
+  backupPath: string | null;
+  generatedPassword: string | null;
+}
+
+export interface WebSiteConfigResult {
+  ok: boolean;
+  path: string;
+  content: string;
 }
