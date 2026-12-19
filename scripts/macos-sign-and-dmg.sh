@@ -26,7 +26,17 @@ WORK_DIR="$(mktemp -d)"
 KEYCHAIN="$WORK_DIR/forgessh-sign.keychain-db"
 KEYCHAIN_PW="$(openssl rand -hex 16)"
 
+ORIGINAL_KEYCHAINS=()
+while IFS= read -r kc; do
+  kc="${kc#"${kc%%[![:space:]]*}"}"; kc="${kc%\"}"; kc="${kc#\"}"
+  [ -n "$kc" ] && ORIGINAL_KEYCHAINS+=("$kc")
+done < <(security list-keychains -d user)
+
 cleanup() {
+  # Arama listesini eski hâline getir, geçici keychain'i sil.
+  if [ "${#ORIGINAL_KEYCHAINS[@]}" -gt 0 ]; then
+    security list-keychains -d user -s "${ORIGINAL_KEYCHAINS[@]}" >/dev/null 2>&1 || true
+  fi
   security delete-keychain "$KEYCHAIN" >/dev/null 2>&1 || true
   rm -rf "$WORK_DIR"
 }
@@ -41,8 +51,20 @@ security import "$WORK_DIR/cert.p12" -k "$KEYCHAIN" -P "$FORGESSH_MACOS_CERT_PAS
 security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PW" "$KEYCHAIN" >/dev/null
 rm -f "$WORK_DIR/cert.p12"
 
-echo "İmzalanıyor: $APP_PATH ($IDENTITY)"
-codesign --force --deep --timestamp=none --keychain "$KEYCHAIN" -s "$IDENTITY" "$APP_PATH"
+# Bazı macOS sürümlerinde codesign kimliği yalnızca arama listesindeki keychain'lerde bulur.
+security list-keychains -d user -s "$KEYCHAIN" "${ORIGINAL_KEYCHAINS[@]}"
+
+# Self-signed kimlik "valid" listesinde çıkmaz (CSSMERR_TP_NOT_TRUSTED); "-v" olmadan aranır ve hash ile seçilir.
+IDENTITY_HASH="$(security find-identity -p codesigning "$KEYCHAIN" \
+  | awk -v name="\"$IDENTITY\"" 'index($0, name) && $2 ~ /^[0-9A-F]{40}$/ { print $2; exit }')"
+if [ -z "$IDENTITY_HASH" ]; then
+  echo "Keychain'de imzalama kimliği bulunamadı: $IDENTITY" >&2
+  security find-identity -p codesigning "$KEYCHAIN" >&2 || true
+  exit 1
+fi
+
+echo "İmzalanıyor: $APP_PATH ($IDENTITY, $IDENTITY_HASH)"
+codesign --force --deep --timestamp=none --keychain "$KEYCHAIN" -s "$IDENTITY_HASH" "$APP_PATH"
 codesign --verify --deep --strict "$APP_PATH"
 
 REQUIREMENT="$(codesign -d -r- "$APP_PATH" 2>&1 | grep '^designated')"
