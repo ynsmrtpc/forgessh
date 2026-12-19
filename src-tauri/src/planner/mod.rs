@@ -63,6 +63,46 @@ fn resolve_effective_ports(
     effective
 }
 
+/// Reçetenin Termux/Android platformuyla uyumlu olup olmadığını kontrol eder.
+pub fn is_recipe_supported_on_termux(recipe: &RecipeSpec) -> bool {
+    recipe.supported_os.iter().any(|os| {
+        let lower = os.to_ascii_lowercase();
+        lower.contains("termux") || lower.contains("android")
+    })
+}
+
+/// Termux envanterinde çalıştırılamayacak (uyumsuz) kuyruk öğelerinin adlarını döner.
+pub fn find_incompatible_termux_items(
+    inventory: &ServerInventory,
+    items: &[QueuePlanItem],
+    recipes: &[RecipeSpec],
+) -> Vec<String> {
+    if !inventory.is_termux {
+        return Vec::new();
+    }
+
+    let mut incompatible = Vec::new();
+    for item in items {
+        if item.recipe_id == SWAP_RECIPE_ID || item.id == SWAP_RECIPE_ID {
+            incompatible.push(format!("{} (Android/Termux swapfile desteklemez)", item.name));
+            continue;
+        }
+        if let Some(spec) = recipes.iter().find(|r| r.id == item.recipe_id) {
+            if !is_recipe_supported_on_termux(spec) {
+                let label = if item.name.trim().is_empty() {
+                    spec.name.as_str()
+                } else {
+                    item.name.as_str()
+                };
+                incompatible.push(format!(
+                    "{label} (Termux/Android supported_os tanımı yok)"
+                ));
+            }
+        }
+    }
+    incompatible
+}
+
 /// Kuyruktaki öğeler ve sunucu envanteri üzerinden dry-run kurulum planı üretir.
 pub fn build_dry_run_plan(
     inventory: &ServerInventory,
@@ -74,7 +114,8 @@ pub fn build_dry_run_plan(
     let has_swap_item = items
         .iter()
         .any(|item| item.recipe_id == SWAP_RECIPE_ID || item.id == SWAP_RECIPE_ID);
-    let needs_swap = inventory.ram_total_mb <= LOW_RAM_THRESHOLD_MB
+    let needs_swap = !inventory.is_termux
+        && inventory.ram_total_mb <= LOW_RAM_THRESHOLD_MB
         && inventory.swap_total_mb == 0
         && !has_swap_item;
 
@@ -91,7 +132,14 @@ pub fn build_dry_run_plan(
 
     for item in items {
         let recipe = recipes.iter().find(|r| r.id == item.recipe_id);
-        let commands = if let Some(custom) = &item.custom_steps {
+        let is_termux_blocked = inventory.is_termux
+            && (item.recipe_id == SWAP_RECIPE_ID
+                || item.id == SWAP_RECIPE_ID
+                || recipe.is_some_and(|spec| !is_recipe_supported_on_termux(spec)));
+
+        let commands = if is_termux_blocked {
+            Vec::new()
+        } else if let Some(custom) = &item.custom_steps {
             custom.clone()
         } else if let Some(spec) = recipe {
             spec.install_steps.clone()
@@ -347,6 +395,12 @@ mod tests {
                 .collect(),
             installed_software: Vec::new(),
             scanned_at_iso: "2026-12-14T18:00:00Z".to_string(),
+            is_termux: false,
+            home_dir: None,
+            prefix_dir: None,
+            ports_unavailable: false,
+            android_version: None,
+            device_model: None,
         }
     }
 
@@ -435,5 +489,60 @@ mod tests {
         assert_eq!(plan.steps[0].item_id, "system-swap-2g");
         assert!(plan.steps[0].injected_by_system);
         assert!(plan.steps[0].commands[0].contains("fallocate -l 2G /swapfile"));
+    }
+
+    #[test]
+    fn skips_swap_injection_and_blocks_linux_recipes_on_termux() {
+        let mut inventory = sample_inventory(0, 0, vec![]);
+        inventory.is_termux = true;
+        inventory.os_pretty_name = "Termux (Android 13)".to_string();
+
+        let caddy = sample_caddy_recipe();
+        let termux_node = RecipeSpec {
+            id: "termux-node".to_string(),
+            name: "Termux Node".to_string(),
+            category: "runtime".to_string(),
+            description: "Termux pkg".to_string(),
+            supported_os: vec!["termux".to_string()],
+            min_ram_mb: 128,
+            ports: vec![],
+            detect_cmd: "command -v node".to_string(),
+            install_steps: vec!["pkg install -y nodejs".to_string()],
+            verify_cmd: "node -v".to_string(),
+            rollback_cmd: "pkg uninstall -y nodejs".to_string(),
+        };
+        let recipes = vec![caddy, termux_node];
+        let items = vec![
+            QueuePlanItem {
+                id: "q-caddy".to_string(),
+                recipe_id: "caddy".to_string(),
+                name: "Caddy".to_string(),
+                ports: vec![80, 443],
+                port_overrides: HashMap::new(),
+                custom_steps: None,
+                injected_by_system: false,
+                reason: None,
+            },
+            QueuePlanItem {
+                id: "q-node".to_string(),
+                recipe_id: "termux-node".to_string(),
+                name: "Termux Node".to_string(),
+                ports: vec![],
+                port_overrides: HashMap::new(),
+                custom_steps: None,
+                injected_by_system: false,
+                reason: None,
+            },
+        ];
+
+        let plan = build_dry_run_plan(&inventory, &items, &recipes);
+        assert!(!plan.swap_recommended);
+        assert!(!plan.steps.iter().any(|s| s.item_id == "system-swap-2g"));
+        assert!(plan.steps[0].commands.is_empty());
+        assert_eq!(plan.steps[1].commands, vec!["pkg install -y nodejs"]);
+
+        let incompatible = find_incompatible_termux_items(&inventory, &items, &recipes);
+        assert_eq!(incompatible.len(), 1);
+        assert!(incompatible[0].contains("Caddy"));
     }
 }

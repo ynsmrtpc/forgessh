@@ -3,6 +3,12 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use crate::models::{DockerContainer, DockerImage, DockerOverview, DockerRunRequest};
 use crate::ssh::transport::{CommandOutput, SshError, SshTransport};
 
+/// Termux/Android ortamında Docker Engine modülünün desteklenmediğini bildiren standart hata metni.
+pub fn termux_unsupported_error() -> String {
+    "Docker Engine Termux/Android ortamında desteklenmez (Linux çekirdek namespace/cgroup desteği gerektirir)."
+        .to_string()
+}
+
 /// POSIX shell tek tırnak kaçışıyla bir argümanı güvenli biçimde sarar.
 pub fn shell_quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', "'\\''"))

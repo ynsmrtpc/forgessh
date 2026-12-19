@@ -18,6 +18,8 @@ const SPECIAL_SCHEDULES: &[&str] = &[
 ];
 
 const USER_CRONTAB_READ_CMD: &str = "crontab -l 2>/dev/null || true";
+const TERMUX_USER_CRONTAB_READ_CMD: &str =
+    "command -v crontab >/dev/null 2>&1 && crontab -l 2>/dev/null || true";
 const SYSTEM_CRON_D_READ_CMD: &str = r#"for f in /etc/cron.d/*; do [ -f "$f" ] && echo "=== FILE: $(basename "$f") ===" && cat "$f"; done 2>/dev/null || true"#;
 
 /// Cron zamanlama ifadesinin geçerliliğini doğrular.
@@ -234,18 +236,37 @@ pub fn parse_system_cron_d(raw: &str) -> Vec<CronJob> {
     jobs
 }
 
-/// Sunucudan kullanıcı crontab'ını ve `/etc/cron.d/*` sistem işlerini çeker.
+/// Sunucudan kullanıcı crontab'ını ve Linux sunucularda `/etc/cron.d/*` sistem işlerini çeker.
 pub async fn fetch_cron_overview(
     transport: &dyn SshTransport,
     server_id: &str,
 ) -> Result<CronOverview, SshError> {
-    let user_out = transport.exec(USER_CRONTAB_READ_CMD).await?;
-    let sys_out = transport.exec(SYSTEM_CRON_D_READ_CMD).await?;
+    fetch_cron_overview_for_platform(transport, server_id, false).await
+}
+
+/// Platform farkındalığıyla kullanıcı crontab'ını ve (Termux değilse) `/etc/cron.d/*` sistem işlerini çeker.
+pub async fn fetch_cron_overview_for_platform(
+    transport: &dyn SshTransport,
+    server_id: &str,
+    is_termux: bool,
+) -> Result<CronOverview, SshError> {
+    let read_cmd = if is_termux {
+        TERMUX_USER_CRONTAB_READ_CMD
+    } else {
+        USER_CRONTAB_READ_CMD
+    };
+    let user_out = transport.exec(read_cmd).await?;
+    let system_jobs = if is_termux {
+        Vec::new()
+    } else {
+        let sys_out = transport.exec(SYSTEM_CRON_D_READ_CMD).await?;
+        parse_system_cron_d(&sys_out.stdout)
+    };
 
     Ok(CronOverview {
         server_id: server_id.to_string(),
         user_jobs: parse_user_crontab(&user_out.stdout),
-        system_jobs: parse_system_cron_d(&sys_out.stdout),
+        system_jobs,
         fetched_at_iso: chrono::Utc::now().to_rfc3339(),
     })
 }
@@ -265,7 +286,9 @@ async fn write_user_crontab(transport: &dyn SshTransport, lines: &[String]) -> R
         format!("{}\n", lines.join("\n"))
     };
     let encoded = BASE64_STANDARD.encode(payload.as_bytes());
-    let cmd = format!("printf '%s' '{encoded}' | base64 -d | crontab -");
+    let cmd = format!(
+        "command -v crontab >/dev/null 2>&1 || {{ echo 'crontab bulunamadı (Termux için: pkg install cronie)' >&2; exit 127; }}; printf '%s' '{encoded}' | base64 -d | crontab -"
+    );
     let out = transport.exec(&cmd).await.map_err(|e| e.to_string())?;
     if out.exit_code != 0 {
         let err_msg = if out.stderr.trim().is_empty() {
@@ -400,7 +423,7 @@ mod tests {
         }
 
         async fn exec(&self, command: &str) -> Result<CommandOutput, SshError> {
-            if command == USER_CRONTAB_READ_CMD {
+            if command == USER_CRONTAB_READ_CMD || command == TERMUX_USER_CRONTAB_READ_CMD {
                 let content = self.user_crontab.lock().unwrap().clone();
                 return Ok(CommandOutput {
                     stdout: content,
@@ -415,7 +438,7 @@ mod tests {
                     exit_code: 0,
                 });
             }
-            if let Some(rest) = command.strip_prefix("printf '%s' '") {
+            if let Some((_, rest)) = command.split_once("printf '%s' '") {
                 if let Some((b64, _)) = rest.split_once('\'') {
                     let decoded = BASE64_STANDARD
                         .decode(b64)

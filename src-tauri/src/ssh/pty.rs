@@ -11,6 +11,7 @@ use russh::{ChannelMsg, Disconnect};
 use tokio::sync::{mpsc, Mutex};
 use uuid::Uuid;
 
+use super::mock::is_termux_mock_config;
 use super::transport::{SshConnectionConfig, SshError};
 
 /// PTY kontrol komutları (boyut değiştirme ve kapatma).
@@ -62,13 +63,22 @@ impl PtyManager {
         let output_cb: Arc<dyn Fn(String) + Send + Sync> = Arc::new(on_output);
 
         if mock_mode {
+            let is_termux = is_termux_mock_config(config);
             let username = if config.username.trim().is_empty() {
-                "root".to_string()
+                if is_termux {
+                    "u0_a253".to_string()
+                } else {
+                    "root".to_string()
+                }
             } else {
                 config.username.trim().to_string()
             };
             let host = if config.host.trim().is_empty() {
-                "prod-eu-01".to_string()
+                if is_termux {
+                    "poco-m3-pro".to_string()
+                } else {
+                    "prod-eu-01".to_string()
+                }
             } else {
                 config.host.trim().to_string()
             };
@@ -92,6 +102,7 @@ impl PtyManager {
                     sid.clone(),
                     username,
                     host,
+                    is_termux,
                     cols.max(1),
                     rows.max(1),
                     input_rx,
@@ -339,20 +350,21 @@ async fn open_russh_pty(
         .map_err(|e| SshError::CommandFailed(format!("PTY kanalı açılamadı: {e}")))?;
 
     channel
-        .request_pty(false, "xterm-256color", cols, rows, 0, 0, &[])
+        .request_pty(true, "xterm-256color", cols, rows, 0, 0, &[])
         .await
         .map_err(|e| SshError::CommandFailed(format!("PTY isteği başarısız: {e}")))?;
 
     channel
-        .request_shell(false)
+        .request_shell(true)
         .await
         .map_err(|e| SshError::CommandFailed(format!("Kabuk başlatılamadı: {e}")))?;
 
     Ok((session, channel))
 }
 
-fn format_prompt(username: &str, host: &str) -> String {
-    format!("\x1b[1;32m{username}@{host}\x1b[0m:\x1b[1;34m~\x1b[0m# ")
+fn format_prompt(username: &str, host: &str, is_termux: bool) -> String {
+    let symbol = if is_termux { "$" } else { "#" };
+    format!("\x1b[1;32m{username}@{host}\x1b[0m:\x1b[1;34m~\x1b[0m{symbol} ")
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -360,19 +372,28 @@ async fn run_mock_shell(
     _session_id: String,
     username: String,
     host: String,
+    is_termux: bool,
     mut cols: u32,
     mut rows: u32,
     mut input_rx: mpsc::UnboundedReceiver<String>,
     mut control_rx: mpsc::UnboundedReceiver<PtyControl>,
     output_cb: Arc<dyn Fn(String) + Send + Sync>,
 ) {
-    let prompt = format_prompt(&username, &host);
+    let prompt = format_prompt(&username, &host, is_termux);
 
-    let motd = format!(
-        "\x1b[1;37mWelcome to Ubuntu 24.04.1 LTS (GNU/Linux 6.8.0-45-generic x86_64)\x1b[0m\r\n\
-         \x1b[38;5;244m * ForgeSSH Etkileşimli Sanal Kabuk ({cols}x{rows})\x1b[0m\r\n\
-         \x1b[38;5;244m * Kullanılabilir komutlar için 'help' yazın.\x1b[0m\r\n\r\n{prompt}"
-    );
+    let motd = if is_termux {
+        format!(
+            "\x1b[1;37mWelcome to Termux 0.118.1 — Android 13 (aarch64 · POCO M3 Pro 5G)\x1b[0m\r\n\
+             \x1b[38;5;244m * ForgeSSH Termux Sanal Kabuk ({cols}x{rows})\x1b[0m\r\n\
+             \x1b[38;5;244m * PREFIX=/data/data/com.termux/files/usr · Kullanılabilir komutlar: 'help'\x1b[0m\r\n\r\n{prompt}"
+        )
+    } else {
+        format!(
+            "\x1b[1;37mWelcome to Ubuntu 24.04.1 LTS (GNU/Linux 6.8.0-45-generic x86_64)\x1b[0m\r\n\
+             \x1b[38;5;244m * ForgeSSH Etkileşimli Sanal Kabuk ({cols}x{rows})\x1b[0m\r\n\
+             \x1b[38;5;244m * Kullanılabilir komutlar için 'help' yazın.\x1b[0m\r\n\r\n{prompt}"
+        )
+    };
     output_cb(motd);
 
     let mut line_buf = String::new();
@@ -405,7 +426,7 @@ async fn run_mock_shell(
                             output_cb("\r\n".to_string());
                             let cmd = line_buf.trim().to_string();
                             line_buf.clear();
-                            if execute_mock_command(&cmd, &username, &host, cols, rows, &output_cb) {
+                            if execute_mock_command(&cmd, &username, &host, is_termux, cols, rows, &output_cb) {
                                 should_exit = true;
                                 break;
                             }
@@ -419,7 +440,7 @@ async fn run_mock_shell(
                             output_cb("\r\n".to_string());
                             let cmd = line_buf.trim().to_string();
                             line_buf.clear();
-                            if execute_mock_command(&cmd, &username, &host, cols, rows, &output_cb) {
+                            if execute_mock_command(&cmd, &username, &host, is_termux, cols, rows, &output_cb) {
                                 should_exit = true;
                                 break;
                             }
@@ -483,11 +504,65 @@ fn execute_mock_command(
     cmd: &str,
     username: &str,
     host: &str,
+    is_termux: bool,
     cols: u32,
     rows: u32,
     output_cb: &Arc<dyn Fn(String) + Send + Sync>,
 ) -> bool {
     if cmd.is_empty() {
+        return false;
+    }
+
+    if is_termux {
+        match cmd {
+            "exit" | "logout" => {
+                output_cb("logout\r\n".to_string());
+                return true;
+            }
+            "clear" => {
+                output_cb("\x1b[2J\x1b[H".to_string());
+            }
+            "whoami" => output_cb(format!("{username}\r\n")),
+            "hostname" => output_cb(format!("{host}\r\n")),
+            "pwd" => output_cb("/data/data/com.termux/files/home\r\n".to_string()),
+            "id" => output_cb(format!(
+                "uid=10253({username}) gid=10253({username}) groups=10253({username})\r\n"
+            )),
+            "uname -a" | "uname" => output_cb(format!(
+                "Linux {host} 4.14.186-perf+ #1 SMP PREEMPT aarch64 Android\r\n"
+            )),
+            "termux-battery-status" => output_cb(
+                "{\r\n  \"percentage\": 82,\r\n  \"status\": \"CHARGING\",\r\n  \"temperature\": 31.4\r\n}\r\n"
+                    .to_string(),
+            ),
+            "sv status $PREFIX/var/service/*" | "sv status" => output_cb(
+                "run: sshd: (pid 10112) 86420s\r\nrun: nginx: (pid 11420) 41250s\r\nrun: php-fpm: (pid 11488) 41240s\r\ndown: mysqld: 3600s, normally up\r\nrun: ttyd: (pid 12004) 19820s\r\ndown: tailscaled: 900s, normally up\r\nrun: durum: (pid 12550) 8420s\r\n"
+                    .to_string(),
+            ),
+            "ls" | "ls -la" | "ls -l" | "ls ~/sites" => output_cb(
+                ".  ..  .ssh  .nginx  backups  panel  sites  storage  www\r\n".to_string(),
+            ),
+            "help" => output_cb(
+                "\x1b[1mForgeSSH Termux Sanal PTY Komutları:\x1b[0m\r\n\
+                 uname -a               Android çekirdek bilgisi\r\n\
+                 whoami / id / pwd      Termux kullanıcı ve ev dizini\r\n\
+                 sv status              Runit servis durumları\r\n\
+                 termux-battery-status  Pil durumu JSON çıktısı\r\n\
+                 ls / ls ~/sites        Dizin içeriği\r\n\
+                 clear / exit           Ekranı temizle / oturumu kapat\r\n"
+                    .to_string(),
+            ),
+            _ if cmd.starts_with("echo ") => {
+                let msg = &cmd[5..];
+                output_cb(format!("{msg}\r\n"));
+            }
+            _ => {
+                let bin = cmd.split_whitespace().next().unwrap_or(cmd);
+                output_cb(format!(
+                    "\x1b[31mbash: {bin}: komut bulunamadı\x1b[0m (termux {cols}x{rows}, yardım için 'help')\r\n"
+                ));
+            }
+        }
         return false;
     }
 

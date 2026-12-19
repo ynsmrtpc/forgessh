@@ -2,6 +2,8 @@ use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use crate::models::ServerType;
+
 #[derive(Debug, Error)]
 pub enum SshError {
     #[error("SSH bağlantısı kurulamadı: {0}")]
@@ -27,6 +29,7 @@ pub struct SshConnectionConfig {
     pub host: String,
     pub port: u16,
     pub username: String,
+    pub server_type: ServerType,
     pub private_key_path: Option<String>,
     pub password: Option<String>,
 }

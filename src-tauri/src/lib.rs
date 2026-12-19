@@ -9,6 +9,7 @@ pub mod planner;
 pub mod recipes;
 pub mod ssh;
 pub mod systemd;
+pub mod termux;
 pub mod updater;
 pub mod vault;
 
@@ -23,7 +24,8 @@ use crate::models::{
     AiDoctorDiagnosis, AiDoctorRequest, AppUpdateCheck, AppUpdateInstallResult, CronJobInput,
     CronOverview, DockerOverview, DockerRunRequest, DryRunPlan, HardeningConfig, InstallLogEvent,
     QueuePlanItem, RecipeSpec, RemoteDirListing, RemoteFileContent, ServerInventory, ServerProfile,
-    SystemdOverview, VaultServerInput,
+    ServerType, SystemdOverview, TermuxActionResult, TermuxDeviceStatus, TermuxServiceLogResult,
+    TermuxServicesResponse, VaultServerInput,
 };
 use crate::ssh::mock::MockSshTransport;
 use crate::ssh::pty::PtyManager;
@@ -107,6 +109,21 @@ async fn connect_transport_for_server(
     Ok(transport)
 }
 
+fn is_server_termux(state: &AppState, server_id: &str) -> Result<bool, String> {
+    let vault = state
+        .vault
+        .lock()
+        .map_err(|e| format!("Kasa kilidi hatası: {e}"))?;
+    vault.is_server_termux(server_id)
+}
+
+fn ensure_not_termux(state: &AppState, server_id: &str, err_msg: String) -> Result<(), String> {
+    if is_server_termux(state, server_id)? {
+        return Err(err_msg);
+    }
+    Ok(())
+}
+
 fn cache_inventory_and_metadata(state: &AppState, server_id: &str, inventory: &ServerInventory) -> Result<(), String> {
     {
         let mut inventories = state
@@ -127,6 +144,7 @@ fn cache_inventory_and_metadata(state: &AppState, server_id: &str, inventory: &S
             inventory.ram_total_mb,
             inventory.swap_total_mb,
             true,
+            inventory.is_termux,
         );
     }
     Ok(())
@@ -155,7 +173,13 @@ async fn discover_with_state(state: &AppState, server_id: &str) -> Result<Server
         .await
         .map_err(|e| e.to_string())?;
 
-    let scan_result = discovery::scanner::scan_server(transport.as_ref(), server_id, &recipes).await;
+    let scan_result = discovery::scanner::scan_server(
+        transport.as_ref(),
+        server_id,
+        &recipes,
+        config.server_type,
+    )
+    .await;
     let _ = transport.disconnect().await;
 
     let inventory = scan_result.map_err(|e| e.to_string())?;
@@ -190,6 +214,13 @@ where
 {
     let recipes = recipes::load_all_recipes_from(state.resource_dir.as_deref())?;
     let inventory = get_or_discover_inventory(state, server_id).await?;
+    let incompatible = planner::find_incompatible_termux_items(&inventory, &items, &recipes);
+    if !incompatible.is_empty() {
+        return Err(format!(
+            "Termux sunucuda çalıştırılamayan paketler: {}",
+            incompatible.join(", ")
+        ));
+    }
     let plan = planner::build_dry_run_plan(&inventory, &items, &recipes);
 
     let config = {
@@ -213,7 +244,13 @@ where
         return Err(err.to_string());
     }
 
-    let scan_result = discovery::scanner::scan_server(transport.as_ref(), server_id, &recipes).await;
+    let scan_result = discovery::scanner::scan_server(
+        transport.as_ref(),
+        server_id,
+        &recipes,
+        config.server_type,
+    )
+    .await;
     let _ = transport.disconnect().await;
 
     let updated_inventory = scan_result.map_err(|e| e.to_string())?;
@@ -343,8 +380,19 @@ async fn execute_queue_plan(
 }
 
 #[tauri::command]
-fn generate_hardening_steps(config: HardeningConfig) -> Vec<String> {
-    hardening::generate_hardening_steps(&config)
+fn generate_hardening_steps(
+    state: State<'_, AppState>,
+    config: HardeningConfig,
+    server_id: Option<String>,
+    server_type: Option<ServerType>,
+) -> Result<Vec<String>, String> {
+    let resolved_is_termux = if let Some(ref sid) = server_id {
+        is_server_termux(&state, sid)?
+    } else {
+        false
+    };
+    let resolved_type = server_type.unwrap_or(ServerType::Auto);
+    hardening::generate_hardening_steps_for_type(&config, resolved_type, resolved_is_termux)
 }
 
 #[tauri::command]
@@ -448,6 +496,7 @@ async fn pty_close(state: State<'_, AppState>, session_id: String) -> Result<(),
 
 #[tauri::command]
 async fn docker_list(state: State<'_, AppState>, server_id: String) -> Result<DockerOverview, String> {
+    ensure_not_termux(&state, &server_id, docker::termux_unsupported_error())?;
     let mut transport = connect_transport_for_server(&state, &server_id).await?;
     let res = docker::fetch_docker_overview(transport.as_ref(), &server_id).await;
     let _ = transport.disconnect().await;
@@ -461,6 +510,7 @@ async fn docker_action(
     container_id: String,
     action: String,
 ) -> Result<String, String> {
+    ensure_not_termux(&state, &server_id, docker::termux_unsupported_error())?;
     let mut transport = connect_transport_for_server(&state, &server_id).await?;
     let res = docker::run_container_action(transport.as_ref(), &container_id, &action).await;
     let _ = transport.disconnect().await;
@@ -474,6 +524,7 @@ async fn docker_logs(
     container_id: String,
     tail: Option<u32>,
 ) -> Result<String, String> {
+    ensure_not_termux(&state, &server_id, docker::termux_unsupported_error())?;
     let mut transport = connect_transport_for_server(&state, &server_id).await?;
     let res = docker::fetch_container_logs(transport.as_ref(), &container_id, tail.unwrap_or(120)).await;
     let _ = transport.disconnect().await;
@@ -486,6 +537,7 @@ async fn docker_run(
     server_id: String,
     request: DockerRunRequest,
 ) -> Result<String, String> {
+    ensure_not_termux(&state, &server_id, docker::termux_unsupported_error())?;
     let mut transport = connect_transport_for_server(&state, &server_id).await?;
     let res = docker::run_new_container(transport.as_ref(), &request).await;
     let _ = transport.disconnect().await;
@@ -494,8 +546,9 @@ async fn docker_run(
 
 #[tauri::command]
 async fn cron_list(state: State<'_, AppState>, server_id: String) -> Result<CronOverview, String> {
+    let termux = is_server_termux(&state, &server_id)?;
     let mut transport = connect_transport_for_server(&state, &server_id).await?;
-    let res = cron::fetch_cron_overview(transport.as_ref(), &server_id).await;
+    let res = cron::fetch_cron_overview_for_platform(transport.as_ref(), &server_id, termux).await;
     let _ = transport.disconnect().await;
     res.map_err(|e| e.to_string())
 }
@@ -542,6 +595,7 @@ async fn systemd_list(
     state: State<'_, AppState>,
     server_id: String,
 ) -> Result<SystemdOverview, String> {
+    ensure_not_termux(&state, &server_id, systemd::termux_unsupported_error())?;
     let mut transport = connect_transport_for_server(&state, &server_id).await?;
     let res = systemd::fetch_systemd_overview(transport.as_ref(), &server_id).await;
     let _ = transport.disconnect().await;
@@ -555,6 +609,7 @@ async fn systemd_action(
     unit: String,
     action: String,
 ) -> Result<String, String> {
+    ensure_not_termux(&state, &server_id, systemd::termux_unsupported_error())?;
     let mut transport = connect_transport_for_server(&state, &server_id).await?;
     let res = systemd::run_systemd_action(transport.as_ref(), &unit, &action).await;
     let _ = transport.disconnect().await;
@@ -568,8 +623,69 @@ async fn systemd_logs(
     unit: String,
     lines: Option<u32>,
 ) -> Result<String, String> {
+    ensure_not_termux(&state, &server_id, systemd::termux_unsupported_error())?;
     let mut transport = connect_transport_for_server(&state, &server_id).await?;
     let res = systemd::fetch_systemd_logs(transport.as_ref(), &unit, lines.unwrap_or(120)).await;
+    let _ = transport.disconnect().await;
+    res
+}
+
+#[tauri::command]
+async fn termux_get_status(
+    state: State<'_, AppState>,
+    server_id: String,
+) -> Result<TermuxDeviceStatus, String> {
+    let mut transport = connect_transport_for_server(&state, &server_id).await?;
+    let res = termux::fetch_termux_status(transport.as_ref()).await;
+    let _ = transport.disconnect().await;
+    res
+}
+
+#[tauri::command]
+async fn termux_set_wake_lock(
+    state: State<'_, AppState>,
+    server_id: String,
+    enabled: bool,
+) -> Result<TermuxActionResult, String> {
+    let mut transport = connect_transport_for_server(&state, &server_id).await?;
+    let res = termux::set_wake_lock(transport.as_ref(), enabled).await;
+    let _ = transport.disconnect().await;
+    res
+}
+
+#[tauri::command]
+async fn termux_list_services(
+    state: State<'_, AppState>,
+    server_id: String,
+) -> Result<TermuxServicesResponse, String> {
+    let mut transport = connect_transport_for_server(&state, &server_id).await?;
+    let res = termux::list_services(transport.as_ref()).await;
+    let _ = transport.disconnect().await;
+    res.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn termux_service_action(
+    state: State<'_, AppState>,
+    server_id: String,
+    name: String,
+    action: String,
+) -> Result<TermuxActionResult, String> {
+    let mut transport = connect_transport_for_server(&state, &server_id).await?;
+    let res = termux::run_service_action(transport.as_ref(), &name, &action).await;
+    let _ = transport.disconnect().await;
+    res
+}
+
+#[tauri::command]
+async fn termux_service_logs(
+    state: State<'_, AppState>,
+    server_id: String,
+    name: String,
+    lines: Option<u32>,
+) -> Result<TermuxServiceLogResult, String> {
+    let mut transport = connect_transport_for_server(&state, &server_id).await?;
+    let res = termux::fetch_service_logs(transport.as_ref(), &name, lines).await;
     let _ = transport.disconnect().await;
     res
 }
@@ -682,6 +798,11 @@ pub fn run() {
             systemd_list,
             systemd_action,
             systemd_logs,
+            termux_get_status,
+            termux_set_wake_lock,
+            termux_list_services,
+            termux_service_action,
+            termux_service_logs,
             files_list,
             files_read,
             files_write,
@@ -718,6 +839,7 @@ mod tests {
                 port: 22,
                 username: "ubuntu".to_string(),
                 auth_kind: SshAuthKind::KeyFile,
+                server_type: ServerType::Auto,
                 private_key_path: Some("~/.ssh/id_ed25519".to_string()),
                 password: None,
             })
@@ -820,6 +942,86 @@ mod tests {
             .close(&sid)
             .await
             .expect("pty kapatma başarılı olmalı");
+
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn termux_server_guards_queue_cron_and_mock_pty() {
+        let (state, dir) = temp_test_state(true);
+        let termux_srv = state
+            .vault
+            .lock()
+            .unwrap()
+            .save_server(VaultServerInput {
+                id: None,
+                name: "poco-termux".to_string(),
+                host: "192.168.1.44".to_string(),
+                port: 8022,
+                username: "u0_a253".to_string(),
+                auth_kind: SshAuthKind::Password,
+                server_type: ServerType::Termux,
+                private_key_path: None,
+                password: Some("secret".to_string()),
+            })
+            .expect("termux sunucu kaydedilebilmeli");
+
+        assert!(is_server_termux(&state, &termux_srv.id).unwrap());
+        assert!(ensure_not_termux(&state, &termux_srv.id, systemd::termux_unsupported_error()).is_err());
+        assert!(ensure_not_termux(&state, &termux_srv.id, docker::termux_unsupported_error()).is_err());
+
+        let inv = discover_with_state(&state, &termux_srv.id)
+            .await
+            .expect("termux keşfi başarılı olmalı");
+        assert!(inv.is_termux);
+        assert!(inv.ports_unavailable);
+
+        let caddy_item = vec![QueuePlanItem {
+            id: "q-caddy".to_string(),
+            recipe_id: "caddy".to_string(),
+            name: "Caddy".to_string(),
+            ports: vec![80, 443],
+            port_overrides: HashMap::new(),
+            custom_steps: None,
+            injected_by_system: false,
+            reason: None,
+        }];
+        let err = execute_queue_with_state(&state, &termux_srv.id, caddy_item, |_| {})
+            .await
+            .expect_err("Termux üzerinde Linux reçetesi reddedilmeli");
+        assert!(err.contains("Termux"));
+
+        let mut transport = connect_transport_for_server(&state, &termux_srv.id)
+            .await
+            .expect("termux transport bağlanmalı");
+        let cron_overview = cron::fetch_cron_overview_for_platform(transport.as_ref(), &termux_srv.id, true)
+            .await
+            .expect("termux cron okunabilmeli");
+        assert!(cron_overview.system_jobs.is_empty());
+        assert_eq!(cron_overview.user_jobs.len(), 1);
+        let _ = transport.disconnect().await;
+
+        let config = state
+            .vault
+            .lock()
+            .unwrap()
+            .get_connection_config(&termux_srv.id)
+            .unwrap();
+        let chunks = Arc::new(Mutex::new(Vec::new()));
+        let chunks_cb = Arc::clone(&chunks);
+        let sid = state
+            .pty_manager
+            .open_session(&config, true, 80, 24, move |chunk| {
+                chunks_cb.lock().unwrap().push(chunk);
+            })
+            .await
+            .expect("termux mock pty açılabilmeli");
+        state.pty_manager.write(&sid, "pwd\r").await.unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        let output = chunks.lock().unwrap().join("");
+        assert!(output.contains("Termux"));
+        assert!(output.contains("/data/data/com.termux/files/home"));
+        state.pty_manager.close(&sid).await.unwrap();
 
         let _ = fs::remove_dir_all(dir);
     }

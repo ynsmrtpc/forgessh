@@ -1,4 +1,4 @@
-use crate::models::HardeningConfig;
+use crate::models::{HardeningConfig, ServerType};
 
 /// Escape a string for safe inclusion inside single-quoted bash arguments.
 fn escape_single_quotes(input: &str) -> String {
@@ -12,6 +12,21 @@ fn sshd_directive_cmd(key: &str, value: &str) -> String {
 sudo sed -i -E 's/^[#[:space:]]*{key}[[:space:]]+.*/{key} {value}/' /etc/ssh/sshd_config || \
 echo '{key} {value}' | sudo tee -a /etc/ssh/sshd_config >/dev/null"
     )
+}
+
+/// Termux/Android ortamında Linux Day-0 zırhlama adımlarını reddeden yardımcı.
+pub fn generate_hardening_steps_for_type(
+    config: &HardeningConfig,
+    server_type: ServerType,
+    is_termux: bool,
+) -> Result<Vec<String>, String> {
+    if server_type == ServerType::Termux || is_termux {
+        return Err(
+            "İlk Gün Zırhlama (PermitRootLogin, UFW, Fail2ban, unattended-upgrades, systemd) Termux/Android sunucularda desteklenmez. Termux için 'Kasa & Cihaz' kontrol listesini kullanın."
+                .to_string(),
+        );
+    }
+    Ok(generate_hardening_steps(config))
 }
 
 /// Generates idempotent Day-0 hardening bash commands for Ubuntu 22.04/24.04 and Debian 12.
@@ -169,5 +184,17 @@ mod tests {
         let steps = generate_hardening_steps(&cfg);
         assert!(steps.contains(&"sudo ufw allow 22/tcp".to_string()));
         assert!(steps.contains(&"sudo ufw allow 443/tcp".to_string()));
+    }
+
+    #[test]
+    fn termux_rejects_linux_hardening_steps() {
+        let mut cfg = empty_config();
+        cfg.disable_root_login = true;
+        cfg.enable_ufw = true;
+        cfg.enable_fail2ban = true;
+
+        assert!(generate_hardening_steps_for_type(&cfg, ServerType::Termux, false).is_err());
+        assert!(generate_hardening_steps_for_type(&cfg, ServerType::Auto, true).is_err());
+        assert!(generate_hardening_steps_for_type(&cfg, ServerType::Linux, false).is_ok());
     }
 }

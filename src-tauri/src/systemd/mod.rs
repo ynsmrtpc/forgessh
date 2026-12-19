@@ -3,6 +3,12 @@ use chrono::Utc;
 use crate::models::{SystemdOverview, SystemdService};
 use crate::ssh::transport::{SshError, SshTransport};
 
+/// Termux/Android ortamında systemd modülünün desteklenmediğini bildiren standart hata metni.
+pub fn termux_unsupported_error() -> String {
+    "Systemd servis yönetimi Termux/Android sunucularda desteklenmez. Termux Servisler (runit / sv) ekranını kullanın."
+        .to_string()
+}
+
 /// Systemd birim adının yalnızca güvenli `[a-zA-Z0-9@_.:-]+` karakterlerinden oluştuğunu doğrular.
 pub fn validate_unit_name(unit: &str) -> Result<(), String> {
     if unit.is_empty()

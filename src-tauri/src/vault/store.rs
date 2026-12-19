@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-use crate::models::{ServerProfile, SshAuthKind, VaultServerInput};
+use crate::models::{ServerProfile, ServerType, SshAuthKind, VaultServerInput};
 use crate::ssh::transport::SshConnectionConfig;
 
 const VAULT_FILE_NAME: &str = "vault.enc";
@@ -164,11 +164,24 @@ impl LocalVault {
                 .ok_or_else(|| format!("Güncellenecek sunucu bulunamadı: {target_id}"))?;
 
             let same_auth_kind = entry.profile.auth_kind == input.auth_kind;
+            let prev_server_type = entry.profile.server_type;
             entry.profile.name = name;
             entry.profile.host = host;
             entry.profile.port = input.port;
             entry.profile.username = username;
             entry.profile.auth_kind = input.auth_kind.clone();
+            entry.profile.server_type = input.server_type;
+            entry.profile.is_termux = match input.server_type {
+                ServerType::Termux => true,
+                ServerType::Linux => false,
+                ServerType::Auto => {
+                    if prev_server_type == ServerType::Auto {
+                        entry.profile.is_termux
+                    } else {
+                        false
+                    }
+                }
+            };
 
             match input.auth_kind {
                 SshAuthKind::KeyFile => {
@@ -209,6 +222,8 @@ impl LocalVault {
                 port: input.port,
                 username,
                 auth_kind: input.auth_kind.clone(),
+                server_type: input.server_type,
+                is_termux: input.server_type == ServerType::Termux,
                 os_label: "Keşif bekleniyor".to_string(),
                 arch: "--".to_string(),
                 ram_total_mb: 0,
@@ -255,12 +270,29 @@ impl LocalVault {
             host: entry.profile.host.clone(),
             port: entry.profile.port,
             username: entry.profile.username.clone(),
+            server_type: entry.profile.server_type,
             private_key_path: entry.private_key_path.clone(),
             password: entry.password.clone(),
         })
     }
 
+    /// Sunucunun kayıtlı tip ayarına ve son keşfine göre Termux olup olmadığını döner.
+    pub fn is_server_termux(&self, server_id: &str) -> Result<bool, String> {
+        let entry = self
+            .entries
+            .iter()
+            .find(|e| e.profile.id == server_id)
+            .ok_or_else(|| format!("Sunucu bulunamadı: {server_id}"))?;
+
+        Ok(match entry.profile.server_type {
+            ServerType::Termux => true,
+            ServerType::Linux => false,
+            ServerType::Auto => entry.profile.is_termux,
+        })
+    }
+
     /// Keşif veya bağlantı sonrasında sunucu donanım/durum meta verilerini günceller.
+    #[allow(clippy::too_many_arguments)]
     pub fn update_server_metadata(
         &mut self,
         server_id: &str,
@@ -269,6 +301,7 @@ impl LocalVault {
         ram_total_mb: u64,
         swap_total_mb: u64,
         connected: bool,
+        is_termux: bool,
     ) {
         if let Some(entry) = self.entries.iter_mut().find(|e| e.profile.id == server_id) {
             entry.profile.os_label = os_label;
@@ -276,6 +309,11 @@ impl LocalVault {
             entry.profile.ram_total_mb = ram_total_mb;
             entry.profile.swap_total_mb = swap_total_mb;
             entry.profile.connected = connected;
+            entry.profile.is_termux = match entry.profile.server_type {
+                ServerType::Termux => true,
+                ServerType::Linux => false,
+                ServerType::Auto => is_termux,
+            };
             if let Err(err) = self.persist() {
                 eprintln!("[ForgeSSH Vault] Meta veri diske yazılamadı: {err}");
             }
@@ -552,6 +590,7 @@ mod tests {
                 port: 2222,
                 username: "deploy".to_string(),
                 auth_kind: SshAuthKind::Password,
+                server_type: ServerType::Auto,
                 private_key_path: None,
                 password: Some("CokGizliParola!42".to_string()),
             })
@@ -570,6 +609,7 @@ mod tests {
             8192,
             2048,
             true,
+            false,
         );
 
         // Diskten yeniden yükleyip round-trip çözümlemeyi doğrula.
@@ -631,6 +671,7 @@ mod tests {
                 port: 2222,
                 username: "admin".to_string(),
                 auth_kind: SshAuthKind::Password,
+                server_type: ServerType::Auto,
                 private_key_path: None,
                 password: Some("SuperSecret!99".to_string()),
             })
@@ -651,5 +692,86 @@ mod tests {
 
         let _ = fs::remove_dir_all(&legacy_dir);
         let _ = fs::remove_dir_all(&target_dir);
+    }
+
+    #[test]
+    fn legacy_vault_entry_without_server_type_defaults_to_auto_and_edit_preserves_password() {
+        let legacy_json = r#"{
+            "id": "srv-old",
+            "name": "legacy-ubuntu",
+            "host": "10.0.0.1",
+            "port": 22,
+            "username": "ubuntu",
+            "authKind": "password",
+            "osLabel": "Ubuntu 22.04",
+            "arch": "x86_64",
+            "ramTotalMb": 4096,
+            "swapTotalMb": 1024,
+            "connected": false
+        }"#;
+        let profile: ServerProfile =
+            serde_json::from_str(legacy_json).expect("eski profil serileştirmeden dönmeli");
+        assert_eq!(profile.server_type, ServerType::Auto);
+        assert!(!profile.is_termux);
+
+        let dir = temp_vault_dir("preserve-secret");
+        let mut vault = LocalVault::load_or_init_at(dir.clone()).expect("kasa başlatılabilmeli");
+        let created = vault
+            .save_server(VaultServerInput {
+                id: None,
+                name: "poco".to_string(),
+                host: "192.168.1.44".to_string(),
+                port: 22,
+                username: "u0_a253".to_string(),
+                auth_kind: SshAuthKind::Password,
+                server_type: ServerType::Auto,
+                private_key_path: None,
+                password: Some("TermuxPass!1".to_string()),
+            })
+            .expect("ilk kayıt başarılı olmalı");
+
+        let updated = vault
+            .save_server(VaultServerInput {
+                id: Some(created.id.clone()),
+                name: "poco".to_string(),
+                host: "192.168.1.44".to_string(),
+                port: 8022,
+                username: "u0_a253".to_string(),
+                auth_kind: SshAuthKind::Password,
+                server_type: ServerType::Termux,
+                private_key_path: None,
+                password: None,
+            })
+            .expect("düzenleme başarılı olmalı");
+
+        assert_eq!(updated.server_type, ServerType::Termux);
+        assert!(updated.is_termux);
+        assert_eq!(updated.port, 8022);
+        let cfg = vault
+            .get_connection_config(&created.id)
+            .expect("bağlantı bilgisi okunmalı");
+        assert_eq!(cfg.server_type, ServerType::Termux);
+        assert_eq!(cfg.password.as_deref(), Some("TermuxPass!1"));
+
+        let reverted = vault
+            .save_server(VaultServerInput {
+                id: Some(created.id.clone()),
+                name: "poco".to_string(),
+                host: "192.168.1.44".to_string(),
+                port: 8022,
+                username: "u0_a253".to_string(),
+                auth_kind: SshAuthKind::Password,
+                server_type: ServerType::Auto,
+                private_key_path: None,
+                password: Some(String::new()),
+            })
+            .expect("Auto dönüşü başarılı olmalı");
+        assert!(!reverted.is_termux);
+        let cfg2 = vault
+            .get_connection_config(&created.id)
+            .expect("bağlantı bilgisi korunmalı");
+        assert_eq!(cfg2.password.as_deref(), Some("TermuxPass!1"));
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

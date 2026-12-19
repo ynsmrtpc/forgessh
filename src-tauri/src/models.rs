@@ -8,6 +8,15 @@ pub enum SshAuthKind {
     Password,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ServerType {
+    #[default]
+    Auto,
+    Linux,
+    Termux,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ServerProfile {
@@ -17,6 +26,10 @@ pub struct ServerProfile {
     pub port: u16,
     pub username: String,
     pub auth_kind: SshAuthKind,
+    #[serde(default)]
+    pub server_type: ServerType,
+    #[serde(default)]
+    pub is_termux: bool,
     pub os_label: String,
     pub arch: String,
     pub ram_total_mb: u64,
@@ -33,6 +46,8 @@ pub struct VaultServerInput {
     pub port: u16,
     pub username: String,
     pub auth_kind: SshAuthKind,
+    #[serde(default)]
+    pub server_type: ServerType,
     pub private_key_path: Option<String>,
     pub password: Option<String>,
 }
@@ -73,6 +88,18 @@ pub struct ServerInventory {
     pub listening_ports: Vec<ListeningPort>,
     pub installed_software: Vec<InstalledSoftware>,
     pub scanned_at_iso: String,
+    #[serde(default)]
+    pub is_termux: bool,
+    #[serde(default)]
+    pub home_dir: Option<String>,
+    #[serde(default)]
+    pub prefix_dir: Option<String>,
+    #[serde(default)]
+    pub ports_unavailable: bool,
+    #[serde(default)]
+    pub android_version: Option<String>,
+    #[serde(default)]
+    pub device_model: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -335,4 +362,81 @@ pub struct AppUpdateInstallResult {
     pub file_path: String,
     pub message: String,
     pub will_exit: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TermuxBatteryInfo {
+    pub percentage: Option<u8>,
+    pub status: Option<String>,
+    pub plugged: Option<String>,
+    pub health: Option<String>,
+    pub temperature: Option<f32>,
+    pub voltage: Option<i64>,
+    pub current: Option<i64>,
+    pub age_seconds: Option<u64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TermuxWifiInfo {
+    pub ip: Option<String>,
+    pub ssid: Option<String>,
+    pub rssi: Option<i32>,
+    pub link_speed_mbps: Option<i32>,
+    pub frequency_mhz: Option<i32>,
+    pub age_seconds: Option<u64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TermuxDeviceStatus {
+    pub is_termux: bool,
+    pub termux_version: Option<String>,
+    pub prefix_dir: String,
+    pub home_dir: String,
+    pub android_version: Option<String>,
+    pub device_model: Option<String>,
+    pub battery: Option<TermuxBatteryInfo>,
+    pub wifi: Option<TermuxWifiInfo>,
+    pub termux_api_available: bool,
+    pub termux_services_available: bool,
+    pub storage_linked: bool,
+    pub panel_detected: bool,
+    pub wake_lock_likely_active: Option<bool>,
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TermuxServiceInfo {
+    pub name: String,
+    pub state: String,
+    pub pid: Option<u32>,
+    pub since_seconds: Option<u64>,
+    pub autostart: bool,
+    pub has_log: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TermuxServicesResponse {
+    pub installed: bool,
+    pub sv_dir: String,
+    pub services: Vec<TermuxServiceInfo>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TermuxActionResult {
+    pub ok: bool,
+    pub output: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TermuxServiceLogResult {
+    pub ok: bool,
+    pub text: String,
+    pub path: String,
 }

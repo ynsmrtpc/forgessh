@@ -175,6 +175,11 @@ impl SshTransport for RusshTransport {
                 ChannelMsg::ExitStatus { exit_status } => {
                     exit_code = Some(exit_status as i32);
                 }
+                ChannelMsg::ExitSignal { .. } => {
+                    if exit_code.is_none() {
+                        exit_code = Some(255);
+                    }
+                }
                 ChannelMsg::Close => break,
                 _ => {}
             }
@@ -183,7 +188,7 @@ impl SshTransport for RusshTransport {
         Ok(CommandOutput {
             stdout: String::from_utf8_lossy(&stdout_bytes).into_owned(),
             stderr: String::from_utf8_lossy(&stderr_bytes).into_owned(),
-            exit_code: exit_code.unwrap_or(0),
+            exit_code: exit_code.unwrap_or(255),
         })
     }
 

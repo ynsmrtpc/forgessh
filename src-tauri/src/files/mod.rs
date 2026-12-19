@@ -7,7 +7,21 @@ use crate::ssh::transport::SshTransport;
 const MAX_READ_BYTES: u64 = 524_288;
 
 const PROTECTED_ROOT_PATHS: &[&str] = &[
-    "/", "/etc", "/usr", "/var", "/home", "/root", "/bin", "/boot", "/lib",
+    "/",
+    "/etc",
+    "/usr",
+    "/var",
+    "/home",
+    "/root",
+    "/bin",
+    "/boot",
+    "/lib",
+    "/data",
+    "/data/data",
+    "/data/data/com.termux",
+    "/data/data/com.termux/files",
+    "/data/data/com.termux/files/home",
+    "/data/data/com.termux/files/usr",
 ];
 
 /// Kabuk komutlarına gömülecek yolları tek tırnak ile güvenli şekilde sarmalar.
@@ -333,7 +347,26 @@ mod tests {
 
     #[test]
     fn critical_root_paths_cannot_be_deleted() {
-        for root in ["/", "/etc", "/etc/", "/usr", "/var", "/home", "/root", "/bin", "/boot", "/lib", "/var/log/.."] {
+        for root in [
+            "/",
+            "/etc",
+            "/etc/",
+            "/usr",
+            "/var",
+            "/home",
+            "/root",
+            "/bin",
+            "/boot",
+            "/lib",
+            "/var/log/..",
+            "/data",
+            "/data/data",
+            "/data/data/com.termux",
+            "/data/data/com.termux/files",
+            "/data/data/com.termux/files/home",
+            "/data/data/com.termux/files/usr",
+            "/data/data/com.termux/files/home/sites/..",
+        ] {
             assert!(
                 ensure_deletable_path(root).is_err(),
                 "{root} silme engeline takılmalı"
@@ -343,6 +376,7 @@ mod tests {
         assert!(ensure_deletable_path("/etc/nginx/sites-available/old.conf").is_ok());
         assert!(ensure_deletable_path("/var/www/tmp-release").is_ok());
         assert!(ensure_deletable_path("/home/ubuntu/notes.txt").is_ok());
+        assert!(ensure_deletable_path("/data/data/com.termux/files/home/tmp.txt").is_ok());
     }
 
     #[test]
