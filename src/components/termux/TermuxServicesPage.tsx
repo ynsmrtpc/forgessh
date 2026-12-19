@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertIcon,
   AlertStrip,
@@ -18,7 +18,7 @@ import {
   ipcTermuxServiceAction,
   ipcTermuxServiceLogs,
 } from "../../lib/ipc";
-import { formatDurationSeconds } from "../../lib/platform";
+import { formatDurationSeconds, getVisibleNavItems } from "../../lib/platform";
 import type {
   TermuxServiceAction,
   TermuxServiceInfo,
@@ -69,6 +69,8 @@ export function TermuxServicesPage() {
   const appendTerminalLog = useAppStore((s) => s.appendTerminalLog);
 
   const activeServer = servers.find((s) => s.id === activeServerId);
+  const serviceIndex =
+    getVisibleNavItems(true).find((item) => item.id === "systemd")?.index ?? "09";
 
   const [data, setData] = useState<TermuxServicesResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -83,58 +85,95 @@ export function TermuxServicesPage() {
   const [logLoading, setLogLoading] = useState(false);
   const [logError, setLogError] = useState<string | null>(null);
 
+  const listReqIdRef = useRef(0);
+  const logReqIdRef = useRef(0);
+  const activeServerIdRef = useRef(activeServerId);
+
+  useEffect(() => {
+    activeServerIdRef.current = activeServerId;
+  }, [activeServerId]);
+
   const fetchServices = useCallback(async (serverId: string) => {
+    const reqId = ++listReqIdRef.current;
     setLoading(true);
     setErrorMsg(null);
     try {
       const res = await ipcTermuxListServices(serverId);
+      if (listReqIdRef.current !== reqId || activeServerIdRef.current !== serverId) {
+        return;
+      }
       setData(res);
     } catch (err) {
+      if (listReqIdRef.current !== reqId || activeServerIdRef.current !== serverId) {
+        return;
+      }
       setErrorMsg(
         err instanceof Error
           ? err.message
           : "Termux runit servis listesi alınamadı."
       );
     } finally {
-      setLoading(false);
+      if (listReqIdRef.current === reqId) {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
+    listReqIdRef.current += 1;
+    logReqIdRef.current += 1;
+    activeServerIdRef.current = activeServerId;
     setData(null);
     setErrorMsg(null);
     setActionMsg(null);
+    setBusyKey(null);
+    setLoading(false);
     setSearchQuery("");
     setLogName(null);
     setLogText("");
     setLogPath("");
     setLogError(null);
+    setLogLoading(false);
 
     if (!activeServerId) return;
     void fetchServices(activeServerId);
+    return () => {
+      listReqIdRef.current += 1;
+      logReqIdRef.current += 1;
+    };
   }, [activeServerId, fetchServices]);
 
   const fetchLogs = useCallback(
     async (name: string) => {
-      if (!activeServerId) return;
+      const targetId = activeServerId;
+      if (!targetId) return;
+      const reqId = ++logReqIdRef.current;
       setLogName(name);
       setLogLoading(true);
       setLogError(null);
       try {
-        const res = await ipcTermuxServiceLogs(activeServerId, name, 200);
+        const res = await ipcTermuxServiceLogs(targetId, name, 200);
+        if (logReqIdRef.current !== reqId || activeServerIdRef.current !== targetId) {
+          return;
+        }
         setLogPath(res.path);
         setLogText(res.text);
         if (!res.ok && !res.text.trim()) {
           setLogError("Log dosyası okunamadı veya henüz oluşturulmamış.");
         }
       } catch (err) {
+        if (logReqIdRef.current !== reqId || activeServerIdRef.current !== targetId) {
+          return;
+        }
         setLogError(
           err instanceof Error
             ? err.message
             : `${name} log dosyası alınamadı.`
         );
       } finally {
-        setLogLoading(false);
+        if (logReqIdRef.current === reqId) {
+          setLogLoading(false);
+        }
       }
     },
     [activeServerId]
@@ -142,13 +181,15 @@ export function TermuxServicesPage() {
 
   const handleAction = useCallback(
     async (svc: TermuxServiceInfo, action: TermuxServiceAction) => {
-      if (!activeServerId || busyKey) return;
+      const targetId = activeServerId;
+      if (!targetId || busyKey) return;
       const key = `${svc.name}:${action}`;
       setBusyKey(key);
       setErrorMsg(null);
       setActionMsg(null);
       try {
-        const res = await ipcTermuxServiceAction(activeServerId, svc.name, action);
+        const res = await ipcTermuxServiceAction(targetId, svc.name, action);
+        if (activeServerIdRef.current !== targetId) return;
         if (!res.ok) {
           setErrorMsg(
             res.output?.trim() || `${svc.name} üzerinde "${action}" başarısız.`
@@ -158,18 +199,21 @@ export function TermuxServicesPage() {
             res.output?.trim() || `${svc.name} için "${action}" uygulandı.`
           );
         }
-        await fetchServices(activeServerId);
-        if (logName === svc.name) {
+        await fetchServices(targetId);
+        if (activeServerIdRef.current === targetId && logName === svc.name) {
           await fetchLogs(svc.name);
         }
       } catch (err) {
+        if (activeServerIdRef.current !== targetId) return;
         setErrorMsg(
           err instanceof Error
             ? err.message
             : `${svc.name} için "${action}" işlemi başarısız oldu.`
         );
       } finally {
-        setBusyKey(null);
+        if (activeServerIdRef.current === targetId) {
+          setBusyKey(null);
+        }
       }
     },
     [activeServerId, busyKey, fetchLogs, fetchServices, logName]
@@ -214,7 +258,7 @@ export function TermuxServicesPage() {
     return (
       <Panel>
         <PanelHeader
-          title="TERMUX SERVİSLER (runit / sv)"
+          title={`${serviceIndex} / TERMUX SERVİSLER (runit / sv)`}
           right={<Tag variant="warn">SUNUCU SEÇİLİ DEĞİL</Tag>}
         />
         <PanelBody className="flex flex-wrap items-center justify-between gap-3">
@@ -238,6 +282,9 @@ export function TermuxServicesPage() {
       {/* Başlık */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 space-y-0.5">
+          <div className="font-mono text-[10.5px] uppercase tracking-[0.1em] text-ink-muted">
+            {serviceIndex} / RUNIT SERVİS YÖNETİMİ
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="font-display text-[15px] font-bold uppercase tracking-[0.05em] text-ink">
               Termux Servisler (runit / sv)

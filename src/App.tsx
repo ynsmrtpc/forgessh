@@ -13,6 +13,7 @@ import { SettingsPage } from "./pages/SettingsPage";
 import { SystemdPage } from "./pages/SystemdPage";
 import { TerminalPage } from "./pages/TerminalPage";
 import { VaultHardeningPage } from "./pages/VaultHardeningPage";
+import { WebStackPage } from "./pages/WebStackPage";
 import { useAppStore } from "./store/useAppStore";
 
 export default function App() {
@@ -48,6 +49,7 @@ export default function App() {
       {activePage === "terminal" && <TerminalPage />}
       {activePage === "vault" && <VaultHardeningPage />}
       {activePage === "docker" && !isTermux && <DockerPage />}
+      {activePage === "webstack" && <WebStackPage />}
       {activePage === "cron" && <CronPage />}
       {activePage === "systemd" && <SystemdPage />}
       {activePage === "files" && <FilesPage />}

@@ -15,7 +15,7 @@ import {
   TerminalIcon,
 } from "../components/ui";
 import { ipcSystemdAction, ipcSystemdList, ipcSystemdLogs } from "../lib/ipc";
-import { isTermuxServer } from "../lib/platform";
+import { getVisibleNavItems, isTermuxServer } from "../lib/platform";
 import type { SystemdAction, SystemdOverview, SystemdService } from "../lib/types";
 import { useAppStore } from "../store/useAppStore";
 
@@ -62,6 +62,8 @@ function LinuxSystemdPage() {
   const appendTerminalLog = useAppStore((s) => s.appendTerminalLog);
 
   const activeServer = servers.find((s) => s.id === activeServerId);
+  const systemdIndex =
+    getVisibleNavItems(false).find((item) => item.id === "systemd")?.index ?? "10";
 
   const [overview, setOverview] = useState<SystemdOverview | null>(null);
   const [loading, setLoading] = useState(false);
@@ -241,7 +243,7 @@ function LinuxSystemdPage() {
       <div className="space-y-4">
         <Panel>
           <PanelHeader
-            title="09 / SYSTEMD SERVİS & JOURNALD LOG YÖNETİCİSİ"
+            title={`${systemdIndex} / SYSTEMD SERVİS & JOURNALD LOG YÖNETİCİSİ`}
             right={<Tag variant="warn">SUNUCU SEÇİLİ DEĞİL</Tag>}
           />
           <PanelBody className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
@@ -279,6 +281,9 @@ function LinuxSystemdPage() {
       {/* Üst Başlık & Yenile Aksiyonu */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 space-y-0.5">
+          <div className="font-mono text-[10.5px] uppercase tracking-[0.1em] text-ink-muted">
+            {systemdIndex} / SYSTEMD &amp; JOURNALD
+          </div>
           <div className="flex items-center gap-2">
             <h2 className="font-display text-[15px] font-bold uppercase tracking-[0.05em] text-ink">
               Systemd Servis Denetimi

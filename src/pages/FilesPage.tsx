@@ -94,7 +94,7 @@ export function FilesPage() {
   const activeInventory = activeServer ? inventories[activeServer.id] : undefined;
   const isTermux = isTermuxServer(activeServer, activeInventory);
   const filesIndex =
-    getVisibleNavItems(isTermux).find((item) => item.id === "files")?.index ?? "10";
+    getVisibleNavItems(isTermux).find((item) => item.id === "files")?.index ?? "11";
   const defaultPath = useMemo(
     () => (isTermux ? getTermuxDefaultPath(activeInventory) : DEFAULT_PATH),
     [isTermux, activeInventory]
@@ -311,7 +311,7 @@ export function FilesPage() {
     return (
       <div className="space-y-4">
         <Panel>
-          <PanelHeader title="10 / Uzak Dosya & Konfigürasyon Editörü">
+          <PanelHeader title={`${filesIndex} / Uzak Dosya & Konfigürasyon Editörü`}>
             <span className="font-mono text-[11px] text-ink-secondary">
               Sunucu seçili değil
             </span>

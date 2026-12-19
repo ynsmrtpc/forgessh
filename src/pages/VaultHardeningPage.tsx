@@ -95,6 +95,12 @@ function CheckboxRow({
   );
 }
 
+function formatFingerprintShort(fingerprint: string): string {
+  const trimmed = fingerprint.trim();
+  if (trimmed.length <= 24) return trimmed;
+  return `${trimmed.slice(0, 16)}…${trimmed.slice(-6)}`;
+}
+
 function parsePortList(raw: string): number[] {
   const unique = new Set<number>();
   for (const token of raw.split(/[\s,;]+/)) {
@@ -188,6 +194,8 @@ export function VaultHardeningPage() {
 
   // Sunucu Kasası formu (ekleme & düzenleme)
   const [editingServerId, setEditingServerId] = useState<string | null>(null);
+  const [editingOriginalAuthKind, setEditingOriginalAuthKind] =
+    useState<SshAuthKind | null>(null);
   const [serverName, setServerName] = useState("");
   const [host, setHost] = useState("");
   const [portInput, setPortInput] = useState(DEFAULT_LINUX_PORT);
@@ -224,10 +232,15 @@ export function VaultHardeningPage() {
   const activeInventory = activeServer ? inventories[activeServer.id] : undefined;
   const isActiveTermux = isTermuxServer(activeServer, activeInventory);
   const isEditing = editingServerId !== null;
+  const authKindChangedWhileEditing =
+    isEditing &&
+    editingOriginalAuthKind !== null &&
+    editingOriginalAuthKind !== authKind;
   const isHardeningQueued = queue.some((item) => item.recipeId === DAY0_RECIPE_ID);
 
   function resetServerForm() {
     setEditingServerId(null);
+    setEditingOriginalAuthKind(null);
     setServerName("");
     setHost("");
     setPortInput(DEFAULT_LINUX_PORT);
@@ -254,6 +267,7 @@ export function VaultHardeningPage() {
   function handleEditServer(srv: ServerProfile) {
     setVaultFeedback(null);
     setEditingServerId(srv.id);
+    setEditingOriginalAuthKind(srv.authKind);
     setServerName(srv.name);
     setHost(srv.host);
     setPortInput(String(srv.port));
@@ -340,17 +354,29 @@ export function VaultHardeningPage() {
       });
       return;
     }
-    if (!isEditing && authKind === "key_file" && !privateKeyPath.trim()) {
+    if (
+      (!isEditing || authKindChangedWhileEditing) &&
+      authKind === "key_file" &&
+      !privateKeyPath.trim()
+    ) {
       setVaultFeedback({
         type: "err",
-        text: "SSH anahtar dosya yolu boş bırakılamaz.",
+        text: authKindChangedWhileEditing
+          ? "Kimlik doğrulama türü SSH anahtarına değiştirildi; kaydetmeden önce yeni anahtar dosya yolunu girin."
+          : "SSH anahtar dosya yolu boş bırakılamaz.",
       });
       return;
     }
-    if (!isEditing && authKind === "password" && !password) {
+    if (
+      (!isEditing || authKindChangedWhileEditing) &&
+      authKind === "password" &&
+      !password
+    ) {
       setVaultFeedback({
         type: "err",
-        text: "Parola doğrulaması için parola girilmelidir.",
+        text: authKindChangedWhileEditing
+          ? "Kimlik doğrulama türü parolaya değiştirildi; kaydetmeden önce yeni SSH parolasını girin."
+          : "Parola doğrulaması için parola girilmelidir.",
       });
       return;
     }
@@ -563,6 +589,9 @@ export function VaultHardeningPage() {
                             {srv.name}
                           </span>
                           {srvIsTermux && <Tag variant="accent">TERMUX</Tag>}
+                          {srv.aapanelApiConfigured && (
+                            <Tag variant="ok">AAPANEL API</Tag>
+                          )}
                           {isSelected && <Tag variant="default">AKTİF</Tag>}
                           {isBeingEdited && <Tag variant="warn">DÜZENLENİYOR</Tag>}
                         </div>
@@ -579,6 +608,20 @@ export function VaultHardeningPage() {
                               : "Parola"}
                           </span>
                         </div>
+                        {srv.sshHostKeyFingerprint && (
+                          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                            <span
+                              title={srv.sshHostKeyFingerprint}
+                              className="inline-flex items-center gap-1.5 rounded-[2px] border border-hairline bg-card px-1.5 py-[1px] font-mono text-[10px] text-ink-secondary"
+                            >
+                              <LockIcon size={10} className="text-status-ok" />
+                              <span className="text-ink-muted">SSH Host Key:</span>
+                              <span className="tabular-mono font-semibold text-ink">
+                                {formatFingerprintShort(srv.sshHostKeyFingerprint)}
+                              </span>
+                            </span>
+                          </div>
+                        )}
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">
                         <Button
@@ -805,12 +848,17 @@ export function VaultHardeningPage() {
                       value={privateKeyPath}
                       onChange={(e) => setPrivateKeyPath(e.target.value)}
                       placeholder={
-                        isEditing
+                        isEditing && !authKindChangedWhileEditing
                           ? "Mevcut bilgi korunacak (değiştirmek için girin)"
                           : "~/.ssh/id_ed25519"
                       }
                       className={`${inputClassName} font-mono`}
                     />
+                    {authKindChangedWhileEditing && (
+                      <span className="font-mono text-[10.5px] text-status-warn">
+                        Doğrulama türü değişti: yeni SSH anahtar dosya yolu zorunludur.
+                      </span>
+                    )}
                   </div>
                 ) : (
                   <div className="flex flex-col gap-1">
@@ -826,12 +874,17 @@ export function VaultHardeningPage() {
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder={
-                        isEditing
+                        isEditing && !authKindChangedWhileEditing
                           ? "Mevcut bilgi korunacak (değiştirmek için girin)"
                           : "Yerel kasada AES-256-GCM ile şifrelenir"
                       }
                       className={inputClassName}
                     />
+                    {authKindChangedWhileEditing && (
+                      <span className="font-mono text-[10.5px] text-status-warn">
+                        Doğrulama türü değişti: yeni SSH parolası zorunludur.
+                      </span>
+                    )}
                   </div>
                 )}
 

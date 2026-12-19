@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertIcon,
   AlertStrip,
@@ -61,39 +61,63 @@ export function TermuxDevicePanel({ serverId, serverName }: TermuxDevicePanelPro
   const [error, setError] = useState<string | null>(null);
   const [wakeBusy, setWakeBusy] = useState(false);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const statusReqIdRef = useRef(0);
+  const activeServerIdRef = useRef(serverId);
+
+  useEffect(() => {
+    activeServerIdRef.current = serverId;
+  }, [serverId]);
 
   const loadStatus = useCallback(async (targetId: string) => {
+    const reqId = ++statusReqIdRef.current;
     setLoading(true);
     setError(null);
     try {
       const data = await ipcTermuxGetStatus(targetId);
+      if (statusReqIdRef.current !== reqId || activeServerIdRef.current !== targetId) {
+        return;
+      }
       setStatus(data);
     } catch (err) {
+      if (statusReqIdRef.current !== reqId || activeServerIdRef.current !== targetId) {
+        return;
+      }
       setError(
         err instanceof Error
           ? err.message
           : "Termux cihaz durumu alınamadı."
       );
     } finally {
-      setLoading(false);
+      if (statusReqIdRef.current === reqId) {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
+    statusReqIdRef.current += 1;
+    activeServerIdRef.current = serverId;
     setStatus(null);
     setError(null);
     setActionNotice(null);
+    setWakeBusy(false);
+    setLoading(false);
     if (!serverId) return;
     void loadStatus(serverId);
+    return () => {
+      statusReqIdRef.current += 1;
+    };
   }, [serverId, loadStatus]);
 
   const handleWakeLock = async (enabled: boolean) => {
-    if (!serverId || wakeBusy) return;
+    const targetId = serverId;
+    if (!targetId || wakeBusy) return;
     setWakeBusy(true);
     setError(null);
     setActionNotice(null);
     try {
-      const res = await ipcTermuxSetWakeLock(serverId, enabled);
+      const res = await ipcTermuxSetWakeLock(targetId, enabled);
+      if (activeServerIdRef.current !== targetId) return;
       if (!res.ok) {
         setError(res.output || "Wake-Lock işlemi başarısız oldu.");
       } else {
@@ -108,13 +132,16 @@ export function TermuxDevicePanel({ serverId, serverName }: TermuxDevicePanelPro
         );
       }
     } catch (err) {
+      if (activeServerIdRef.current !== targetId) return;
       setError(
         err instanceof Error
           ? err.message
           : "Wake-Lock komutu çalıştırılamadı."
       );
     } finally {
-      setWakeBusy(false);
+      if (activeServerIdRef.current === targetId) {
+        setWakeBusy(false);
+      }
     }
   };
 
