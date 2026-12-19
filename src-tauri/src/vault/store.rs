@@ -20,12 +20,21 @@ const VAULT_AAD: &[u8] = b"forgessh-local-vault-v1";
 const KEY_LEN: usize = 32;
 const NONCE_LEN: usize = 12;
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct VaultSecretRecord {
+    #[serde(default)]
+    aapanel_api_key: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct VaultEntry {
     profile: ServerProfile,
     private_key_path: Option<String>,
     password: Option<String>,
+    #[serde(default)]
+    secrets: VaultSecretRecord,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -165,12 +174,17 @@ impl LocalVault {
 
             let same_auth_kind = entry.profile.auth_kind == input.auth_kind;
             let prev_server_type = entry.profile.server_type;
+            let host_changed = entry.profile.host != host;
             entry.profile.name = name;
             entry.profile.host = host;
             entry.profile.port = input.port;
             entry.profile.username = username;
             entry.profile.auth_kind = input.auth_kind.clone();
             entry.profile.server_type = input.server_type;
+            // Farklı bir sunucu adresine yönlendirilirse eski TOFU anahtarını sıfırla; aynı hostta port/etiket değişiminde koru.
+            if host_changed {
+                entry.profile.ssh_host_key_fingerprint = None;
+            }
             entry.profile.is_termux = match input.server_type {
                 ServerType::Termux => true,
                 ServerType::Linux => false,
@@ -229,6 +243,10 @@ impl LocalVault {
                 ram_total_mb: 0,
                 swap_total_mb: 0,
                 connected: false,
+                ssh_host_key_fingerprint: None,
+                aapanel_port: None,
+                aapanel_use_tls: None,
+                aapanel_api_configured: false,
             };
 
             let (private_key_path, password) = match input.auth_kind {
@@ -240,6 +258,7 @@ impl LocalVault {
                 profile: profile.clone(),
                 private_key_path,
                 password,
+                secrets: VaultSecretRecord::default(),
             });
             profile
         };
@@ -273,7 +292,139 @@ impl LocalVault {
             server_type: entry.profile.server_type,
             private_key_path: entry.private_key_path.clone(),
             password: entry.password.clone(),
+            expected_host_key_fingerprint: entry.profile.ssh_host_key_fingerprint.clone(),
         })
+    }
+
+    /// İlk başarılı bağlantıda SSH sunucu anahtar parmak izini sabitler; mevcut değer farklıysa reddeder.
+    pub fn set_host_key_fingerprint(
+        &mut self,
+        server_id: &str,
+        fingerprint: &str,
+    ) -> Result<(), String> {
+        let fp = fingerprint.trim();
+        if fp.is_empty() {
+            return Ok(());
+        }
+        let changed = {
+            let entry = self
+                .entries
+                .iter_mut()
+                .find(|e| e.profile.id == server_id)
+                .ok_or_else(|| format!("Sunucu bulunamadı: {server_id}"))?;
+            match entry.profile.ssh_host_key_fingerprint.as_deref() {
+                Some(existing) if existing == fp => false,
+                Some(existing) => {
+                    return Err(format!(
+                        "Kayıtlı SSH parmak izi farklı olduğu için üzerine yazılamadı. Beklenen: {existing}, Gözlenen: {fp}."
+                    ));
+                }
+                None => {
+                    entry.profile.ssh_host_key_fingerprint = Some(fp.to_string());
+                    true
+                }
+            }
+        };
+        if changed {
+            self.persist()?;
+        }
+        Ok(())
+    }
+
+    /// Şifreli kasadan aaPanel API anahtarı ile bağlantı tercihlerini döner (API anahtarı profile sızdırılmaz).
+    pub fn get_aapanel_credentials(
+        &self,
+        server_id: &str,
+    ) -> Result<(Option<String>, Option<u16>, Option<bool>), String> {
+        let entry = self
+            .entries
+            .iter()
+            .find(|e| e.profile.id == server_id)
+            .ok_or_else(|| format!("Sunucu bulunamadı: {server_id}"))?;
+        Ok((
+            entry.secrets.aapanel_api_key.clone(),
+            entry.profile.aapanel_port,
+            entry.profile.aapanel_use_tls,
+        ))
+    }
+
+    /// aaPanel API anahtarını yalnızca şifreli kasa sır alanında saklar ve güvenli meta veriyi günceller.
+    pub fn save_aapanel_credentials(
+        &mut self,
+        server_id: &str,
+        api_key: Option<String>,
+        port: Option<u16>,
+        use_tls: Option<bool>,
+    ) -> Result<(), String> {
+        if port == Some(0) {
+            return Err("Geçersiz aaPanel port numarası (0).".to_string());
+        }
+        let cleaned_key = api_key
+            .map(|k| k.trim().to_string())
+            .filter(|k| !k.is_empty());
+        {
+            let entry = self
+                .entries
+                .iter_mut()
+                .find(|e| e.profile.id == server_id)
+                .ok_or_else(|| format!("Sunucu bulunamadı: {server_id}"))?;
+            if let Some(key) = cleaned_key {
+                entry.secrets.aapanel_api_key = Some(key);
+            }
+            if port.is_some() {
+                entry.profile.aapanel_port = port;
+            }
+            if use_tls.is_some() {
+                entry.profile.aapanel_use_tls = use_tls;
+            }
+            entry.profile.aapanel_api_configured = entry.secrets.aapanel_api_key.is_some();
+        }
+        self.persist()
+    }
+
+    /// Kayıtlı aaPanel API anahtarını ve bağlantı geçersiz kılmalarını kasadan temizler.
+    pub fn clear_aapanel_credentials(&mut self, server_id: &str) -> Result<(), String> {
+        {
+            let entry = self
+                .entries
+                .iter_mut()
+                .find(|e| e.profile.id == server_id)
+                .ok_or_else(|| format!("Sunucu bulunamadı: {server_id}"))?;
+            entry.secrets.aapanel_api_key = None;
+            entry.profile.aapanel_api_configured = false;
+            entry.profile.aapanel_port = None;
+            entry.profile.aapanel_use_tls = None;
+        }
+        self.persist()
+    }
+
+    /// aaPanel keşfinden gelen port ve TLS meta bilgisini yalnızca değiştiyse günceller.
+    pub fn update_aapanel_metadata(
+        &mut self,
+        server_id: &str,
+        port: Option<u16>,
+        use_tls: Option<bool>,
+    ) {
+        if let Some(entry) = self.entries.iter_mut().find(|e| e.profile.id == server_id) {
+            let mut changed = false;
+            if let Some(p) = port {
+                if p > 0 && entry.profile.aapanel_port != Some(p) {
+                    entry.profile.aapanel_port = Some(p);
+                    changed = true;
+                }
+            }
+            if let Some(tls) = use_tls {
+                if entry.profile.aapanel_use_tls != Some(tls) {
+                    entry.profile.aapanel_use_tls = Some(tls);
+                    changed = true;
+                }
+            }
+            if changed {
+                if let Err(err) = self.persist() {
+                    eprintln!("[ForgeSSH Vault] aaPanel meta verisi diske yazılamadı: {err}");
+                }
+            }
+        }
     }
 
     /// Sunucunun kayıtlı tip ayarına ve son keşfine göre Termux olup olmadığını döner.
@@ -773,5 +924,101 @@ mod tests {
         assert_eq!(cfg2.password.as_deref(), Some("TermuxPass!1"));
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn aapanel_api_key_is_encrypted_and_never_leaked_in_profile_and_tofu_is_immutable() {
+        let dir = temp_vault_dir("aapanel-tofu");
+        let mut vault = LocalVault::load_or_init_at(dir.clone()).expect("kasa başlatılabilmeli");
+        let srv = vault
+            .save_server(VaultServerInput {
+                id: None,
+                name: "panel-srv".to_string(),
+                host: "203.0.113.10".to_string(),
+                port: 22,
+                username: "root".to_string(),
+                auth_kind: SshAuthKind::Password,
+                server_type: ServerType::Linux,
+                private_key_path: None,
+                password: Some("ssh-pass".to_string()),
+            })
+            .expect("sunucu kaydedilmeli");
+
+        let api_secret = "aaPanelSuperSecretTokenXYZ987";
+        vault
+            .save_aapanel_credentials(&srv.id, Some(api_secret.to_string()), Some(7800), Some(true))
+            .expect("aaPanel sırrı kaydedilmeli");
+
+        let disk = fs::read_to_string(dir.join(VAULT_FILE_NAME)).expect("vault.enc okunmalı");
+        assert!(!disk.contains(api_secret), "API anahtarı düz metin yazılmamalı");
+
+        let profiles = vault.list_profiles();
+        let profile_json = serde_json::to_string(&profiles).expect("profil JSON'a dönmeli");
+        assert!(!profile_json.contains(api_secret), "API anahtarı profile sızmamalı");
+        assert!(profiles[0].aapanel_api_configured);
+        assert_eq!(profiles[0].aapanel_port, Some(7800));
+        assert_eq!(profiles[0].aapanel_use_tls, Some(true));
+
+        let (loaded_key, port, tls) = vault
+            .get_aapanel_credentials(&srv.id)
+            .expect("sır okunmalı");
+        assert_eq!(loaded_key.as_deref(), Some(api_secret));
+        assert_eq!(port, Some(7800));
+        assert_eq!(tls, Some(true));
+
+        let fp1 = "SHA256:Nh0Me49Zh9fDw/VYUfq43IJmI1T+XrjiYONPND8GzaM";
+        vault
+            .set_host_key_fingerprint(&srv.id, fp1)
+            .expect("ilk TOFU sabitlenmeli");
+        vault
+            .set_host_key_fingerprint(&srv.id, fp1)
+            .expect("aynı parmak izi kabul edilmeli");
+        assert!(vault
+            .set_host_key_fingerprint(&srv.id, "SHA256:different")
+            .is_err());
+
+        vault
+            .clear_aapanel_credentials(&srv.id)
+            .expect("aaPanel kimliği temizlenmeli");
+        let (cleared_key, _, _) = vault.get_aapanel_credentials(&srv.id).unwrap();
+        assert!(cleared_key.is_none());
+        assert!(!vault.list_profiles()[0].aapanel_api_configured);
+
+        let reloaded = LocalVault::load_or_init_at(dir.clone()).expect("yeniden yüklenmeli");
+        assert_eq!(
+            reloaded.list_profiles()[0]
+                .ssh_host_key_fingerprint
+                .as_deref(),
+            Some(fp1)
+        );
+        assert!(!reloaded.list_profiles()[0].aapanel_api_configured);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn legacy_vault_entry_without_secrets_deserializes_cleanly() {
+        let entry_json = r#"{
+            "profile": {
+                "id": "srv-legacy",
+                "name": "old",
+                "host": "10.0.0.5",
+                "port": 22,
+                "username": "root",
+                "authKind": "password",
+                "osLabel": "Ubuntu 22.04",
+                "arch": "x86_64",
+                "ramTotalMb": 2048,
+                "swapTotalMb": 0,
+                "connected": false
+            },
+            "privateKeyPath": null,
+            "password": "pw"
+        }"#;
+        let entry: VaultEntry =
+            serde_json::from_str(entry_json).expect("secrets alanı olmayan eski kayıt açılmalı");
+        assert!(entry.secrets.aapanel_api_key.is_none());
+        assert!(entry.profile.ssh_host_key_fingerprint.is_none());
+        assert!(!entry.profile.aapanel_api_configured);
     }
 }

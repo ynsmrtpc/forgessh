@@ -8,6 +8,7 @@ use super::transport::{CommandOutput, SshConnectionConfig, SshError, SshTranspor
 enum MockProfile {
     UbuntuX86,
     DebianArm64,
+    AaPanelLinux,
     TermuxAndroid,
 }
 
@@ -44,6 +45,9 @@ impl MockSshTransport {
             ServerType::Termux => return MockProfile::TermuxAndroid,
             ServerType::Linux => {
                 let normalized = config.host.to_lowercase();
+                if normalized.contains("aapanel") || normalized.contains("panel") {
+                    return MockProfile::AaPanelLinux;
+                }
                 if normalized.contains("10.0.14.2") || normalized.contains("arm") {
                     return MockProfile::DebianArm64;
                 }
@@ -55,6 +59,8 @@ impl MockSshTransport {
         let normalized = config.host.to_lowercase();
         if normalized.contains("termux") || normalized.contains("poco") || config.port == 8022 {
             MockProfile::TermuxAndroid
+        } else if normalized.contains("aapanel") || normalized.contains("panel") {
+            MockProfile::AaPanelLinux
         } else if normalized.contains("10.0.14.2") || normalized.contains("arm") {
             MockProfile::DebianArm64
         } else {
@@ -87,12 +93,133 @@ impl MockSshTransport {
                 Self::ok_output("psql (PostgreSQL) 16.4 (Ubuntu 16.4-1.pgdg24.04+1)\n")
             }
             (MockProfile::UbuntuX86, "ufw") => Self::ok_output("ufw 0.36.2\n"),
+            (MockProfile::AaPanelLinux, "nginx") => Self::ok_output("nginx version: nginx/1.24.0\n"),
+            (MockProfile::AaPanelLinux, "docker") => {
+                Self::ok_output("Docker version 27.3.1, build ce12230\n")
+            }
             (MockProfile::DebianArm64, "docker") => {
                 Self::ok_output("Docker version 27.2.0, build 3ab4256\n")
             }
             (MockProfile::TermuxAndroid, "node") => Self::ok_output("v22.11.0\n"),
             (MockProfile::TermuxAndroid, "git") => Self::ok_output("git version 2.47.0\n"),
             _ => Self::err_output(format!("{tool}: command not found\n"), 1),
+        }
+    }
+
+    fn mock_web_provider_probe(&self) -> CommandOutput {
+        let provider = match self.profile {
+            MockProfile::AaPanelLinux => "aapanel",
+            MockProfile::TermuxAndroid => "termux",
+            MockProfile::UbuntuX86 | MockProfile::DebianArm64 => "native_linux",
+        };
+        Self::ok_output(format!("__WEB_PROBE__\nPROVIDER={provider}\n"))
+    }
+
+    fn mock_aapanel_probe_output(&self) -> CommandOutput {
+        Self::ok_output(concat!(
+            "__AAPANEL_PROBE__\n",
+            "DETECTED=1\n",
+            "PORT=7800\n",
+            "USE_TLS=1\n",
+            "VERSION=7.0.14\n",
+            "HAS_ENTRANCE=1\n",
+            "API_ENABLED=1\n",
+            "PANEL_STATUS=Bt-Panel (pid 2210) already running\n",
+            "WEBSERVER=nginx\n",
+            "DB_ENGINE=mariadb\n",
+            "PM2=1\n",
+            "__DB_SITES__\n",
+            "1|magaza.ornek.com|/www/wwwroot/magaza.ornek.com|1|PHP\n",
+            "2|api.ornek.com|/www/wwwroot/api.ornek.com|1|Proxy\n",
+            "__DB_DOMAINS__\n",
+            "1|magaza.ornek.com|80\n",
+            "2|api.ornek.com|80\n",
+            "__DB_DATABASES__\n",
+            "10|magaza_db|magaza_usr|127.0.0.1|MySQL\n",
+            "__DB_FTPS__\n",
+            "4|magaza_ftp|/www/wwwroot/magaza.ornek.com|1\n",
+            "__AAPANEL_CERTS__\n",
+            "__CERT__=magaza.ornek.com|/www/server/panel/vhost/cert/magaza.ornek.com/fullchain.pem\n",
+            "notAfter=Jun 15 12:00:00 2027 GMT\n",
+            "issuer=C = US, O = Let's Encrypt, CN = R11\n",
+            "__AAPANEL_END__\n",
+        ))
+    }
+
+    fn mock_native_linux_probe_output(&self) -> CommandOutput {
+        Self::ok_output(concat!(
+            "__NATIVE_PROBE__\n",
+            "WEBSERVER=nginx\n",
+            "NGINX=1\n",
+            "CADDY=0\n",
+            "CERTBOT=1\n",
+            "PM2=1\n",
+            "DB_ENGINE=mariadb\n",
+            "__NGINX_ENABLED__\n",
+            "kurumsal.ornek.com\n",
+            "__NGINX_SITES__\n",
+            "__SITE__=kurumsal.ornek.com|/etc/nginx/sites-available/kurumsal.ornek.com\n",
+            "server {\n",
+            "    listen 443 ssl;\n",
+            "    server_name kurumsal.ornek.com;\n",
+            "    root /var/www/kurumsal;\n",
+            "    fastcgi_pass unix:/run/php/php8.3-fpm.sock;\n",
+            "}\n",
+            "__SITE__=staging.ornek.com|/etc/nginx/sites-available/staging.ornek.com\n",
+            "server {\n",
+            "    listen 80;\n",
+            "    server_name staging.ornek.com;\n",
+            "    proxy_pass http://127.0.0.1:3000;\n",
+            "}\n",
+            "__CADDYFILE__\n",
+            "__DATABASES__\n",
+            "kurumsal_db\t15728640\t18\n",
+            "analytics_db\t4194304\t7\n",
+            "__CERTS__\n",
+            "__CERT__=kurumsal.ornek.com|/etc/letsencrypt/live/kurumsal.ornek.com/fullchain.pem\n",
+            "notAfter=Mar 20 12:00:00 2027 GMT\n",
+            "issuer=C = US, O = Let's Encrypt, CN = E6\n",
+            "__NATIVE_END__\n",
+        ))
+    }
+
+    fn mock_termux_web_probe_output(&self) -> CommandOutput {
+        Self::ok_output(concat!(
+            "__TERMUX_WEB_PROBE__\n",
+            "HOME=/data/data/com.termux/files/home\n",
+            "NGINX=1\n",
+            "DB_ENGINE=mariadb\n",
+            "PM2=1\n",
+            "HAS_DEFAULT=1\n",
+            "__TERMUX_SITES__\n",
+            "__SITE__=notlar.conf\n",
+            "server {\n",
+            "    listen 8120;\n",
+            "    server_name _;\n",
+            "    root /data/data/com.termux/files/home/www/notlar;\n",
+            "    include php.inc;\n",
+            "}\n",
+            "__SITE__=eski-demo.conf.off\n",
+            "server {\n",
+            "    listen 8130;\n",
+            "    server_name _;\n",
+            "    root /data/data/com.termux/files/home/www/eski-demo;\n",
+            "}\n",
+            "__TERMUX_DBS__\n",
+            "termux_panel\t2097152\t9\n",
+            "__TERMUX_WEB_END__\n",
+        ))
+    }
+
+    fn mock_pm2_jlist_output(&self) -> CommandOutput {
+        match self.profile {
+            MockProfile::TermuxAndroid => Self::ok_output(concat!(
+                "[{\"name\":\"durum-bot\",\"pm_id\":0,\"pid\":13401,\"pm2_env\":{\"status\":\"online\",\"pm_uptime\":1766100000000,\"restart_time\":1},\"monit\":{\"memory\":62914560,\"cpu\":0.4}}]"
+            )),
+            _ => Self::ok_output(concat!(
+                "[{\"name\":\"api-gateway\",\"pm_id\":0,\"pid\":4420,\"pm2_env\":{\"status\":\"online\",\"pm_uptime\":1766000000000,\"restart_time\":2},\"monit\":{\"memory\":134217728,\"cpu\":1.8}},",
+                "{\"name\":\"queue-worker\",\"pm_id\":1,\"pid\":0,\"pm2_env\":{\"status\":\"stopped\",\"restart_time\":0},\"monit\":{\"memory\":0,\"cpu\":0}}]"
+            )),
         }
     }
 
@@ -161,6 +288,66 @@ impl SshTransport for MockSshTransport {
         let cmd = command.trim();
         let lower = cmd.to_lowercase();
 
+        // Web yığını (aaPanel, Native Linux Nginx/DB/SSL, Termux Web & PM2) yoklama ve işlemleri
+        if lower.contains("__web_probe__") {
+            return Ok(self.mock_web_provider_probe());
+        }
+        if lower.contains("__aapanel_probe__") {
+            return Ok(self.mock_aapanel_probe_output());
+        }
+        if lower.contains("__native_probe__") {
+            return Ok(self.mock_native_linux_probe_output());
+        }
+        if lower.contains("__termux_web_probe__") {
+            return Ok(self.mock_termux_web_probe_output());
+        }
+        if lower.contains("pm2 jlist") {
+            return Ok(self.mock_pm2_jlist_output());
+        }
+        if lower.contains("pm2 logs") || lower.contains(".pm2/logs") {
+            return Ok(Self::ok_output(
+                "__LOG_PATH__=pm2:mock-app\n2026-12-19 14:00:01 [info] server listening\n2026-12-19 14:05:12 [info] healthcheck ok\n",
+            ));
+        }
+        if lower.contains("__cfg_path__=") {
+            let cfg_path = match self.profile {
+                MockProfile::AaPanelLinux => "/www/server/panel/vhost/nginx/magaza.ornek.com.conf",
+                MockProfile::TermuxAndroid => "/data/data/com.termux/files/home/sites/notlar.conf",
+                _ => "/etc/nginx/sites-available/kurumsal.ornek.com",
+            };
+            return Ok(Self::ok_output(format!(
+                "__CFG_PATH__={cfg_path}\nserver {{\n    listen 80;\n    server_name mock.ornek.com;\n    root /var/www/mock;\n}}\n"
+            )));
+        }
+        if lower.contains("/etc/nginx/sites-available/")
+            && lower.contains("cat ")
+            && !lower.contains("base64")
+        {
+            return Ok(Self::ok_output(
+                "server {\n    listen 443 ssl;\n    server_name kurumsal.ornek.com;\n    root /var/www/kurumsal;\n}\n",
+            ));
+        }
+        if lower.contains("__backup_path__=") {
+            let path = if self.profile == MockProfile::TermuxAndroid {
+                "/data/data/com.termux/files/home/backups/termux_panel-20261219-140000.sql.gz"
+            } else {
+                "/var/backups/forgessh/kurumsal_db-20261219-140000.sql.gz"
+            };
+            return Ok(Self::ok_output(format!("__BACKUP_PATH__={path}\n")));
+        }
+        if lower.contains("nginx -t")
+            || lower.contains("nginx -p ")
+            || lower.contains("certbot renew")
+            || lower.contains("pm2 start ")
+            || lower.contains("pm2 stop ")
+            || lower.contains("pm2 restart ")
+            || lower.contains("pm2 delete ")
+            || lower.contains("create database ")
+            || lower.contains("drop database ")
+        {
+            return Ok(Self::ok_output(format!("[mock:{}] ok: {cmd}\n", self.host)));
+        }
+
         // Termux özel durum, runit servis ve log yoklamaları
         if lower.contains("__termux_status__") {
             return if self.profile == MockProfile::TermuxAndroid {
@@ -228,7 +415,7 @@ impl SshTransport for MockSshTransport {
                     "ANDROID_VERSION=13\n",
                     "DEVICE_MODEL=POCO M3 Pro 5G\n",
                 ),
-                MockProfile::UbuntuX86 | MockProfile::DebianArm64 => concat!(
+                MockProfile::UbuntuX86 | MockProfile::AaPanelLinux | MockProfile::DebianArm64 => concat!(
                     "TERMUX_VERSION=\n",
                     "PREFIX=\n",
                     "HOME=/root\n",
@@ -242,7 +429,7 @@ impl SshTransport for MockSshTransport {
 
         if lower.contains("/etc/os-release") {
             return match self.profile {
-                MockProfile::UbuntuX86 => Ok(Self::ok_output(concat!(
+                MockProfile::UbuntuX86 | MockProfile::AaPanelLinux => Ok(Self::ok_output(concat!(
                     "PRETTY_NAME=\"Ubuntu 24.04.1 LTS\"\n",
                     "NAME=\"Ubuntu\"\n",
                     "VERSION_ID=\"24.04\"\n",
@@ -266,7 +453,7 @@ impl SshTransport for MockSshTransport {
 
         if lower.contains("uname -r") {
             let kernel = match self.profile {
-                MockProfile::UbuntuX86 => "6.8.0-45-generic\n",
+                MockProfile::UbuntuX86 | MockProfile::AaPanelLinux => "6.8.0-45-generic\n",
                 MockProfile::DebianArm64 => "6.1.0-25-arm64\n",
                 MockProfile::TermuxAndroid => "4.14.186-perf+\n",
             };
@@ -275,7 +462,7 @@ impl SshTransport for MockSshTransport {
 
         if lower.contains("uname -m") {
             let arch = match self.profile {
-                MockProfile::UbuntuX86 => "x86_64\n",
+                MockProfile::UbuntuX86 | MockProfile::AaPanelLinux => "x86_64\n",
                 MockProfile::DebianArm64 | MockProfile::TermuxAndroid => "aarch64\n",
             };
             return Ok(Self::ok_output(arch));
@@ -283,7 +470,7 @@ impl SshTransport for MockSshTransport {
 
         if lower == "nproc" || lower.starts_with("nproc ") {
             let cores = match self.profile {
-                MockProfile::UbuntuX86 => "4\n",
+                MockProfile::UbuntuX86 | MockProfile::AaPanelLinux => "4\n",
                 MockProfile::DebianArm64 => "2\n",
                 MockProfile::TermuxAndroid => "8\n",
             };
@@ -292,7 +479,7 @@ impl SshTransport for MockSshTransport {
 
         if lower.contains("free -m") {
             return match self.profile {
-                MockProfile::UbuntuX86 => Ok(Self::ok_output(concat!(
+                MockProfile::UbuntuX86 | MockProfile::AaPanelLinux => Ok(Self::ok_output(concat!(
                     "               total        used        free      shared  buff/cache   available\n",
                     "Mem:            4096        1420        1380          42        1296        2410\n",
                     "Swap:           1024         128         896\n",
@@ -323,7 +510,7 @@ impl SshTransport for MockSshTransport {
 
         if lower.contains("df -bg /") {
             let disk = match self.profile {
-                MockProfile::UbuntuX86 => concat!(
+                MockProfile::UbuntuX86 | MockProfile::AaPanelLinux => concat!(
                     "Filesystem     1G-blocks  Used Available Use% Mounted on\n",
                     "/dev/sda1            80G   22G       54G  29% /\n",
                 ),
@@ -355,6 +542,14 @@ impl SshTransport for MockSshTransport {
                     "tcp   LISTEN 0      511    0.0.0.0:80          0.0.0.0:*    users:((\"nginx\",pid=1142,fd=6))\n",
                     "tcp   LISTEN 0      511    0.0.0.0:443         0.0.0.0:*    users:((\"nginx\",pid=1142,fd=7))\n",
                     "tcp   LISTEN 0      128    127.0.0.1:5432      0.0.0.0:*    users:((\"postgres\",pid=1288,fd=5))\n",
+                ))),
+                MockProfile::AaPanelLinux => Ok(Self::ok_output(concat!(
+                    "Netid State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess\n",
+                    "tcp   LISTEN 0      128    0.0.0.0:22          0.0.0.0:*    users:((\"sshd\",pid=904,fd=3))\n",
+                    "tcp   LISTEN 0      511    0.0.0.0:80          0.0.0.0:*    users:((\"nginx\",pid=1142,fd=6))\n",
+                    "tcp   LISTEN 0      511    0.0.0.0:443         0.0.0.0:*    users:((\"nginx\",pid=1142,fd=7))\n",
+                    "tcp   LISTEN 0      128    0.0.0.0:7800        0.0.0.0:*    users:((\"BT-Panel\",pid=2210,fd=4))\n",
+                    "tcp   LISTEN 0      128    127.0.0.1:3306      0.0.0.0:*    users:((\"mariadbd\",pid=1300,fd=5))\n",
                 ))),
                 MockProfile::DebianArm64 => Ok(Self::ok_output(concat!(
                     "Netid State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess\n",
@@ -446,6 +641,7 @@ mod tests {
             server_type: ServerType::Auto,
             private_key_path: None,
             password: None,
+            expected_host_key_fingerprint: None,
         }
     }
 
@@ -550,6 +746,7 @@ mod tests {
             server_type: ServerType::Auto,
             private_key_path: None,
             password: None,
+            expected_host_key_fingerprint: None,
         };
         transport.connect(&cfg).await.expect("termux mock bağlanmalı");
 

@@ -383,7 +383,7 @@ pub async fn fetch_termux_status(
     }
 
     if api_available && battery.is_none() {
-        let cmd = "command -v termux-battery-status >/dev/null 2>&1 && timeout 5 termux-battery-status 2>/dev/null || true";
+        let cmd = "command -v termux-battery-status >/dev/null 2>&1 && timeout -k 1 5 termux-battery-status 2>/dev/null || true";
         if let Ok(Ok(api_out)) =
             tokio::time::timeout(Duration::from_secs(7), transport.exec(cmd)).await
         {
@@ -399,7 +399,7 @@ pub async fn fetch_termux_status(
     }
 
     if api_available && wifi.is_none() {
-        let cmd = "command -v termux-wifi-connectioninfo >/dev/null 2>&1 && timeout 5 termux-wifi-connectioninfo 2>/dev/null || true";
+        let cmd = "command -v termux-wifi-connectioninfo >/dev/null 2>&1 && timeout -k 1 5 termux-wifi-connectioninfo 2>/dev/null || true";
         if let Ok(Ok(api_out)) =
             tokio::time::timeout(Duration::from_secs(7), transport.exec(cmd)).await
         {
@@ -455,7 +455,7 @@ pub async fn set_wake_lock(
         "termux-wake-unlock"
     };
     let cmd = format!(
-        "if command -v {bin} >/dev/null 2>&1; then timeout 5 {bin} 2>&1; else echo '__MISSING__'; exit 127; fi"
+        "if command -v {bin} >/dev/null 2>&1; then timeout -k 1 5 {bin} 2>&1; else echo '__MISSING__'; exit 127; fi"
     );
     let out = tokio::time::timeout(Duration::from_secs(8), transport.exec(&cmd))
         .await
@@ -497,7 +497,9 @@ pub async fn set_wake_lock(
 
 /// `$PREFIX/var/service` altındaki runit servislerini listeler.
 pub async fn list_services(transport: &dyn SshTransport) -> Result<TermuxServicesResponse, SshError> {
-    let out = transport.exec(LIST_SERVICES_CMD).await?;
+    let out = tokio::time::timeout(Duration::from_secs(12), transport.exec(LIST_SERVICES_CMD))
+        .await
+        .map_err(|_| SshError::Timeout)??;
     if out.exit_code != 0 && !out.stdout.contains("__SV_") {
         let msg = combine_output(&out.stdout, &out.stderr);
         return Err(SshError::CommandFailed(if msg.is_empty() {

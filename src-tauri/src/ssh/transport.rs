@@ -32,6 +32,7 @@ pub struct SshConnectionConfig {
     pub server_type: ServerType,
     pub private_key_path: Option<String>,
     pub password: Option<String>,
+    pub expected_host_key_fingerprint: Option<String>,
 }
 
 /// Tüm SSH işlemleri (gerçek russh ve izole MockSshTransport) bu trait arkasında çalışır.
@@ -41,4 +42,8 @@ pub trait SshTransport: Send + Sync {
     async fn exec(&self, command: &str) -> Result<CommandOutput, SshError>;
     async fn disconnect(&mut self) -> Result<(), SshError>;
     fn is_connected(&self) -> bool;
+    /// Bağlantı sırasında gözlemlenen sunucu SSH anahtarı SHA-256 parmak izi (gerçek SSH için).
+    fn observed_host_key_fingerprint(&self) -> Option<String> {
+        None
+    }
 }

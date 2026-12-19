@@ -1,17 +1,13 @@
 use std::collections::HashMap;
-use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
 
-use async_trait::async_trait;
-use russh::client::{self, Handle, Handler};
-use russh::keys::key::PrivateKeyWithHashAlg;
-use russh::keys::{load_secret_key, HashAlg, PrivateKey, PublicKey};
+use russh::client::{self, Handle};
 use russh::{ChannelMsg, Disconnect};
 use tokio::sync::{mpsc, Mutex};
 use uuid::Uuid;
 
 use super::mock::is_termux_mock_config;
+use super::russh_client::{connect_and_authenticate_russh, PinningClientHandler};
 use super::transport::{SshConnectionConfig, SshError};
 
 /// PTY kontrol komutları (boyut değiştirme ve kapatma).
@@ -54,6 +50,24 @@ impl PtyManager {
         rows: u32,
         on_output: F,
     ) -> Result<String, SshError>
+    where
+        F: Fn(String) + Send + Sync + 'static,
+    {
+        let (sid, _fp) = self
+            .open_session_with_host_key(config, mock_mode, cols, rows, on_output)
+            .await?;
+        Ok(sid)
+    }
+
+    /// Yeni bir interaktif PTY oturumu başlatır; oturum kimliği ve gözlemlenen TOFU anahtar parmak izini döndürür.
+    pub async fn open_session_with_host_key<F>(
+        &self,
+        config: &SshConnectionConfig,
+        mock_mode: bool,
+        cols: u32,
+        rows: u32,
+        on_output: F,
+    ) -> Result<(String, Option<String>), SshError>
     where
         F: Fn(String) + Send + Sync + 'static,
     {
@@ -113,10 +127,11 @@ impl PtyManager {
                 sessions_ref.lock().await.remove(&sid);
             });
 
-            return Ok(session_id);
+            return Ok((session_id, None));
         }
 
-        let (session, mut channel) = open_russh_pty(config, cols.max(1), rows.max(1)).await?;
+        let (session, mut channel, observed_fp) =
+            open_russh_pty(config, cols.max(1), rows.max(1)).await?;
 
         {
             let mut guard = self.sessions.lock().await;
@@ -185,7 +200,7 @@ impl PtyManager {
             sessions_ref.lock().await.remove(&sid);
         });
 
-        Ok(session_id)
+        Ok((session_id, observed_fp))
     }
 
     /// Aktif PTY oturumuna klavye/komut verisi yazar.
@@ -237,112 +252,12 @@ impl PtyManager {
     }
 }
 
-struct PtyClientHandler;
-
-#[async_trait]
-impl Handler for PtyClientHandler {
-    type Error = russh::Error;
-
-    async fn check_server_key(
-        &mut self,
-        _server_public_key: &PublicKey,
-    ) -> Result<bool, Self::Error> {
-        Ok(true)
-    }
-}
-
-fn expand_tilde(path: &str) -> PathBuf {
-    if let Some(stripped) = path.strip_prefix("~/") {
-        if let Some(home) = dirs::home_dir() {
-            return home.join(stripped);
-        }
-    }
-    PathBuf::from(path)
-}
-
-async fn authenticate_with_key(
-    session: &mut Handle<PtyClientHandler>,
-    username: &str,
-    key: Arc<PrivateKey>,
-) -> Result<bool, SshError> {
-    let hash_candidates: &[Option<HashAlg>] = if key.algorithm().is_rsa() {
-        &[Some(HashAlg::Sha256), Some(HashAlg::Sha512), None]
-    } else {
-        &[None]
-    };
-
-    for &hash_alg in hash_candidates {
-        let key_with_hash = PrivateKeyWithHashAlg::new(Arc::clone(&key), hash_alg)
-            .map_err(|e| SshError::AuthFailed(format!("Anahtar algoritması hazırlanamadı: {e}")))?;
-
-        let authenticated = session
-            .authenticate_publickey(username, key_with_hash)
-            .await
-            .map_err(|e| SshError::AuthFailed(e.to_string()))?;
-
-        if authenticated {
-            return Ok(true);
-        }
-    }
-
-    Ok(false)
-}
-
 async fn open_russh_pty(
     config: &SshConnectionConfig,
     cols: u32,
     rows: u32,
-) -> Result<(Handle<PtyClientHandler>, russh::Channel<client::Msg>), SshError> {
-    let client_config = Arc::new(client::Config {
-        keepalive_interval: Some(Duration::from_secs(30)),
-        ..Default::default()
-    });
-
-    let mut session = tokio::time::timeout(
-        Duration::from_secs(15),
-        client::connect(
-            client_config,
-            (config.host.as_str(), config.port),
-            PtyClientHandler,
-        ),
-    )
-    .await
-    .map_err(|_| SshError::Timeout)?
-    .map_err(|e| SshError::ConnectionFailed(e.to_string()))?;
-
-    let authenticated = match config
-        .private_key_path
-        .as_deref()
-        .map(str::trim)
-        .filter(|p| !p.is_empty())
-    {
-        Some(key_path) => {
-            let resolved_path = expand_tilde(key_path);
-            let private_key =
-                load_secret_key(&resolved_path, config.password.as_deref()).map_err(|e| {
-                    SshError::AuthFailed(format!("Özel anahtar yüklenemedi: {e}"))
-                })?;
-            authenticate_with_key(&mut session, &config.username, Arc::new(private_key)).await?
-        }
-        None => {
-            let password = config.password.as_deref().ok_or_else(|| {
-                SshError::AuthFailed("Parola veya özel anahtar belirtilmedi".to_string())
-            })?;
-            session
-                .authenticate_password(&config.username, password)
-                .await
-                .map_err(|e| SshError::AuthFailed(e.to_string()))?
-        }
-    };
-
-    if !authenticated {
-        let _ = session
-            .disconnect(Disconnect::ByApplication, "", "tr")
-            .await;
-        return Err(SshError::AuthFailed(
-            "Kimlik doğrulama sunucu tarafından reddedildi".to_string(),
-        ));
-    }
+) -> Result<(Handle<PinningClientHandler>, russh::Channel<client::Msg>, Option<String>), SshError> {
+    let (session, observed_fp) = connect_and_authenticate_russh(config).await?;
 
     let channel = session
         .channel_open_session()
@@ -359,7 +274,7 @@ async fn open_russh_pty(
         .await
         .map_err(|e| SshError::CommandFailed(format!("Kabuk başlatılamadı: {e}")))?;
 
-    Ok((session, channel))
+    Ok((session, channel, observed_fp))
 }
 
 fn format_prompt(username: &str, host: &str, is_termux: bool) -> String {

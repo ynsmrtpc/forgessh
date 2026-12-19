@@ -12,6 +12,7 @@ pub mod systemd;
 pub mod termux;
 pub mod updater;
 pub mod vault;
+pub mod webstack;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -21,11 +22,13 @@ use std::sync::{Arc, Mutex};
 use tauri::{Emitter, Manager, State};
 
 use crate::models::{
-    AiDoctorDiagnosis, AiDoctorRequest, AppUpdateCheck, AppUpdateInstallResult, CronJobInput,
-    CronOverview, DockerOverview, DockerRunRequest, DryRunPlan, HardeningConfig, InstallLogEvent,
-    QueuePlanItem, RecipeSpec, RemoteDirListing, RemoteFileContent, ServerInventory, ServerProfile,
-    ServerType, SystemdOverview, TermuxActionResult, TermuxDeviceStatus, TermuxServiceLogResult,
-    TermuxServicesResponse, VaultServerInput,
+    AaPanelCredentialsInput, AaPanelInfo, AiDoctorDiagnosis, AiDoctorRequest, AppUpdateCheck,
+    AppUpdateInstallResult, CronJobInput, CronOverview, DockerOverview, DockerRunRequest,
+    DryRunPlan, HardeningConfig, InstallLogEvent, QueuePlanItem, RecipeSpec, RemoteDirListing,
+    RemoteFileContent, ServerInventory, ServerProfile, ServerType, SystemdOverview,
+    TermuxActionResult, TermuxDeviceStatus, TermuxServiceLogResult, TermuxServicesResponse,
+    VaultServerInput, WebActionResult, WebDbCreateInput, WebSiteConfigResult, WebSiteCreateInput,
+    WebStackOverview,
 };
 use crate::ssh::mock::MockSshTransport;
 use crate::ssh::pty::PtyManager;
@@ -89,6 +92,24 @@ fn make_transport(mock_mode: bool) -> Box<dyn SshTransport> {
     }
 }
 
+fn persist_observed_host_key(
+    state: &AppState,
+    server_id: &str,
+    observed_fp: Option<String>,
+) -> Result<(), String> {
+    if state.mock_mode.load(Ordering::Relaxed) {
+        return Ok(());
+    }
+    let Some(fp) = observed_fp.filter(|v| !v.trim().is_empty()) else {
+        return Ok(());
+    };
+    let mut vault = state
+        .vault
+        .lock()
+        .map_err(|e| format!("Kasa kilidi hatası: {e}"))?;
+    vault.set_host_key_fingerprint(server_id, &fp)
+}
+
 async fn connect_transport_for_server(
     state: &AppState,
     server_id: &str,
@@ -106,7 +127,39 @@ async fn connect_transport_for_server(
         .connect(&config)
         .await
         .map_err(|e| e.to_string())?;
+    if let Err(err) = persist_observed_host_key(state, server_id, transport.observed_host_key_fingerprint()) {
+        let _ = transport.disconnect().await;
+        return Err(err);
+    }
     Ok(transport)
+}
+
+fn build_web_context(state: &AppState, server_id: &str) -> Result<webstack::WebCallContext, String> {
+    let (conn_config, is_termux, (aapanel_api_key, aapanel_port_override, aapanel_use_tls_override)) = {
+        let vault = state
+            .vault
+            .lock()
+            .map_err(|e| format!("Kasa kilidi hatası: {e}"))?;
+        (
+            vault.get_connection_config(server_id)?,
+            vault.is_server_termux(server_id)?,
+            vault.get_aapanel_credentials(server_id)?,
+        )
+    };
+    Ok(webstack::WebCallContext {
+        server_id: server_id.to_string(),
+        conn_config,
+        is_mock: state.mock_mode.load(Ordering::Relaxed),
+        is_termux,
+        aapanel_api_key,
+        aapanel_port_override,
+        aapanel_use_tls_override,
+        observed_host_key: Arc::new(Mutex::new(None)),
+    })
+}
+
+fn persist_web_context_host_key(state: &AppState, ctx: &webstack::WebCallContext) -> Result<(), String> {
+    persist_observed_host_key(state, &ctx.server_id, ctx.take_observed_host_key())
 }
 
 fn is_server_termux(state: &AppState, server_id: &str) -> Result<bool, String> {
@@ -172,6 +225,10 @@ async fn discover_with_state(state: &AppState, server_id: &str) -> Result<Server
         .connect(&config)
         .await
         .map_err(|e| e.to_string())?;
+    if let Err(err) = persist_observed_host_key(state, server_id, transport.observed_host_key_fingerprint()) {
+        let _ = transport.disconnect().await;
+        return Err(err);
+    }
 
     let scan_result = discovery::scanner::scan_server(
         transport.as_ref(),
@@ -237,6 +294,10 @@ where
         .connect(&config)
         .await
         .map_err(|e| e.to_string())?;
+    if let Err(err) = persist_observed_host_key(state, server_id, transport.observed_host_key_fingerprint()) {
+        let _ = transport.disconnect().await;
+        return Err(err);
+    }
 
     let exec_res = planner::execute_plan(transport.as_ref(), &plan, on_log).await;
     if let Err(err) = exec_res {
@@ -421,9 +482,9 @@ async fn pty_open(
     let emit_buffer_cb = Arc::clone(&emit_buffer);
     let app_cb = app.clone();
 
-    let sid = state
+    let (sid, observed_fp) = state
         .pty_manager
-        .open_session(&config, is_mock, cols, rows, move |chunk| {
+        .open_session_with_host_key(&config, is_mock, cols, rows, move |chunk| {
             let sid_opt = {
                 let mut guard = emit_buffer_cb.lock().unwrap_or_else(|e| e.into_inner());
                 if let Some(ref sid) = guard.session_id {
@@ -442,6 +503,11 @@ async fn pty_open(
         })
         .await
         .map_err(|e| e.to_string())?;
+
+    if let Err(err) = persist_observed_host_key(&state, &server_id, observed_fp) {
+        let _ = state.pty_manager.close(&sid).await;
+        return Err(err);
+    }
 
     let pending_chunks = {
         let mut guard = emit_buffer.lock().unwrap_or_else(|e| e.into_inner());
@@ -758,6 +824,324 @@ async fn files_delete(
     res
 }
 
+async fn web_get_overview_with_state(
+    state: &AppState,
+    server_id: &str,
+) -> Result<WebStackOverview, String> {
+    let ctx = build_web_context(state, server_id)?;
+    let mut transport = connect_transport_for_server(state, server_id).await?;
+    let res = webstack::get_overview(transport.as_ref(), &ctx).await;
+    let _ = transport.disconnect().await;
+    if let Ok(ref overview) = res {
+        if let Some(ref panel) = overview.aapanel {
+            if let Ok(mut vault) = state.vault.lock() {
+                vault.update_aapanel_metadata(server_id, panel.port, Some(panel.use_tls));
+            }
+        }
+    }
+    let _ = persist_web_context_host_key(state, &ctx);
+    res
+}
+
+#[tauri::command]
+async fn web_get_overview(
+    state: State<'_, AppState>,
+    server_id: String,
+) -> Result<WebStackOverview, String> {
+    web_get_overview_with_state(&state, &server_id).await
+}
+
+#[tauri::command]
+async fn web_save_aapanel_config(
+    state: State<'_, AppState>,
+    input: AaPanelCredentialsInput,
+) -> Result<AaPanelInfo, String> {
+    let server_id = input.server_id.trim().to_string();
+    let trimmed_key = input.api_key.trim().to_string();
+    {
+        let mut vault = state
+            .vault
+            .lock()
+            .map_err(|e| format!("Kasa kilidi hatası: {e}"))?;
+        let (existing_key, _, _) = vault.get_aapanel_credentials(&server_id)?;
+        if trimmed_key.is_empty() && existing_key.is_none() {
+            return Err("aaPanel API anahtarı boş olamaz.".to_string());
+        }
+        vault.save_aapanel_credentials(
+            &server_id,
+            if trimmed_key.is_empty() {
+                None
+            } else {
+                Some(trimmed_key)
+            },
+            input.port,
+            input.use_tls,
+        )?;
+    }
+
+    let ctx = build_web_context(&state, &server_id)?;
+    match connect_transport_for_server(&state, &server_id).await {
+        Ok(mut transport) => {
+            let res = webstack::probe_aapanel_info(transport.as_ref(), &ctx).await;
+            let _ = transport.disconnect().await;
+            let _ = persist_web_context_host_key(&state, &ctx);
+            match res {
+                Ok(info) => {
+                    if let Ok(mut vault) = state.vault.lock() {
+                        vault.update_aapanel_metadata(&server_id, info.port, Some(info.use_tls));
+                    }
+                    Ok(info)
+                }
+                Err(err) => Ok(AaPanelInfo {
+                    detected: false,
+                    port: input.port,
+                    use_tls: input.use_tls.unwrap_or(false),
+                    version: None,
+                    has_entrance_path: false,
+                    api_enabled: false,
+                    api_key_configured: true,
+                    panel_status: None,
+                    tunnel_ready: false,
+                    warning: Some(format!(
+                        "API anahtarı şifreli kasaya kaydedildi, ancak panel doğrulanamadı: {err}"
+                    )),
+                }),
+            }
+        }
+        Err(err) => Ok(AaPanelInfo {
+            detected: false,
+            port: input.port,
+            use_tls: input.use_tls.unwrap_or(false),
+            version: None,
+            has_entrance_path: false,
+            api_enabled: false,
+            api_key_configured: true,
+            panel_status: None,
+            tunnel_ready: false,
+            warning: Some(format!(
+                "API anahtarı şifreli kasaya kaydedildi, ancak SSH bağlantısı kurulamadı: {err}"
+            )),
+        }),
+    }
+}
+
+#[tauri::command]
+async fn web_clear_aapanel_config(
+    state: State<'_, AppState>,
+    server_id: String,
+) -> Result<AaPanelInfo, String> {
+    {
+        let mut vault = state
+            .vault
+            .lock()
+            .map_err(|e| format!("Kasa kilidi hatası: {e}"))?;
+        vault.clear_aapanel_credentials(&server_id)?;
+    }
+
+    let ctx = build_web_context(&state, &server_id)?;
+    if let Ok(mut transport) = connect_transport_for_server(&state, &server_id).await {
+        let res = webstack::probe_aapanel_info(transport.as_ref(), &ctx).await;
+        let _ = transport.disconnect().await;
+        let _ = persist_web_context_host_key(&state, &ctx);
+        if let Ok(info) = res {
+            return Ok(info);
+        }
+    }
+
+    Ok(AaPanelInfo {
+        detected: false,
+        port: None,
+        use_tls: false,
+        version: None,
+        has_entrance_path: false,
+        api_enabled: false,
+        api_key_configured: false,
+        panel_status: None,
+        tunnel_ready: false,
+        warning: None,
+    })
+}
+
+#[tauri::command]
+async fn web_site_create(
+    state: State<'_, AppState>,
+    input: WebSiteCreateInput,
+) -> Result<WebActionResult, String> {
+    let ctx = build_web_context(&state, &input.server_id)?;
+    let mut transport = connect_transport_for_server(&state, &input.server_id).await?;
+    let res = webstack::site_create(transport.as_ref(), &ctx, &input).await;
+    let _ = transport.disconnect().await;
+    persist_web_context_host_key(&state, &ctx)?;
+    res
+}
+
+#[tauri::command]
+async fn web_site_toggle(
+    state: State<'_, AppState>,
+    server_id: String,
+    id: String,
+    enabled: bool,
+) -> Result<WebActionResult, String> {
+    let ctx = build_web_context(&state, &server_id)?;
+    let mut transport = connect_transport_for_server(&state, &server_id).await?;
+    let res = webstack::site_toggle(transport.as_ref(), &ctx, &id, enabled).await;
+    let _ = transport.disconnect().await;
+    persist_web_context_host_key(&state, &ctx)?;
+    res
+}
+
+#[tauri::command]
+async fn web_site_delete(
+    state: State<'_, AppState>,
+    server_id: String,
+    id: String,
+    delete_files: bool,
+) -> Result<WebActionResult, String> {
+    let ctx = build_web_context(&state, &server_id)?;
+    let mut transport = connect_transport_for_server(&state, &server_id).await?;
+    let res = webstack::site_delete(transport.as_ref(), &ctx, &id, delete_files).await;
+    let _ = transport.disconnect().await;
+    persist_web_context_host_key(&state, &ctx)?;
+    res
+}
+
+#[tauri::command]
+async fn web_site_get_config(
+    state: State<'_, AppState>,
+    server_id: String,
+    id: String,
+) -> Result<WebSiteConfigResult, String> {
+    let ctx = build_web_context(&state, &server_id)?;
+    let mut transport = connect_transport_for_server(&state, &server_id).await?;
+    let res = webstack::site_get_config(transport.as_ref(), &ctx, &id).await;
+    let _ = transport.disconnect().await;
+    persist_web_context_host_key(&state, &ctx)?;
+    res
+}
+
+#[tauri::command]
+async fn web_db_create(
+    state: State<'_, AppState>,
+    input: WebDbCreateInput,
+) -> Result<WebActionResult, String> {
+    let ctx = build_web_context(&state, &input.server_id)?;
+    let mut transport = connect_transport_for_server(&state, &input.server_id).await?;
+    let res = webstack::db_create(transport.as_ref(), &ctx, &input).await;
+    let _ = transport.disconnect().await;
+    persist_web_context_host_key(&state, &ctx)?;
+    res
+}
+
+#[tauri::command]
+async fn web_db_delete(
+    state: State<'_, AppState>,
+    server_id: String,
+    name: String,
+    username: Option<String>,
+) -> Result<WebActionResult, String> {
+    let ctx = build_web_context(&state, &server_id)?;
+    let mut transport = connect_transport_for_server(&state, &server_id).await?;
+    let res = webstack::db_delete(transport.as_ref(), &ctx, &name, username.as_deref()).await;
+    let _ = transport.disconnect().await;
+    persist_web_context_host_key(&state, &ctx)?;
+    res
+}
+
+#[tauri::command]
+async fn web_db_backup(
+    state: State<'_, AppState>,
+    server_id: String,
+    name: String,
+) -> Result<WebActionResult, String> {
+    let ctx = build_web_context(&state, &server_id)?;
+    let mut transport = connect_transport_for_server(&state, &server_id).await?;
+    let res = webstack::db_backup(transport.as_ref(), &ctx, &name).await;
+    let _ = transport.disconnect().await;
+    persist_web_context_host_key(&state, &ctx)?;
+    res
+}
+
+#[tauri::command]
+async fn web_ssl_renew(
+    state: State<'_, AppState>,
+    server_id: String,
+    domain: String,
+) -> Result<WebActionResult, String> {
+    let ctx = build_web_context(&state, &server_id)?;
+    let mut transport = connect_transport_for_server(&state, &server_id).await?;
+    let res = webstack::ssl_renew(transport.as_ref(), &ctx, &domain).await;
+    let _ = transport.disconnect().await;
+    persist_web_context_host_key(&state, &ctx)?;
+    res
+}
+
+#[tauri::command]
+async fn web_ftp_create(
+    state: State<'_, AppState>,
+    server_id: String,
+    username: String,
+    password: Option<String>,
+    path: Option<String>,
+) -> Result<WebActionResult, String> {
+    let ctx = build_web_context(&state, &server_id)?;
+    let mut transport = connect_transport_for_server(&state, &server_id).await?;
+    let res = webstack::ftp_create(
+        transport.as_ref(),
+        &ctx,
+        &username,
+        password.as_deref(),
+        path.as_deref(),
+    )
+    .await;
+    let _ = transport.disconnect().await;
+    persist_web_context_host_key(&state, &ctx)?;
+    res
+}
+
+#[tauri::command]
+async fn web_ftp_delete(
+    state: State<'_, AppState>,
+    server_id: String,
+    name: String,
+) -> Result<WebActionResult, String> {
+    let ctx = build_web_context(&state, &server_id)?;
+    let mut transport = connect_transport_for_server(&state, &server_id).await?;
+    let res = webstack::ftp_delete(transport.as_ref(), &ctx, &name).await;
+    let _ = transport.disconnect().await;
+    persist_web_context_host_key(&state, &ctx)?;
+    res
+}
+
+#[tauri::command]
+async fn web_pm2_action(
+    state: State<'_, AppState>,
+    server_id: String,
+    name: String,
+    action: String,
+) -> Result<WebActionResult, String> {
+    let ctx = build_web_context(&state, &server_id)?;
+    let mut transport = connect_transport_for_server(&state, &server_id).await?;
+    let res = webstack::pm2_action(transport.as_ref(), &ctx, &name, &action).await;
+    let _ = transport.disconnect().await;
+    persist_web_context_host_key(&state, &ctx)?;
+    res
+}
+
+#[tauri::command]
+async fn web_pm2_logs(
+    state: State<'_, AppState>,
+    server_id: String,
+    name: String,
+    lines: Option<u32>,
+) -> Result<WebSiteConfigResult, String> {
+    let ctx = build_web_context(&state, &server_id)?;
+    let mut transport = connect_transport_for_server(&state, &server_id).await?;
+    let res = webstack::pm2_logs(transport.as_ref(), &ctx, &name, lines).await;
+    let _ = transport.disconnect().await;
+    persist_web_context_host_key(&state, &ctx)?;
+    res
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -808,6 +1192,21 @@ pub fn run() {
             files_write,
             files_mkdir,
             files_delete,
+            web_get_overview,
+            web_save_aapanel_config,
+            web_clear_aapanel_config,
+            web_site_create,
+            web_site_toggle,
+            web_site_delete,
+            web_site_get_config,
+            web_db_create,
+            web_db_delete,
+            web_db_backup,
+            web_ssl_renew,
+            web_ftp_create,
+            web_ftp_delete,
+            web_pm2_action,
+            web_pm2_logs,
         ])
         .run(tauri::generate_context!())
         .expect("ForgeSSH Tauri uygulaması başlatılamadı");
@@ -1022,6 +1421,104 @@ mod tests {
         assert!(output.contains("Termux"));
         assert!(output.contains("/data/data/com.termux/files/home"));
         state.pty_manager.close(&sid).await.unwrap();
+
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn web_overview_supports_native_linux_aapanel_and_termux_mock_profiles() {
+        use crate::models::{WebAccessMode, WebProviderKind};
+
+        let (state, dir) = temp_test_state(true);
+
+        let linux_srv = save_test_server(&state);
+        let aapanel_srv = state
+            .vault
+            .lock()
+            .unwrap()
+            .save_server(VaultServerInput {
+                id: None,
+                name: "prod-aapanel".to_string(),
+                host: "aapanel.ornek.com".to_string(),
+                port: 22,
+                username: "root".to_string(),
+                auth_kind: SshAuthKind::Password,
+                server_type: ServerType::Linux,
+                private_key_path: None,
+                password: Some("pw".to_string()),
+            })
+            .unwrap();
+        let termux_srv = state
+            .vault
+            .lock()
+            .unwrap()
+            .save_server(VaultServerInput {
+                id: None,
+                name: "poco-termux".to_string(),
+                host: "192.168.1.44".to_string(),
+                port: 8022,
+                username: "u0_a253".to_string(),
+                auth_kind: SshAuthKind::Password,
+                server_type: ServerType::Termux,
+                private_key_path: None,
+                password: Some("pw".to_string()),
+            })
+            .unwrap();
+
+        let native = web_get_overview_with_state(&state, &linux_srv.id)
+            .await
+            .expect("native linux overview başarılı olmalı");
+        assert_eq!(native.provider, WebProviderKind::NativeLinux);
+        assert_eq!(native.access_mode, WebAccessMode::SshNative);
+        assert_eq!(native.sites.len(), 2);
+        assert_eq!(native.databases.len(), 2);
+        assert_eq!(native.ssl_certs.len(), 1);
+        assert_eq!(native.pm2_apps.len(), 2);
+        assert!(native.capabilities.can_create_site);
+        assert!(native.capabilities.can_renew_ssl);
+
+        let panel_ro = web_get_overview_with_state(&state, &aapanel_srv.id)
+            .await
+            .expect("aaPanel salt-okunur overview başarılı olmalı");
+        assert_eq!(panel_ro.provider, WebProviderKind::Aapanel);
+        assert_eq!(panel_ro.access_mode, WebAccessMode::SshReadonly);
+        assert!(!panel_ro.capabilities.can_create_site);
+        assert!(panel_ro.capabilities.can_read_site_config);
+        assert_eq!(panel_ro.sites.len(), 2);
+        assert_eq!(panel_ro.databases.len(), 1);
+        assert_eq!(panel_ro.ftp_accounts.len(), 1);
+        assert_eq!(panel_ro.ssl_certs.len(), 1);
+
+        state
+            .vault
+            .lock()
+            .unwrap()
+            .save_aapanel_credentials(
+                &aapanel_srv.id,
+                Some("mock-secret-key".to_string()),
+                Some(7800),
+                Some(true),
+            )
+            .unwrap();
+        let panel_api = web_get_overview_with_state(&state, &aapanel_srv.id)
+            .await
+            .expect("aaPanel API overview başarılı olmalı");
+        assert_eq!(panel_api.access_mode, WebAccessMode::AapanelApi);
+        assert!(panel_api.capabilities.can_create_site);
+        assert!(panel_api.capabilities.can_manage_ftp);
+        assert!(panel_api.aapanel.as_ref().unwrap().api_key_configured);
+        assert!(panel_api.aapanel.as_ref().unwrap().tunnel_ready);
+
+        let termux = web_get_overview_with_state(&state, &termux_srv.id)
+            .await
+            .expect("termux overview başarılı olmalı");
+        assert_eq!(termux.provider, WebProviderKind::Termux);
+        assert_eq!(termux.sites.len(), 3);
+        assert_eq!(termux.databases.len(), 1);
+        assert_eq!(termux.pm2_apps.len(), 1);
+        assert!(!termux.capabilities.can_renew_ssl);
+        assert!(!termux.capabilities.can_manage_ftp);
+        assert!(termux.capabilities.can_create_site);
 
         let _ = fs::remove_dir_all(dir);
     }

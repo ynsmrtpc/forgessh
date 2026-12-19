@@ -35,6 +35,14 @@ pub struct ServerProfile {
     pub ram_total_mb: u64,
     pub swap_total_mb: u64,
     pub connected: bool,
+    #[serde(default)]
+    pub ssh_host_key_fingerprint: Option<String>,
+    #[serde(default)]
+    pub aapanel_port: Option<u16>,
+    #[serde(default)]
+    pub aapanel_use_tls: Option<bool>,
+    #[serde(default)]
+    pub aapanel_api_configured: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -439,4 +447,199 @@ pub struct TermuxServiceLogResult {
     pub ok: bool,
     pub text: String,
     pub path: String,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum WebProviderKind {
+    Aapanel,
+    NativeLinux,
+    Termux,
+    None,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum WebSiteType {
+    Php,
+    Static,
+    Proxy,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum WebAccessMode {
+    SshReadonly,
+    AapanelApi,
+    SshNative,
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum DbEngine {
+    Mariadb,
+    Mysql,
+    Postgresql,
+    #[default]
+    Unknown,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AaPanelInfo {
+    pub detected: bool,
+    pub port: Option<u16>,
+    pub use_tls: bool,
+    pub version: Option<String>,
+    pub has_entrance_path: bool,
+    pub api_enabled: bool,
+    pub api_key_configured: bool,
+    pub panel_status: Option<String>,
+    pub tunnel_ready: bool,
+    pub warning: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebSiteItem {
+    pub id: String,
+    pub name: String,
+    pub domain: Option<String>,
+    pub port: Option<u16>,
+    pub site_type: WebSiteType,
+    pub root_path: Option<String>,
+    pub proxy_target: Option<String>,
+    pub enabled: bool,
+    pub php_version: Option<String>,
+    pub ssl_enabled: bool,
+    pub ssl_days_left: Option<i64>,
+    pub source: WebProviderKind,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebDatabaseItem {
+    pub name: String,
+    pub engine: DbEngine,
+    pub username: Option<String>,
+    pub host: Option<String>,
+    pub size_bytes: Option<u64>,
+    pub table_count: Option<u64>,
+    pub source: WebProviderKind,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebSslCertItem {
+    pub domain: String,
+    pub issuer: Option<String>,
+    pub expires_at: Option<String>,
+    pub days_left: Option<i64>,
+    pub cert_path: String,
+    pub source: WebProviderKind,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebFtpItem {
+    pub name: String,
+    pub path: Option<String>,
+    pub status: String,
+    pub source: WebProviderKind,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Pm2AppItem {
+    pub name: String,
+    pub pm_id: u32,
+    pub status: String,
+    pub pid: Option<u32>,
+    pub memory_bytes: Option<u64>,
+    pub cpu_percent: Option<f32>,
+    pub uptime_seconds: Option<u64>,
+    pub restarts: Option<u32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct WebCapabilities {
+    pub can_create_site: bool,
+    pub can_toggle_site: bool,
+    pub can_delete_site: bool,
+    pub can_read_site_config: bool,
+    pub can_create_db: bool,
+    pub can_delete_db: bool,
+    pub can_backup_db: bool,
+    pub can_renew_ssl: bool,
+    pub can_manage_ftp: bool,
+    pub can_manage_pm2: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebStackOverview {
+    pub provider: WebProviderKind,
+    pub access_mode: WebAccessMode,
+    pub provider_label: String,
+    pub aapanel: Option<AaPanelInfo>,
+    pub web_server: Option<String>,
+    pub db_engine: DbEngine,
+    pub pm2_installed: bool,
+    pub sites: Vec<WebSiteItem>,
+    pub databases: Vec<WebDatabaseItem>,
+    pub ssl_certs: Vec<WebSslCertItem>,
+    pub ftp_accounts: Vec<WebFtpItem>,
+    pub pm2_apps: Vec<Pm2AppItem>,
+    pub capabilities: WebCapabilities,
+    pub notes: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AaPanelCredentialsInput {
+    pub server_id: String,
+    pub api_key: String,
+    pub port: Option<u16>,
+    pub use_tls: Option<bool>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebSiteCreateInput {
+    pub server_id: String,
+    pub name: String,
+    pub domain: Option<String>,
+    pub port: Option<u16>,
+    pub site_type: WebSiteType,
+    pub root_path: Option<String>,
+    pub proxy_target: Option<String>,
+    pub php_version: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebDbCreateInput {
+    pub server_id: String,
+    pub name: String,
+    pub username: Option<String>,
+    pub password: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebActionResult {
+    pub ok: bool,
+    pub message: String,
+    pub output: Option<String>,
+    pub backup_path: Option<String>,
+    pub generated_password: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebSiteConfigResult {
+    pub ok: bool,
+    pub path: String,
+    pub content: String,
 }
