@@ -1,7 +1,7 @@
 import { useI18n } from "../../lib/i18n";
-import { NAV_ITEMS } from "../../lib/types";
+import { getVisibleNavItems, isTermuxServer } from "../../lib/platform";
 import { useAppStore } from "../../store/useAppStore";
-import { Led } from "../ui";
+import { Led, Tag } from "../ui";
 
 export interface TopbarProps {
   onOpenMobileMenu?: () => void;
@@ -12,13 +12,17 @@ export function Topbar({ onOpenMobileMenu }: TopbarProps) {
   const setActivePage = useAppStore((s) => s.setActivePage);
   const servers = useAppStore((s) => s.servers);
   const activeServerId = useAppStore((s) => s.activeServerId);
+  const inventories = useAppStore((s) => s.inventories);
   const queue = useAppStore((s) => s.queue);
   const { t, nav } = useI18n();
 
-  const currentNav =
-    NAV_ITEMS.find((item) => item.id === activePage) ?? NAV_ITEMS[0];
   const activeServer =
     servers.find((srv) => srv.id === activeServerId) ?? servers[0];
+  const activeInventory = activeServer ? inventories[activeServer.id] : undefined;
+  const isTermux = isTermuxServer(activeServer, activeInventory);
+  const navItems = getVisibleNavItems(isTermux);
+  const currentNav =
+    navItems.find((item) => item.id === activePage) ?? navItems[0];
 
   const hasQueueItems = queue.length > 0;
 
@@ -54,7 +58,7 @@ export function Topbar({ onOpenMobileMenu }: TopbarProps) {
             /
           </span>
           <h1 className="truncate font-display text-[13px] font-bold uppercase tracking-[0.06em] text-ink">
-            {nav(currentNav.id).shortTitle}
+            {nav(currentNav.id, isTermux).shortTitle}
           </h1>
         </div>
       </div>
@@ -67,6 +71,11 @@ export function Topbar({ onOpenMobileMenu }: TopbarProps) {
               SSHv2 · {activeServer.username}@{activeServer.host}:
               {activeServer.port}
             </span>
+            {isTermux && (
+              <Tag variant="accent" className="px-[5px] py-0 text-[9.5px]">
+                {t("termux.badge")}
+              </Tag>
+            )}
           </div>
         ) : (
           <div className="flex items-center gap-[7px] rounded-[2px] border border-hairline bg-card px-[10px] py-[5px] font-mono text-[11px] text-ink-muted tabular-mono max-[820px]:hidden">

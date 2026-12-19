@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { TermuxServicesPage } from "../components/termux/TermuxServicesPage";
 import {
   AlertIcon,
   AlertStrip,
@@ -14,6 +15,7 @@ import {
   TerminalIcon,
 } from "../components/ui";
 import { ipcSystemdAction, ipcSystemdList, ipcSystemdLogs } from "../lib/ipc";
+import { isTermuxServer } from "../lib/platform";
 import type { SystemdAction, SystemdOverview, SystemdService } from "../lib/types";
 import { useAppStore } from "../store/useAppStore";
 
@@ -38,6 +40,22 @@ function getStatusTagVariant(activeState: string): "ok" | "err" | "warn" {
 }
 
 export function SystemdPage() {
+  const activeServerId = useAppStore((s) => s.activeServerId);
+  const servers = useAppStore((s) => s.servers);
+  const inventories = useAppStore((s) => s.inventories);
+  const activeServer =
+    servers.find((s) => s.id === activeServerId) ?? servers[0];
+  const activeInventory = activeServer ? inventories[activeServer.id] : undefined;
+  const isTermux = isTermuxServer(activeServer, activeInventory);
+
+  if (isTermux) {
+    return <TermuxServicesPage />;
+  }
+
+  return <LinuxSystemdPage />;
+}
+
+function LinuxSystemdPage() {
   const activeServerId = useAppStore((s) => s.activeServerId);
   const servers = useAppStore((s) => s.servers);
   const setActivePage = useAppStore((s) => s.setActivePage);

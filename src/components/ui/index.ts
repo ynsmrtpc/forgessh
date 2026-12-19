@@ -6,6 +6,7 @@ export {
   AlertIcon,
   ArrowRightIcon,
   ArrowUpRightIcon,
+  BatteryIcon,
   CheckIcon,
   ChevronDownIcon,
   DownloadIcon,
@@ -18,7 +19,9 @@ export {
   ServerIcon,
   SettingsIcon,
   ShieldIcon,
+  SmartphoneIcon,
   TerminalIcon,
+  WifiIcon,
 } from "./Icons";
 export type { IconProps } from "./Icons";
 export { Led } from "./Led";

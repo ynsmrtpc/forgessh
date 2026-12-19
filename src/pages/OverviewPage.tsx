@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { TermuxDevicePanel } from "../components/termux/TermuxDevicePanel";
 import {
   AlertIcon,
   AlertStrip,
@@ -15,6 +16,7 @@ import {
   ShieldIcon,
   Tag,
 } from "../components/ui";
+import { isTermuxServer } from "../lib/platform";
 import { useAppStore } from "../store/useAppStore";
 
 const SWAP_RECIPE_ID = "system-swap-2g";
@@ -158,8 +160,10 @@ export function OverviewPage() {
   const diskUsedGb = inventory?.diskUsedGb ?? 0;
   const diskPct = clampPercent(diskUsedGb, diskTotalGb);
 
-  const needsSwapWarning = ramTotalMb <= 2048 && swapTotalMb === 0;
+  const isTermux = isTermuxServer(server, inventory);
+  const needsSwapWarning = !isTermux && ramTotalMb <= 2048 && swapTotalMb === 0;
   const swapQueued = queue.some((item) => item.recipeId === SWAP_RECIPE_ID);
+  const portsUnavailable = Boolean(inventory?.portsUnavailable);
 
   const installedSoftware = inventory?.installedSoftware ?? [];
   const listeningPorts = inventory?.listeningPorts ?? [];
@@ -188,6 +192,7 @@ export function OverviewPage() {
           </h1>
         </div>
         <div className="flex items-center gap-2">
+          {isTermux && <Tag variant="accent">TERMUX</Tag>}
           <span className="tabular-mono text-[11px] text-ink-muted">
             {server.username}@{server.host}:{server.port}
           </span>
@@ -351,7 +356,7 @@ export function OverviewPage() {
             </span>
             {swapTotalMb === 0 ? (
               <Tag variant={needsSwapWarning ? "warn" : "default"}>
-                {needsSwapWarning ? "SWAP YOK" : "PASİF"}
+                {isTermux ? "DESTEKLENMİYOR" : needsSwapWarning ? "SWAP YOK" : "PASİF"}
               </Tag>
             ) : (
               <Tag variant="ok">AKTİF</Tag>
@@ -401,6 +406,10 @@ export function OverviewPage() {
           </div>
         </div>
       </div>
+
+      {isTermux && (
+        <TermuxDevicePanel serverId={server.id} serverName={server.name} />
+      )}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Panel>
@@ -464,16 +473,43 @@ export function OverviewPage() {
 
         <Panel>
           <PanelHeader
-            title="DİNLENEN AĞ PORTLARI (ss -tulpn)"
+            title={
+              isTermux
+                ? "DİNLENEN AĞ PORTLARI"
+                : "DİNLENEN AĞ PORTLARI (ss -tulpn)"
+            }
             right={
-              <Tag variant="default">
-                <span className="tabular-mono">{listeningPorts.length}</span>{" "}
-                PORT
+              <Tag variant={portsUnavailable ? "warn" : "default"}>
+                {portsUnavailable ? (
+                  "KISITLI"
+                ) : (
+                  <>
+                    <span className="tabular-mono">{listeningPorts.length}</span>{" "}
+                    PORT
+                  </>
+                )}
               </Tag>
             }
           />
           <div className="overflow-x-auto">
-            {listeningPorts.length === 0 ? (
+            {portsUnavailable ? (
+              <div className="p-3.5">
+                <AlertStrip variant="warn">
+                  <AlertIcon size={15} className="shrink-0 text-status-warn" />
+                  <div className="text-[12px] text-ink">
+                    <span className="font-semibold">
+                      SELinux Port Okuma Kısıtı:
+                    </span>{" "}
+                    <span className="text-ink-secondary">
+                      Android 10+ güvenlik politikası rootsuz oturumlarda{" "}
+                      <span className="font-mono">/proc/net</span> okumasını
+                      engellediği için açık port listesi alınamıyor. Bu bir
+                      bağlantı hatası değildir.
+                    </span>
+                  </div>
+                </AlertStrip>
+              </div>
+            ) : listeningPorts.length === 0 ? (
               <div className="px-3.5 py-6 text-center text-[12.5px] text-ink-muted">
                 {isScanning
                   ? "Dinlenen ağ portları taranıyor..."

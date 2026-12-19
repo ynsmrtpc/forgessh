@@ -170,3 +170,33 @@ export function DownloadIcon(props: IconProps) {
     </TechnicalIcon>
   );
 }
+
+export function SmartphoneIcon(props: IconProps) {
+  return (
+    <TechnicalIcon {...props}>
+      <rect x="4" y="1.75" width="8" height="12.5" />
+      <path d="M6.5 3.75H9.5M7.5 12H8.5" />
+    </TechnicalIcon>
+  );
+}
+
+export function BatteryIcon(props: IconProps) {
+  return (
+    <TechnicalIcon {...props}>
+      <rect x="1.75" y="4.25" width="11" height="7.5" />
+      <path d="M12.75 6.5H14.25V9.5H12.75" />
+      <path d="M4.25 6.75V9.25M6.75 6.75V9.25" />
+    </TechnicalIcon>
+  );
+}
+
+export function WifiIcon(props: IconProps) {
+  return (
+    <TechnicalIcon {...props}>
+      <path d="M1.75 5.5A10 10 0 0 1 14.25 5.5" />
+      <path d="M4 8.25A6.5 6.5 0 0 1 12 8.25" />
+      <path d="M6.25 11A3 3 0 0 1 9.75 11" />
+      <path d="M8 13.15V13.25" />
+    </TechnicalIcon>
+  );
+}

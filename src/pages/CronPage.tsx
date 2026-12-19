@@ -21,6 +21,7 @@ import {
   ipcCronSave,
   ipcCronToggle,
 } from "../lib/ipc";
+import { getVisibleNavItems, isTermuxServer } from "../lib/platform";
 import type { CronJob, CronJobInput, CronOverview } from "../lib/types";
 import { useAppStore } from "../store/useAppStore";
 
@@ -193,12 +194,17 @@ function formatErrorMessage(err: unknown): string {
 export function CronPage() {
   const activeServerId = useAppStore((s) => s.activeServerId);
   const servers = useAppStore((s) => s.servers);
+  const inventories = useAppStore((s) => s.inventories);
   const setActivePage = useAppStore((s) => s.setActivePage);
 
   const activeServer = useMemo(
     () => servers.find((srv) => srv.id === activeServerId) ?? null,
     [servers, activeServerId]
   );
+  const activeInventory = activeServer ? inventories[activeServer.id] : undefined;
+  const isTermux = isTermuxServer(activeServer, activeInventory);
+  const cronIndex =
+    getVisibleNavItems(isTermux).find((item) => item.id === "cron")?.index ?? "08";
 
   const [overview, setOverview] = useState<CronOverview | null>(null);
   const [loading, setLoading] = useState(false);
@@ -240,6 +246,12 @@ export function CronPage() {
     }
     void loadCronOverview(activeServerId);
   }, [activeServerId, loadCronOverview]);
+
+  useEffect(() => {
+    if (isTermux && activeTab === "system") {
+      setActiveTab("user");
+    }
+  }, [isTermux, activeTab]);
 
   const userJobs = overview?.userJobs ?? [];
   const systemJobs = overview?.systemJobs ?? [];
@@ -394,12 +406,13 @@ export function CronPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="font-mono text-[10.5px] uppercase tracking-[0.1em] text-ink-muted">
-            08 / ZAMANLANMIŞ GÖREV YÖNETİMİ
+            {cronIndex} / ZAMANLANMIŞ GÖREV YÖNETİMİ
           </div>
           <div className="mt-0.5 flex flex-wrap items-center gap-2.5">
             <h1 className="font-display text-[20px] font-bold tracking-[-0.01em] text-ink">
               Cron Görevleri & Zamanlayıcı
             </h1>
+            {isTermux && <Tag variant="accent">TERMUX</Tag>}
             {activeServer && (
               <Tag variant="default">
                 <Led variant={activeServer.connected ? "ok" : "warn"} />
@@ -429,6 +442,23 @@ export function CronPage() {
           </Button>
         </div>
       </div>
+
+      {/* Termux cronie bilgilendirmesi */}
+      {isTermux && (
+        <AlertStrip variant="warn">
+          <AlertIcon size={15} className="shrink-0 text-status-warn" />
+          <div className="text-[12px] text-ink">
+            <span className="font-semibold">Termux Cron (cronie):</span>{" "}
+            <span className="text-ink-secondary">
+              Android/Termux ortamında <span className="font-mono">/etc/cron.d</span>{" "}
+              yoktur. Kullanıcı zamanlamaları için{" "}
+              <span className="font-mono">pkg install cronie</span> ve{" "}
+              <span className="font-mono">sv up crond</span> (veya{" "}
+              <span className="font-mono">crond</span>) gerekir.
+            </span>
+          </div>
+        </AlertStrip>
+      )}
 
       {/* Hata Bandı */}
       {error && (
@@ -631,7 +661,7 @@ export function CronPage() {
                       type="checkbox"
                       checked={enabled}
                       onChange={(e) => setEnabled(e.target.checked)}
-                      className="h-4 w-4 accent-[#D9411E]"
+                      className="h-4 w-4 accent-accent"
                     />
                     <span>Başlangıçta Aktif</span>
                   </label>
@@ -688,19 +718,21 @@ export function CronPage() {
             <span className="tabular-mono">({userJobs.length})</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab("system")}
-            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-t-[2px] border border-b-0 px-3.5 py-2 font-display text-[11.5px] font-bold uppercase tracking-[0.06em] transition-colors ${
-              activeTab === "system"
-                ? "border-hard bg-card text-accent"
-                : "border-transparent bg-transparent text-ink-secondary hover:text-ink"
-            }`}
-          >
-            <LockIcon size={12} />
-            Sistem /etc/cron.d{" "}
-            <span className="tabular-mono">({systemJobs.length})</span>
-          </button>
+          {!isTermux && (
+            <button
+              type="button"
+              onClick={() => setActiveTab("system")}
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-t-[2px] border border-b-0 px-3.5 py-2 font-display text-[11.5px] font-bold uppercase tracking-[0.06em] transition-colors ${
+                activeTab === "system"
+                  ? "border-hard bg-card text-accent"
+                  : "border-transparent bg-transparent text-ink-secondary hover:text-ink"
+              }`}
+            >
+              <LockIcon size={12} />
+              Sistem /etc/cron.d{" "}
+              <span className="tabular-mono">({systemJobs.length})</span>
+            </button>
+          )}
         </div>
 
         {overview?.fetchedAtIso && (
@@ -867,8 +899,8 @@ export function CronPage() {
         </Panel>
       )}
 
-      {/* Sekme 2: Sistem /etc/cron.d Tablosu */}
-      {activeTab === "system" && (
+      {/* Sekme 2: Sistem /etc/cron.d Tablosu (yalnızca Linux) */}
+      {!isTermux && activeTab === "system" && (
         <div className="space-y-3">
           <AlertStrip variant="protected">
             <LockIcon size={15} className="shrink-0 text-status-ok" />

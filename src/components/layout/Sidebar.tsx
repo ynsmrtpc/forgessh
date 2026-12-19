@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { useI18n } from "../../lib/i18n";
-import { NAV_ITEMS } from "../../lib/types";
+import { getVisibleNavItems, isTermuxServer } from "../../lib/platform";
+import type { PageId } from "../../lib/types";
 import { useAppStore } from "../../store/useAppStore";
-import { ChevronDownIcon, Led, LockIcon, PlusIcon, SettingsIcon } from "../ui";
+import { ChevronDownIcon, Led, LockIcon, PlusIcon, SettingsIcon, Tag } from "../ui";
 
 export interface SidebarProps {
   mobileOpen?: boolean;
@@ -19,6 +20,7 @@ export function Sidebar({ mobileOpen = false, onCloseMobile }: SidebarProps) {
   const servers = useAppStore((s) => s.servers);
   const activeServerId = useAppStore((s) => s.activeServerId);
   const setActiveServerId = useAppStore((s) => s.setActiveServerId);
+  const inventories = useAppStore((s) => s.inventories);
   const queue = useAppStore((s) => s.queue);
   const queueFlashTick = useAppStore((s) => s.queueFlashTick);
   const { t, nav } = useI18n();
@@ -34,8 +36,11 @@ export function Sidebar({ mobileOpen = false, onCloseMobile }: SidebarProps) {
 
   const activeServer =
     servers.find((srv) => srv.id === activeServerId) ?? servers[0];
+  const activeInventory = activeServer ? inventories[activeServer.id] : undefined;
+  const isTermux = isTermuxServer(activeServer, activeInventory);
+  const navItems = getVisibleNavItems(isTermux);
 
-  const handleNavigate = (pageId: (typeof NAV_ITEMS)[number]["id"]) => {
+  const handleNavigate = (pageId: PageId) => {
     setActivePage(pageId);
     onCloseMobile?.();
   };
@@ -123,6 +128,14 @@ export function Sidebar({ mobileOpen = false, onCloseMobile }: SidebarProps) {
                   {activeServer.osLabel}
                 </span>
               </div>
+              {isTermux && (
+                <div className="flex items-center justify-between gap-2">
+                  <span>{t("sidebar.type")}</span>
+                  <Tag variant="accent" className="px-[5px] py-0 text-[9.5px]">
+                    {t("termux.badge")}
+                  </Tag>
+                </div>
+              )}
               <div className="flex justify-between gap-2">
                 <span>{t("sidebar.arch")}</span>
                 <span className="truncate font-medium text-ink">
@@ -142,7 +155,7 @@ export function Sidebar({ mobileOpen = false, onCloseMobile }: SidebarProps) {
           )}
         </div>
 
-        {/* Navigation List (01 - 10) */}
+        {/* Navigation List (01..11 Linux / 01..10 Termux) */}
         <nav
           aria-label={t("sidebar.navAria")}
           className="flex flex-1 flex-col gap-[3px] overflow-y-auto px-[10px] py-3"
@@ -151,7 +164,7 @@ export function Sidebar({ mobileOpen = false, onCloseMobile }: SidebarProps) {
             {t("sidebar.workspace")}
           </div>
 
-          {NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
             const isActive = activePage === item.id;
             const isQueue = item.id === "queue";
             const isTerminal = item.id === "terminal";
@@ -178,7 +191,7 @@ export function Sidebar({ mobileOpen = false, onCloseMobile }: SidebarProps) {
                   >
                     {item.index}
                   </span>
-                  <span>{nav(item.id).label}</span>
+                  <span>{nav(item.id, isTermux).label}</span>
                 </span>
 
                 {isQueue && (
