@@ -298,6 +298,20 @@ impl SshTransport for MockSshTransport {
         if lower.contains("__native_probe__") {
             return Ok(self.mock_native_linux_probe_output());
         }
+        if lower == "sudo -n true" {
+            return Ok(Self::ok_output(""));
+        }
+        if lower.contains("__apt_status__") {
+            return Ok(Self::ok_output(concat!(
+                "__APT_STATUS__\n",
+                "REFRESHED=1766152000\n",
+                "AUTO=0\n",
+                "REBOOT=1\n",
+                "REBOOT_PKG=linux-image-6.8.0-50-generic\n",
+                "Inst openssl [3.0.13-0ubuntu3.4] (3.0.13-0ubuntu3.6 Ubuntu:24.04/noble-security [amd64])\n",
+                "Inst vim [2:9.1.0016-1ubuntu7.3] (2:9.1.0016-1ubuntu7.8 Ubuntu:24.04/noble-updates [amd64])\n",
+            )));
+        }
         if lower.contains("__termux_web_probe__") {
             return Ok(self.mock_termux_web_probe_output());
         }
@@ -642,6 +656,7 @@ mod tests {
             private_key_path: None,
             password: None,
             expected_host_key_fingerprint: None,
+            sudo_password: None,
         }
     }
 
@@ -747,6 +762,7 @@ mod tests {
             private_key_path: None,
             password: None,
             expected_host_key_fingerprint: None,
+            sudo_password: None,
         };
         transport.connect(&cfg).await.expect("termux mock bağlanmalı");
 

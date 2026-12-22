@@ -6,6 +6,7 @@ import {
   translate,
 } from "../lib/i18n";
 import {
+  ipcCancelQueue,
   ipcCheckAppUpdate,
   ipcDeleteServer,
   ipcDiscoverServer,
@@ -41,6 +42,9 @@ const TOAST_DURATION_MS = 4500;
 const MAX_TERMINAL_LOG_LINES = 50;
 const THEME_STORAGE_KEY = "forgessh.theme";
 
+const LOG_FLUSH_MS = 100;
+/** Arka uçtaki SshError::Cancelled iletisi. */
+const CANCELLED_MESSAGE = "Kurulum durduruldu";
 const PROFILES_STORAGE_KEY = "forgessh.stackProfiles";
 
 function isStackProfile(value: unknown): value is StackProfile {
@@ -170,6 +174,9 @@ export interface AppState {
   installLogs: InstallLogEvent[];
   isExecutingQueue: boolean;
   executeQueue: () => Promise<void>;
+  /** "after": çalışan komut bitince durur; "now": komut sonlandırılır. */
+  cancelRequested: null | "after" | "now";
+  cancelQueue: () => Promise<void>;
   terminalLogBuffer: string[];
   appendTerminalLog: (line: string) => void;
   appVersion: string;
@@ -421,16 +428,32 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (isExecutingQueue || queue.length === 0 || !activeServerId) return;
     if (!isTauriRuntime()) return;
 
-    const pushLog = (event: InstallLogEvent) => {
+    // Çıktı satır satır canlı gelir; her satırda yeniden çizmemek için kısa aralıklarla toplu yazılır.
+    let pending: InstallLogEvent[] = [];
+    let flushTimer: ReturnType<typeof setTimeout> | null = null;
+    const flushLogs = () => {
+      if (flushTimer !== null) clearTimeout(flushTimer);
+      flushTimer = null;
+      if (pending.length === 0) return;
+      const batch = pending;
+      pending = [];
       set((state) => ({
-        installLogs: [...state.installLogs, event],
+        installLogs: [...state.installLogs, ...batch],
+        terminalLogBuffer: [
+          ...state.terminalLogBuffer,
+          ...batch.map(
+            (event) =>
+              `[${event.level.toUpperCase()}] ${event.itemName}: ${event.line}`
+          ),
+        ].slice(-MAX_TERMINAL_LOG_LINES),
       }));
-      get().appendTerminalLog(
-        `[${event.level.toUpperCase()}] ${event.itemName}: ${event.line}`
-      );
+    };
+    const pushLog = (event: InstallLogEvent) => {
+      pending.push(event);
+      flushTimer ??= setTimeout(flushLogs, LOG_FLUSH_MS);
     };
 
-    set({ isExecutingQueue: true, installLogs: [] });
+    set({ isExecutingQueue: true, installLogs: [], cancelRequested: null });
 
     let unlisten: (() => void) | null = null;
     try {
@@ -454,6 +477,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         }));
       }
     } catch (err) {
+      flushLogs();
       const line = formatErrorMessage(err);
       const last = get().installLogs[get().installLogs.length - 1];
       if (last?.level !== "err" || last.line !== line) {
@@ -462,12 +486,13 @@ export const useAppStore = create<AppState>((set, get) => ({
           stepIndex: last?.stepIndex ?? 0,
           totalSteps: last?.totalSteps ?? queue.length,
           itemName: last?.itemName ?? "Kurulum",
-          level: "err",
+          level: line === CANCELLED_MESSAGE ? "cancelled" : "err",
           line,
           timestamp: new Date().toISOString(),
         });
       }
     } finally {
+      flushLogs();
       if (unlisten) {
         unlisten();
       }
@@ -476,8 +501,16 @@ export const useAppStore = create<AppState>((set, get) => ({
         const servers = await ipcListServers().catch(() => null);
         if (servers) set({ servers });
       }
-      set({ isExecutingQueue: false });
+      set({ isExecutingQueue: false, cancelRequested: null });
     }
+  },
+  cancelRequested: null,
+  cancelQueue: async () => {
+    const { isExecutingQueue, cancelRequested } = get();
+    if (!isExecutingQueue || cancelRequested === "now") return;
+    const force = cancelRequested === "after";
+    set({ cancelRequested: force ? "now" : "after" });
+    await ipcCancelQueue(force);
   },
   terminalLogBuffer: [],
   appendTerminalLog: (line) => {

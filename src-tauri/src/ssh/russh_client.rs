@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -8,10 +9,17 @@ use russh::keys::key::PrivateKeyWithHashAlg;
 use russh::keys::{load_secret_key, HashAlg, PrivateKey, PublicKey};
 use russh::{ChannelMsg, Disconnect};
 use tokio::net::TcpListener;
-use tokio::sync::watch;
+use tokio::sync::{watch, OnceCell};
 use tokio::task::JoinHandle;
 
-use super::transport::{CommandOutput, SshConnectionConfig, SshError, SshTransport};
+use super::sudo::{uses_sudo, wrap_with_password};
+use super::transport::{
+    CancelToken, CommandOutput, LineSink, OutputStream, SshConnectionConfig, SshError, SshTransport,
+};
+
+const PID_MARKER: &str = "__FORGESSH_PID__";
+/// Sonlandırma sinyalinden sonra komutun kapanması için tanınan süre.
+const KILL_GRACE: Duration = Duration::from_secs(10);
 
 /// Sunucu SSH açık anahtarı için standart OpenSSH SHA-256 parmak izini (`SHA256:<base64>`) hesaplar.
 pub(crate) fn compute_host_key_fingerprint(server_public_key: &PublicKey) -> String {
@@ -83,6 +91,8 @@ impl Handler for PinningClientHandler {
 pub struct RusshTransport {
     session: Option<Handle<PinningClientHandler>>,
     observed_fingerprint: Option<String>,
+    sudo_password: Option<String>,
+    sudo_rejection: OnceCell<Option<String>>,
 }
 
 impl Default for RusshTransport {
@@ -96,7 +106,133 @@ impl RusshTransport {
         Self {
             session: None,
             observed_fingerprint: None,
+            sudo_password: None,
+            sudo_rejection: OnceCell::new(),
         }
+    }
+
+    /// Komutu gerekiyorsa sudo parolasıyla hazırlar: çalıştırılacak metin ve standart girdi.
+    async fn prepare(&self, command: &str) -> Result<(String, Vec<u8>), SshError> {
+        let Some(password) = self
+            .sudo_password
+            .as_deref()
+            .filter(|_| uses_sudo(command))
+        else {
+            return Ok((command.to_string(), Vec::new()));
+        };
+        let stdin = format!("{password}\n").into_bytes();
+        // Hata durumunda sudo'nun son satırı saklanır: yanlış parola ile yetkisiz kullanıcı ayırt edilsin.
+        let rejection = self
+            .sudo_rejection
+            .get_or_try_init(|| async {
+                let check = wrap_with_password("sudo true", true);
+                let mut output = Vec::new();
+                let code = self
+                    .run_raw(
+                        &check,
+                        &stdin,
+                        &mut |_, chunk| output.extend_from_slice(chunk),
+                        std::future::pending(),
+                    )
+                    .await?;
+                let output = String::from_utf8_lossy(&output);
+                let reason = output.lines().map(str::trim).rfind(|line| !line.is_empty());
+                Ok::<_, SshError>((code != 0).then(|| reason.unwrap_or("neden bildirilmedi").to_string()))
+            })
+            .await?;
+        if let Some(reason) = rejection {
+            return Err(SshError::CommandFailed(format!(
+                "Sudo kullanılamadı ({reason}). Parola yanlışsa Kasa sayfasından güncelleyin; kullanıcının sudo yetkisi yoksa yetkili bir kullanıcıyla bağlanın."
+            )));
+        }
+        Ok((wrap_with_password(command, false), stdin))
+    }
+
+    /// Komutu yürütür; `stop` tamamlanırsa beklemeyi bırakıp `Cancelled` döner.
+    async fn run_raw(
+        &self,
+        command: &str,
+        stdin: &[u8],
+        on_data: &mut (dyn FnMut(OutputStream, &[u8]) + Send),
+        stop: impl std::future::Future<Output = ()> + Send,
+    ) -> Result<i32, SshError> {
+        let session = self
+            .session
+            .as_ref()
+            .ok_or_else(|| SshError::CommandFailed("Aktif SSH oturumu yok".to_string()))?;
+
+        let mut channel = session
+            .channel_open_session()
+            .await
+            .map_err(|e| SshError::CommandFailed(e.to_string()))?;
+
+        channel
+            .exec(true, command)
+            .await
+            .map_err(|e| SshError::CommandFailed(e.to_string()))?;
+
+        if !stdin.is_empty() {
+            channel
+                .data(stdin)
+                .await
+                .map_err(|e| SshError::CommandFailed(e.to_string()))?;
+        }
+        let _ = channel.eof().await;
+
+        let mut exit_code: Option<i32> = None;
+        tokio::pin!(stop);
+        loop {
+            let msg = tokio::select! {
+                msg = channel.wait() => msg,
+                _ = &mut stop => return Err(SshError::Cancelled),
+            };
+            match msg {
+                Some(ChannelMsg::Data { data }) => on_data(OutputStream::Stdout, &data),
+                Some(ChannelMsg::ExtendedData { data, ext: 1 }) => {
+                    on_data(OutputStream::Stderr, &data)
+                }
+                Some(ChannelMsg::ExitStatus { exit_status }) => {
+                    exit_code = Some(exit_status as i32);
+                }
+                Some(ChannelMsg::ExitSignal { .. }) => {
+                    exit_code.get_or_insert(255);
+                }
+                Some(ChannelMsg::Close) | None => break,
+                Some(_) => {}
+            }
+        }
+        Ok(exit_code.unwrap_or(255))
+    }
+
+    /// Komutun süreç grubunu sonlandırır. sudo ile başlatılan süreçler root olduğundan sudo ile denenir.
+    async fn kill_group(&self, pid: u32, signal: &str) {
+        let kill = format!("kill -{signal} -- -{pid}");
+        let _ = self.exec(&format!("sudo -n {kill} 2>/dev/null || {kill}")).await;
+    }
+}
+
+/// Parça parça gelen çıktıyı satırlara böler; `\r` ile güncellenen ilerleme satırlarının son hali alınır.
+#[derive(Default)]
+struct LineBuffer(Vec<u8>);
+
+impl LineBuffer {
+    fn push(&mut self, data: &[u8], mut on_line: impl FnMut(&str)) {
+        self.0.extend_from_slice(data);
+        while let Some(end) = self.0.iter().position(|b| *b == b'\n') {
+            let line: Vec<u8> = self.0.drain(..=end).collect();
+            Self::emit(&line[..end], &mut on_line);
+        }
+    }
+
+    fn finish(self, mut on_line: impl FnMut(&str)) {
+        if !self.0.is_empty() {
+            Self::emit(&self.0, &mut on_line);
+        }
+    }
+
+    fn emit(line: &[u8], on_line: &mut impl FnMut(&str)) {
+        let text = String::from_utf8_lossy(line);
+        on_line(text.trim_end_matches('\r').rsplit('\r').next().unwrap_or(""));
     }
 }
 
@@ -384,55 +520,80 @@ impl SshTransport for RusshTransport {
         let (session, observed_fingerprint) = connect_and_authenticate_russh(config).await?;
         self.observed_fingerprint = observed_fingerprint;
         self.session = Some(session);
+        self.sudo_password = config.sudo_password.clone();
+        self.sudo_rejection = OnceCell::new();
         Ok(())
     }
 
     async fn exec(&self, command: &str) -> Result<CommandOutput, SshError> {
-        let session = self
-            .session
-            .as_ref()
-            .ok_or_else(|| SshError::CommandFailed("Aktif SSH oturumu yok".to_string()))?;
-
-        let mut channel = session
-            .channel_open_session()
-            .await
-            .map_err(|e| SshError::CommandFailed(e.to_string()))?;
-
-        channel
-            .exec(true, command)
-            .await
-            .map_err(|e| SshError::CommandFailed(e.to_string()))?;
-
-        let _ = channel.eof().await;
-
-        let mut stdout_bytes = Vec::new();
-        let mut stderr_bytes = Vec::new();
-        let mut exit_code: Option<i32> = None;
-
-        while let Some(msg) = channel.wait().await {
-            match msg {
-                ChannelMsg::Data { data } => stdout_bytes.extend_from_slice(&data),
-                ChannelMsg::ExtendedData { data, ext } if ext == 1 => {
-                    stderr_bytes.extend_from_slice(&data);
-                }
-                ChannelMsg::ExitStatus { exit_status } => {
-                    exit_code = Some(exit_status as i32);
-                }
-                ChannelMsg::ExitSignal { .. } => {
-                    if exit_code.is_none() {
-                        exit_code = Some(255);
-                    }
-                }
-                ChannelMsg::Close => break,
-                _ => {}
-            }
-        }
+        let (command, stdin) = self.prepare(command).await?;
+        let mut stdout = Vec::new();
+        let mut stderr = Vec::new();
+        let exit_code = self
+            .run_raw(
+                &command,
+                &stdin,
+                &mut |stream, data| match stream {
+                    OutputStream::Stdout => stdout.extend_from_slice(data),
+                    OutputStream::Stderr => stderr.extend_from_slice(data),
+                },
+                std::future::pending(),
+            )
+            .await?;
 
         Ok(CommandOutput {
-            stdout: String::from_utf8_lossy(&stdout_bytes).into_owned(),
-            stderr: String::from_utf8_lossy(&stderr_bytes).into_owned(),
-            exit_code: exit_code.unwrap_or(255),
+            stdout: String::from_utf8_lossy(&stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&stderr).into_owned(),
+            exit_code,
         })
+    }
+
+    async fn exec_streaming(
+        &self,
+        command: &str,
+        on_line: &mut LineSink<'_>,
+        cancel: &CancelToken,
+    ) -> Result<i32, SshError> {
+        let (command, stdin) = self.prepare(command).await?;
+        // sshd her komutu kendi oturumunda başlatır; kabuğun PID'i aynı zamanda süreç grubudur.
+        let command = format!("printf '{PID_MARKER}%s\\n' \"$$\"\n{command}");
+        let pid = AtomicU32::new(0);
+        let mut stdout = LineBuffer::default();
+        let mut stderr = LineBuffer::default();
+
+        let stop = async {
+            cancel.wait_for_now().await;
+            for signal in ["TERM", "KILL"] {
+                let pid = pid.load(Ordering::Relaxed);
+                if pid > 1 {
+                    self.kill_group(pid, signal).await;
+                }
+                tokio::time::sleep(KILL_GRACE).await;
+            }
+        };
+        let result = self
+            .run_raw(
+                &command,
+                &stdin,
+                &mut |stream, data| match stream {
+                    OutputStream::Stdout => stdout.push(data, |line| {
+                        match line.strip_prefix(PID_MARKER) {
+                            Some(value) => pid.store(value.parse().unwrap_or(0), Ordering::Relaxed),
+                            None => on_line(stream, line),
+                        }
+                    }),
+                    OutputStream::Stderr => stderr.push(data, |line| on_line(stream, line)),
+                },
+                stop,
+            )
+            .await;
+        stdout.finish(|line| on_line(OutputStream::Stdout, line));
+        stderr.finish(|line| on_line(OutputStream::Stderr, line));
+
+        if cancel.is_now() {
+            return Err(SshError::Cancelled);
+        }
+        result
     }
 
     async fn disconnect(&mut self) -> Result<(), SshError> {
@@ -458,6 +619,17 @@ impl SshTransport for RusshTransport {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn line_buffer_splits_chunks_and_keeps_last_progress_state() {
+        let mut lines = Vec::new();
+        let mut buffer = LineBuffer::default();
+        buffer.push("bir\niş".as_bytes(), |l| lines.push(l.to_string()));
+        assert_eq!(lines, ["bir"]);
+        buffer.push(b" bitti\r\n10%\r55%\r100%\nson", |l| lines.push(l.to_string()));
+        buffer.finish(|l| lines.push(l.to_string()));
+        assert_eq!(lines, ["bir", "iş bitti", "100%", "son"]);
+    }
 
     #[test]
     fn local_network_hint_only_for_ehostunreach_on_macos() {

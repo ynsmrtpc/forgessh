@@ -57,12 +57,12 @@ Hazır kurulum dosyaları [Releases](https://github.com/ynsmrtpc/forgessh/releas
 
 | # | Modül | Ne yapar |
 | :--- | :--- | :--- |
-| `01` | **Genel Bakış & Envanter** | `/etc/os-release` ile tahribatsız işletim sistemi tespiti, çekirdek, mimari (`x86_64` / `ARM64`), canlı CPU/RAM/swap/disk metrikleri, açık portlar (`ss -tulpn`), reçetelerin `detect_cmd` komutuyla kurulu yazılım tespiti ve düşük RAM swap koruması. |
+| `01` | **Genel Bakış & Envanter** | `/etc/os-release` ile tahribatsız işletim sistemi tespiti, çekirdek, mimari (`x86_64` / `ARM64`), canlı CPU/RAM/swap/disk metrikleri, açık portlar (`ss -tulpn`), reçetelerin `detect_cmd` komutuyla kurulu yazılım tespiti düşük RAM swap koruması ve bekleyen apt güncellemeleri (güvenlik yamaları ve gereken yeniden başlatma belirtilir). |
 | `02` | **Paket Kataloğu** | 14 YAML reçete: Docker, Docker Compose, Coolify, Dokploy, CasaOS, aaPanel, Nginx Proxy Manager, Caddy, PostgreSQL, Redis, UFW, Fail2ban, Tailscale, Node.js + Git — `KURULU` rozetleri ve port çakışma uyarılarıyla. |
 | `03` | **Yığın Profilleri** | Tekrar kullanılabilir sunucu şablonları. Profili seçili sunucuyla karşılaştırır, yalnızca eksikleri kuyruğa ekler. |
-| `04` | **Kurulum Kuyruğu & Dry-Run** | Çalıştırmadan önce komutları, portları ve bellek ihtiyacını gösterir. Port çakışmalarını çözer (port değiştir ya da çıkar), gerekirse swap adımı ekler, canlı log akıtır ve bitince envanteri yeniler. Sol menüden, `Q` tuşundan ve bildirimlerden açılır. |
+| `04` | **Kurulum Kuyruğu & Dry-Run** | Çalıştırmadan önce komutları, portları ve bellek ihtiyacını gösterir. Port çakışmalarını çözer (port değiştir ya da çıkar), gerekirse swap adımı ekler, komut çıktısını satır satır canlı gösterir ve bitince envanteri yeniler. Çalışan kuyruk, o anki komut bitince durdurulabilir ya da komut hemen sonlandırılabilir. Sol menüden, `Q` tuşundan ve bildirimlerden açılır. |
 | `05` | **Canlı Terminal & Hata Doktoru** | Tam PTY SSH terminali (`xterm.js` ↔ Rust `russh`). Opsiyonel Hata Doktoru, başarısız adımın son 50 log satırını senin tanımladığın LLM ucuna (Ollama, LM Studio veya bulut API) gönderir. Önerilen düzeltmeler onayın olmadan çalışmaz. |
-| `06` | **Kasa & İlk Gün Zırhlama** | Sunucular, anahtarlar ve parolalar için AES-256-GCM şifreli yerel kasa. Zırhlama sihirbazı: SSH anahtarı kopyalama, root girişini kısıtlama, parola girişini kapatma, özel SSH portu, UFW temel kuralları, Fail2ban, otomatik güvenlik güncellemeleri. SSH ve güvenlik duvarı değişiklikleri ancak ikinci bir giriş başarılı olursa kalıcı olur; olmazsa sunucu en geç 5 dakikada eski ayarlara döner. |
+| `06` | **Kasa & İlk Gün Zırhlama** | Sunucular, anahtarlar, SSH ve sudo parolaları için AES-256-GCM şifreli yerel kasa. Zırhlama sihirbazı: SSH anahtarı kopyalama, root girişini kısıtlama, parola girişini kapatma, özel SSH portu, UFW temel kuralları, Fail2ban, otomatik güvenlik güncellemeleri. SSH ve güvenlik duvarı değişiklikleri ancak ikinci bir giriş başarılı olursa kalıcı olur; olmazsa sunucu en geç 5 dakikada eski ayarlara döner. |
 | `07` | **Docker** | Konteynerleri listeleme, başlatma, durdurma, yeniden başlatma; imajları inceleme. |
 | `08` | **Cron** | Zamanlanmış görevleri görüntüleme, denetleme ve yönetme. |
 | `09` | **Systemd & Journald** | Birim durumları, servis yaşam döngüsü kontrolü ve filtrelenmiş `journald` log akışı. |
@@ -108,7 +108,8 @@ Yeni paket eklemek için `recipes/` klasörüne bir `.yaml` dosyası ekleyip pul
 ## Güvenlik modeli
 
 - **%100 yerel.** SSH oturumları senin bilgisayarında başlar, doğrudan sunucuna gider. Aracı sunucu, kontrol düzlemi ve telemetri yoktur.
-- **Şifreli kasa.** Özel anahtarlar, parolalar ve bağlantı bilgileri **AES-256-GCM** ile şifrelenir, cihazdan çıkmaz.
+- **Şifreli kasa.** Özel anahtarlar, parolalar ve bağlantı bilgileri **AES-256-GCM** ile şifrelenir; şifreleme anahtarı işletim sisteminin anahtar zincirinde (Windows Kimlik Bilgisi Yöneticisi, macOS Anahtar Zinciri, Linux Secret Service) durur. Anahtar zinciri yoksa anahtar yerel dosyada kalır ve uygulama bunu bildirir. Kasa bu bilgisayara bağlıdır: klasörünü başka yere kopyalamak açmaya yetmez.
+- **Sudo parolası komut satırına yazılmaz.** Şifreli SSH kanalından iletilir; komut argümanı olmaz, sunucunun diskine yazılmaz.
 - **Hiçbir şey kendiliğinden çalışmaz.** Dry-Run planları ve Hata Doktoru önerileri her zaman açık operatör onayı bekler.
 - **Önce oku, sonra yaz.** Keşif salt okunurdur; değişiklik yalnızca kurulum kuyruğu üzerinden yapılır.
 
@@ -120,7 +121,7 @@ Yeni paket eklemek için `recipes/` klasörüne bir `.yaml` dosyası ekleyip pul
 | :--- | :--- |
 | Masaüstü | Tauri v2, Tokio, Serde, `serde_yaml`, `thiserror` |
 | SSH | `SshTransport` trait'i arkasında `russh`; arayüz ve entegrasyon testleri için `MockSshTransport` |
-| Şifreleme | `aes-gcm` |
+| Şifreleme | `aes-gcm`, `keyring` |
 | Frontend | React 19, TypeScript 5.7, Vite 6, Tailwind CSS 3, Zustand 5 |
 | Terminal | `@xterm/xterm` 6 + `@xterm/addon-fit` |
 

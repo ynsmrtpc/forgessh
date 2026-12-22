@@ -57,12 +57,12 @@ Prebuilt installers are published on the [Releases](https://github.com/ynsmrtpc/
 
 | # | Module | What it does |
 | :--- | :--- | :--- |
-| `01` | **Overview & Inventory** | Non-destructive OS fingerprinting (`/etc/os-release`), kernel, architecture (`x86_64` / `ARM64`), live CPU/RAM/swap/disk metrics, listening ports (`ss -tulpn`), installed-software detection via each recipe's `detect_cmd`, and a low-RAM swap guard. |
+| `01` | **Overview & Inventory** | Non-destructive OS fingerprinting (`/etc/os-release`), kernel, architecture (`x86_64` / `ARM64`), live CPU/RAM/swap/disk metrics, listening ports (`ss -tulpn`), installed-software detection via each recipe's `detect_cmd`, a low-RAM swap guard, and pending apt updates with security patches and required reboots highlighted. |
 | `02` | **Package Catalog** | 14 YAML recipes: Docker, Docker Compose, Coolify, Dokploy, CasaOS, aaPanel, Nginx Proxy Manager, Caddy, PostgreSQL, Redis, UFW, Fail2ban, Tailscale, Node.js + Git — with `INSTALLED` badges and port-collision warnings. |
 | `03` | **Stack Profiles** | Reusable server blueprints. Diffs the profile against the selected host and queues only what is missing. |
-| `04` | **Install Queue & Dry-Run** | Shows the exact commands, ports and memory footprint before execution. Resolves port conflicts (reassign or remove), injects a swap step when needed, streams live logs and refreshes inventory when done. Reachable from the sidebar, the `Q` key and toast shortcuts. |
+| `04` | **Install Queue & Dry-Run** | Shows the exact commands, ports and memory footprint before execution. Resolves port conflicts (reassign or remove), injects a swap step when needed, streams command output line by line and refreshes inventory when done. A running queue can be stopped after the current command, or the command can be terminated at once. Reachable from the sidebar, the `Q` key and toast shortcuts. |
 | `05` | **Live Terminal & Error Doctor** | Full PTY SSH terminal (`xterm.js` ↔ Rust `russh`). The optional Error Doctor sends the last 50 log lines of a failed step to an LLM endpoint you configure (Ollama, LM Studio or a cloud API). Suggested fixes never run without your approval. |
-| `06` | **Vault & Day-0 Hardening** | AES-256-GCM encrypted local vault for hosts, keys and passwords. Hardening wizard: SSH key deployment, root login restriction, password-auth off, custom SSH port, UFW baseline, Fail2ban, unattended security updates. SSH and firewall changes are kept only after a second login succeeds; otherwise the server restores the previous settings within 5 minutes. |
+| `06` | **Vault & Day-0 Hardening** | AES-256-GCM encrypted local vault for hosts, keys, SSH and sudo passwords. Hardening wizard: SSH key deployment, root login restriction, password-auth off, custom SSH port, UFW baseline, Fail2ban, unattended security updates. SSH and firewall changes are kept only after a second login succeeds; otherwise the server restores the previous settings within 5 minutes. |
 | `07` | **Docker** | List, start, stop and restart containers; inspect images on the target host. |
 | `08` | **Cron** | View, audit and manage scheduled jobs. |
 | `09` | **Systemd & Journald** | Unit states, service lifecycle control and filtered `journald` log streaming. |
@@ -108,7 +108,8 @@ To add a package, drop a new `.yaml` file into `recipes/` and open a pull reques
 ## Security model
 
 - **100% local.** SSH sessions start on your machine and go straight to your server. No relay, no control plane, no telemetry.
-- **Encrypted vault.** Private keys, passphrases and credentials are encrypted with **AES-256-GCM** and never leave the device.
+- **Encrypted vault.** Private keys, passphrases and credentials are encrypted with **AES-256-GCM**; the encryption key is kept in the OS keychain (Windows Credential Manager, macOS Keychain, Linux Secret Service). If no keychain is available, the key stays in a local file and the app says so. The vault is tied to this machine: copying its folder elsewhere is not enough to open it.
+- **Sudo passwords stay off the command line.** They are passed through the encrypted SSH channel, not as command arguments and not written to the server's disk.
 - **Nothing runs implicitly.** Dry-run plans and Error Doctor suggestions always wait for explicit operator approval.
 - **Read before write.** Discovery is read-only; changes happen only through the install queue.
 
@@ -120,7 +121,7 @@ To add a package, drop a new `.yaml` file into `recipes/` and open a pull reques
 | :--- | :--- |
 | Desktop runtime | Tauri v2, Tokio, Serde, `serde_yaml`, `thiserror` |
 | SSH | `russh` behind an `SshTransport` trait, with `MockSshTransport` for UI and integration tests |
-| Crypto | `aes-gcm` |
+| Crypto | `aes-gcm`, `keyring` |
 | Frontend | React 19, TypeScript 5.7, Vite 6, Tailwind CSS 3, Zustand 5 |
 | Terminal | `@xterm/xterm` 6 + `@xterm/addon-fit` |
 

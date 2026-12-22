@@ -18,7 +18,11 @@ import {
   ShieldIcon,
   Tag,
 } from "../components/ui";
-import { ipcGenerateHardeningSteps, isTauriRuntime } from "../lib/ipc";
+import {
+  ipcGenerateHardeningSteps,
+  ipcVaultStatus,
+  isTauriRuntime,
+} from "../lib/ipc";
 import {
   DEFAULT_LINUX_PORT,
   DEFAULT_TERMUX_PORT,
@@ -29,6 +33,7 @@ import type {
   ServerProfile,
   ServerType,
   SshAuthKind,
+  VaultStatus,
 } from "../lib/types";
 import { useAppStore } from "../store/useAppStore";
 
@@ -140,6 +145,9 @@ export function VaultHardeningPage() {
   const [authKind, setAuthKind] = useState<SshAuthKind>("key_file");
   const [privateKeyPath, setPrivateKeyPath] = useState("~/.ssh/id_ed25519");
   const [password, setPassword] = useState("");
+  const [sudoPassword, setSudoPassword] = useState("");
+  const [clearSudoPassword, setClearSudoPassword] = useState(false);
+  const [vaultStatus, setVaultStatus] = useState<VaultStatus | null>(null);
   const [savingServer, setSavingServer] = useState(false);
   const [deletingServerId, setDeletingServerId] = useState<string | null>(null);
   const [vaultFeedback, setVaultFeedback] = useState<{
@@ -175,6 +183,16 @@ export function VaultHardeningPage() {
     editingOriginalAuthKind !== authKind;
   const isHardeningQueued = queue.some((item) => item.recipeId === DAY0_RECIPE_ID);
 
+  const sudoPasswordStored = Boolean(
+    servers.find((srv) => srv.id === editingServerId)?.sudoPasswordConfigured
+  );
+
+  useEffect(() => {
+    void ipcVaultStatus()
+      .then(setVaultStatus)
+      .catch(() => setVaultStatus(null));
+  }, []);
+
   function resetServerForm() {
     setEditingServerId(null);
     setEditingOriginalAuthKind(null);
@@ -187,6 +205,8 @@ export function VaultHardeningPage() {
     setAuthKind("key_file");
     setPrivateKeyPath("~/.ssh/id_ed25519");
     setPassword("");
+    setSudoPassword("");
+    setClearSudoPassword(false);
     setServerFormOpen(false);
   }
 
@@ -215,6 +235,8 @@ export function VaultHardeningPage() {
     setAuthKind(srv.authKind);
     setPrivateKeyPath("");
     setPassword("");
+    setSudoPassword("");
+    setClearSudoPassword(false);
   }
 
   const parsedCustomSshPort = Number(customSshPortInput.trim());
@@ -370,6 +392,7 @@ export function VaultHardeningPage() {
             ? privateKeyPath.trim()
             : undefined,
         password: authKind === "password" && password ? password : undefined,
+        sudoPassword: sudoPassword || (clearSudoPassword ? "" : undefined),
       });
       const wasEditing = isEditing;
       resetServerForm();
@@ -492,6 +515,26 @@ export function VaultHardeningPage() {
           </Button>
         )}
       </PageHeader>
+
+      {vaultStatus?.loadError ? (
+        <AlertStrip variant="conflict">
+          <AlertIcon size={15} className="shrink-0 text-status-err" />
+          <span className="text-[12.5px] text-ink">
+            <span className="font-semibold text-status-err">Kasa açılamadı.</span>{" "}
+            {vaultStatus.loadError} Kayıtlı sunucularınız silinmedi, ancak bu
+            oturumda gösterilemez ve yeni kayıt yapılamaz. Anahtarlığın kilidini
+            açıp uygulamayı yeniden başlatın.
+          </span>
+        </AlertStrip>
+      ) : vaultStatus && !vaultStatus.keyInKeychain ? (
+        <AlertStrip variant="warn">
+          <AlertIcon size={15} className="shrink-0 text-status-warn" />
+          <span className="text-[12.5px] text-ink">
+            İşletim sistemi anahtarlığı kullanılamadığı için kasa anahtarı kasayla
+            aynı klasörde duruyor. Bu klasörü kopyalayan biri kasayı açabilir.
+          </span>
+        </AlertStrip>
+      ) : null}
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
         {/* SOL BÖLÜM: SUNUCU KASASI */}
@@ -843,6 +886,46 @@ export function VaultHardeningPage() {
                       <span className="font-mono text-[10.5px] text-status-warn">
                         Doğrulama türü değişti: yeni SSH parolası zorunludur.
                       </span>
+                    )}
+                  </div>
+                )}
+
+                {username.trim() !== "root" && serverType !== "termux" && (
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="vault-srv-sudo"
+                      className="font-sans text-[11.5px] text-ink-secondary"
+                    >
+                      Sudo Parolası (isteğe bağlı)
+                    </label>
+                    <input
+                      id="vault-srv-sudo"
+                      type="password"
+                      autoComplete="off"
+                      value={sudoPassword}
+                      onChange={(e) => setSudoPassword(e.target.value)}
+                      placeholder={
+                        sudoPasswordStored && !clearSudoPassword
+                          ? "Kayıtlı (değiştirmek için girin)"
+                          : ""
+                      }
+                      className={inputClassName}
+                    />
+                    <span className="text-[11.5px] leading-snug text-ink-muted">
+                      {authKind === "password"
+                        ? "Boş bırakılırsa SSH parolası kullanılır."
+                        : "Kullanıcı sudo için parola istiyorsa girin; kasada şifreli saklanır."}
+                    </span>
+                    {sudoPasswordStored && !sudoPassword && (
+                      <button
+                        type="button"
+                        onClick={() => setClearSudoPassword((v) => !v)}
+                        className="self-start font-sans text-[11.5px] text-accent hover:underline"
+                      >
+                        {clearSudoPassword
+                          ? "Kaydedince silinecek (vazgeç)"
+                          : "Kayıtlı sudo parolasını sil"}
+                      </button>
                     )}
                   </div>
                 )}

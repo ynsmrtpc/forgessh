@@ -43,6 +43,8 @@ pub struct ServerProfile {
     pub aapanel_use_tls: Option<bool>,
     #[serde(default)]
     pub aapanel_api_configured: bool,
+    #[serde(default)]
+    pub sudo_password_configured: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -58,6 +60,9 @@ pub struct VaultServerInput {
     pub server_type: ServerType,
     pub private_key_path: Option<String>,
     pub password: Option<String>,
+    /// `None`: mevcut değer korunur; boş metin: kayıtlı sudo parolası silinir.
+    #[serde(default)]
+    pub sudo_password: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -109,6 +114,37 @@ pub struct ServerInventory {
     pub android_version: Option<String>,
     #[serde(default)]
     pub device_model: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpgradablePackage {
+    pub name: String,
+    pub current_version: Option<String>,
+    pub new_version: String,
+    pub security: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateStatus {
+    pub supported: bool,
+    pub packages: Vec<UpgradablePackage>,
+    /// Paket listesinin son yenilenme zamanı (Unix saniyesi).
+    pub lists_refreshed_at: Option<i64>,
+    pub automatic_updates: bool,
+    pub reboot_required: bool,
+    pub reboot_packages: Vec<String>,
+    pub upgrade_commands: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultStatus {
+    /// Anahtar işletim sistemi anahtarlığında mı, yoksa kasa klasöründeki dosyada mı?
+    pub key_in_keychain: bool,
+    /// Kasa açılamadıysa nedeni; bu durumda kayıtlar gösterilemez ve değişiklikler kaydedilmez.
+    pub load_error: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

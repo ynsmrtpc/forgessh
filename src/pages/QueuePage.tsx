@@ -227,6 +227,8 @@ export function QueuePage() {
   const installLogs = useAppStore((s) => s.installLogs);
   const isExecutingQueue = useAppStore((s) => s.isExecutingQueue);
   const executeQueue = useAppStore((s) => s.executeQueue);
+  const cancelRequested = useAppStore((s) => s.cancelRequested);
+  const cancelQueue = useAppStore((s) => s.cancelQueue);
   const setActivePage = useAppStore((s) => s.setActivePage);
 
   const server =
@@ -284,7 +286,9 @@ export function QueuePage() {
   const conflicts = dryRunPlan?.conflicts ?? [];
   const hasConflicts = conflicts.length > 0;
   const hasLogErrors = installLogs.some((ev) => ev.level === "err");
-  const hasLogWarnings = installLogs.some((ev) => ev.level === "warn");
+  const wasCancelled = installLogs.some((ev) => ev.level === "cancelled");
+  const hasLogWarnings =
+    wasCancelled || installLogs.some((ev) => ev.level === "warn");
   const ramTotalMb = inventory?.ramTotalMb ?? server?.ramTotalMb ?? 0;
   const swapTotalMb = inventory?.swapTotalMb ?? server?.swapTotalMb ?? 0;
 
@@ -309,9 +313,11 @@ export function QueuePage() {
     : isExecutingQueue
       ? "Çalışıyor"
       : installLogs.length > 0
-        ? hasLogWarnings
-          ? "Uyarıyla tamamlandı"
-          : "Tamamlandı"
+        ? wasCancelled
+          ? "Durduruldu"
+          : hasLogWarnings
+            ? "Uyarıyla tamamlandı"
+            : "Tamamlandı"
         : "Beklemede";
 
   return (
@@ -324,6 +330,20 @@ export function QueuePage() {
           >
             Kuyruğu Temizle
           </Button>
+          {isExecutingQueue && (
+            <Button
+              size="sm"
+              variant={cancelRequested === "after" ? "primary" : "default"}
+              disabled={cancelRequested === "now"}
+              onClick={() => void cancelQueue()}
+            >
+              {cancelRequested === null
+                ? "Durdur"
+                : cancelRequested === "after"
+                  ? "Komutu Şimdi Sonlandır"
+                  : "Sonlandırılıyor..."}
+            </Button>
+          )}
           <Button
             variant="primary"
             size="sm"
@@ -340,6 +360,17 @@ export function QueuePage() {
               : "Planı Sunucuda Çalıştır"}
           </Button>
       </PageHeader>
+
+      {cancelRequested !== null && (
+        <AlertStrip variant="warn">
+          <AlertIcon size={15} className="shrink-0 text-status-warn" />
+          <span className="text-[12.5px] text-ink">
+            {cancelRequested === "after"
+              ? "Çalışan komut bitince kuyruk duracak. Komut takıldıysa hemen sonlandırabilirsiniz; paket kurulumu yarıda kesilirse sistem paketleri onarım isteyebilir."
+              : "Çalışan komut sonlandırılıyor, en fazla 20 saniye sürer. Yarıda kalan paket kurulumu için terminalde sudo dpkg --configure -a gerekebilir."}
+          </span>
+        </AlertStrip>
+      )}
 
       {queue.length === 0 ? (
         <Panel>
@@ -631,6 +662,7 @@ export function QueuePage() {
                 isExecutingQueue={isExecutingQueue}
                 hasLogErrors={hasLogErrors}
                 hasLogWarnings={hasLogWarnings}
+                wasCancelled={wasCancelled}
                 executionStatusVariant={executionStatusVariant}
                 executionStatusLabel={executionStatusLabel}
                 logScrollRef={logScrollRef}
@@ -648,6 +680,7 @@ export function QueuePage() {
           isExecutingQueue={isExecutingQueue}
           hasLogErrors={hasLogErrors}
           hasLogWarnings={hasLogWarnings}
+          wasCancelled={wasCancelled}
           executionStatusVariant={executionStatusVariant}
           executionStatusLabel={executionStatusLabel}
           logScrollRef={logScrollRef}
@@ -664,6 +697,7 @@ interface LiveExecutionLogPanelProps {
   isExecutingQueue: boolean;
   hasLogErrors: boolean;
   hasLogWarnings: boolean;
+  wasCancelled: boolean;
   executionStatusVariant: "ok" | "warn" | "err" | "accent";
   executionStatusLabel: string;
   logScrollRef: RefObject<HTMLDivElement | null>;
@@ -676,6 +710,7 @@ function LiveExecutionLogPanel({
   isExecutingQueue,
   hasLogErrors,
   hasLogWarnings,
+  wasCancelled,
   executionStatusVariant,
   executionStatusLabel,
   logScrollRef,
@@ -715,7 +750,7 @@ function LiveExecutionLogPanel({
                   ? "text-status-err"
                   : ev.level === "ok"
                     ? "text-status-ok"
-                    : ev.level === "warn"
+                    : ev.level === "warn" || ev.level === "cancelled"
                       ? "text-status-warn"
                       : "text-term-ink";
               return (
@@ -771,7 +806,9 @@ function LiveExecutionLogPanel({
               <CheckIcon size={15} className="shrink-0 text-status-ok" />
             )}
             <span className="text-[12px] text-ink">
-              {hasLogWarnings
+              {wasCancelled
+                ? "Kuyruk durduruldu. Tamamlanan adımlar sunucuda kaldı, kalanlar kuyrukta bekliyor."
+                : hasLogWarnings
                 ? "Komutlar tamamlandı ancak bazı kurulumlar doğrulanamadı. Ayrıntılar yukarıdaki akışta."
                 : "Tüm adımlar tamamlandı ve sunucu envanteri güncellendi."}
             </span>

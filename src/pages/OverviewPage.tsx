@@ -1,6 +1,7 @@
 import { PageHeader } from "../components/layout/PageHeader";
 import { useEffect } from "react";
 import { TermuxDevicePanel } from "../components/termux/TermuxDevicePanel";
+import { UpdatesPanel } from "../components/UpdatesPanel";
 import {
   AlertIcon,
   AlertStrip,
@@ -299,6 +300,10 @@ export function OverviewPage() {
 
       {isTermux && (
         <TermuxDevicePanel serverId={server.id} serverName={server.name} />
+      )}
+
+      {!isTermux && inventory && (
+        <UpdatesPanel serverId={server.id} scannedAt={inventory.scannedAtIso} />
       )}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

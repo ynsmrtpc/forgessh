@@ -7,7 +7,7 @@ use crate::models::{
     DryRunPlan, DryRunStep, InstallLogEvent, PortConflict, QueuePlanItem, RecipeSpec,
     ServerInventory,
 };
-use crate::ssh::transport::{SshError, SshTransport};
+use crate::ssh::transport::{CancelToken, OutputStream, SshError, SshTransport};
 
 const LOW_RAM_THRESHOLD_MB: u64 = 2048;
 const SWAP_RECIPE_ID: &str = "system-swap-2g";
@@ -305,10 +305,11 @@ pub async fn execute_step<F>(
     transport: &dyn SshTransport,
     plan: &DryRunPlan,
     step_index: usize,
+    cancel: &CancelToken,
     mut on_log: F,
 ) -> Result<(), SshError>
 where
-    F: FnMut(InstallLogEvent),
+    F: FnMut(InstallLogEvent) + Send,
 {
     let total_steps = plan.steps.len();
     let step = &plan.steps[step_index];
@@ -329,6 +330,9 @@ where
         );
 
         for cmd in &step.commands {
+            if cancel.is_requested() {
+                return Err(SshError::Cancelled);
+            }
             emit_log(
                 &mut on_log,
                 &plan.server_id,
@@ -339,8 +343,27 @@ where
                 format!("$ {}", cmd),
             );
 
-            let output = match transport.exec(cmd).await {
-                Ok(out) => out,
+            let mut on_line = |stream: OutputStream, line: &str| {
+                if line.trim().is_empty() {
+                    return;
+                }
+                let level = match stream {
+                    OutputStream::Stdout => "stdout",
+                    OutputStream::Stderr => "stderr",
+                };
+                emit_log(
+                    &mut on_log,
+                    &plan.server_id,
+                    step_index,
+                    total_steps,
+                    &step.item_name,
+                    level,
+                    line.to_string(),
+                );
+            };
+            let exit_code = match transport.exec_streaming(cmd, &mut on_line, cancel).await {
+                Ok(code) => code,
+                Err(SshError::Cancelled) => return Err(SshError::Cancelled),
                 Err(err) => {
                     emit_log(
                         &mut on_log,
@@ -355,35 +378,7 @@ where
                 }
             };
 
-            for line in output.stdout.lines() {
-                if !line.trim().is_empty() {
-                    emit_log(
-                        &mut on_log,
-                        &plan.server_id,
-                        step_index,
-                        total_steps,
-                        &step.item_name,
-                        "stdout",
-                        line.to_string(),
-                    );
-                }
-            }
-
-            for line in output.stderr.lines() {
-                if !line.trim().is_empty() {
-                    emit_log(
-                        &mut on_log,
-                        &plan.server_id,
-                        step_index,
-                        total_steps,
-                        &step.item_name,
-                        "stderr",
-                        line.to_string(),
-                    );
-                }
-            }
-
-            if output.exit_code == 0 {
+            if exit_code == 0 {
                 emit_log(
                     &mut on_log,
                     &plan.server_id,
@@ -401,11 +396,11 @@ where
                     total_steps,
                     &step.item_name,
                     "err",
-                    format!("Komut başarısız (çıkış kodu: {})", output.exit_code),
+                    format!("Komut başarısız (çıkış kodu: {exit_code})"),
                 );
                 return Err(SshError::CommandFailed(format!(
                     "'{}' adımı başarısız oldu (exit_code={}): {}",
-                    step.item_name, output.exit_code, cmd
+                    step.item_name, exit_code, cmd
                 )));
             }
         }
@@ -425,6 +420,9 @@ where
         };
         log("cmd", format!("$ {verify_cmd}"));
         for attempt in 1..=VERIFY_ATTEMPTS {
+            if cancel.is_requested() {
+                return Err(SshError::Cancelled);
+            }
             let output = transport.exec(verify_cmd).await?;
             if output.exit_code == 0 {
                 log("ok", "Kurulum doğrulandı".to_string());
@@ -631,7 +629,7 @@ mod tests {
         let plan = build_dry_run_plan(&inventory, &items, &[sample_caddy_recipe()]);
 
         let mut levels = Vec::new();
-        execute_step(&FailingVerify, &plan, 0, |ev| levels.push(ev.level))
+        execute_step(&FailingVerify, &plan, 0, &CancelToken::default(), |ev| levels.push(ev.level))
             .await
             .unwrap();
         assert_eq!(levels.last().map(String::as_str), Some("warn"));

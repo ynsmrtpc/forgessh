@@ -1341,6 +1341,7 @@ mod tests {
             private_key_path: None,
             password: None,
             expected_host_key_fingerprint: None,
+            sudo_password: None,
         };
         let ctx = WebCallContext {
             server_id: "srv-aapanel".to_string(),

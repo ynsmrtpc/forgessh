@@ -11,7 +11,8 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-use crate::models::{ServerProfile, ServerType, SshAuthKind, VaultServerInput};
+use super::key_store::{KeyStore, NoKeychain, OsKeychain};
+use crate::models::{ServerProfile, ServerType, SshAuthKind, VaultServerInput, VaultStatus};
 use crate::ssh::transport::SshConnectionConfig;
 
 const VAULT_FILE_NAME: &str = "vault.enc";
@@ -25,6 +26,8 @@ const NONCE_LEN: usize = 12;
 struct VaultSecretRecord {
     #[serde(default)]
     aapanel_api_key: Option<String>,
+    #[serde(default)]
+    sudo_password: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -59,7 +62,9 @@ pub struct LocalVault {
     vault_dir: PathBuf,
     key: [u8; KEY_LEN],
     entries: Vec<VaultEntry>,
-    fallback_in_memory: bool,
+    key_in_keychain: bool,
+    /// Doluysa kasa açılamamıştır ve diske yazılmaz.
+    load_error: Option<String>,
 }
 
 impl LocalVault {
@@ -75,14 +80,17 @@ impl LocalVault {
 
         migrate_legacy_vault_if_needed(&legacy_dir, &vault_dir);
 
-        match Self::load_or_init_at(vault_dir.clone()) {
-            Ok(vault) => vault,
+        match Self::load_or_init_with_store(vault_dir.clone(), &OsKeychain) {
+            Ok(vault) => {
+                vault.remove_migrated_legacy_key(&legacy_dir);
+                vault
+            }
             Err(err) => {
                 if vault_dir != legacy_dir {
                     eprintln!(
                         "[ForgeSSH Vault] Tercih edilen kasa dizini yüklenemedi ({err}), eski dizin deneniyor."
                     );
-                    if let Ok(legacy_vault) = Self::load_or_init_at(legacy_dir.clone()) {
+                    if let Ok(legacy_vault) = Self::load_existing(&legacy_dir, &OsKeychain) {
                         return legacy_vault;
                     }
                 }
@@ -93,39 +101,109 @@ impl LocalVault {
                     vault_dir,
                     key,
                     entries: Vec::new(),
-                    fallback_in_memory: true,
+                    key_in_keychain: false,
+                    load_error: Some(err),
                 }
             }
         }
     }
 
-    /// Belirtilen dizinde kasayı yükler veya boş olarak başlatır.
+    /// Belirtilen dizinde, anahtarı dosyada tutarak kasayı yükler veya boş olarak başlatır.
     pub fn load_or_init_at(vault_dir: PathBuf) -> Result<Self, String> {
+        Self::load_or_init_with_store(vault_dir, &NoKeychain)
+    }
+
+    fn load_or_init_with_store(vault_dir: PathBuf, store: &dyn KeyStore) -> Result<Self, String> {
         fs::create_dir_all(&vault_dir)
             .map_err(|e| format!("Kasa dizini oluşturulamadı: {e}"))?;
 
-        let key_path = vault_dir.join(KEY_FILE_NAME);
-        let key = load_or_create_key(&key_path)?;
-        let vault_path = vault_dir.join(VAULT_FILE_NAME);
-
-        if vault_path.exists() {
-            let entries = read_and_decrypt_entries(&vault_path, &key)?;
-            return Ok(Self {
-                vault_dir,
-                key,
-                entries,
-                fallback_in_memory: false,
-            });
+        if vault_dir.join(VAULT_FILE_NAME).exists() {
+            return Self::load_existing(&vault_dir, store);
         }
 
-        let vault = Self {
+        let key_path = vault_dir.join(KEY_FILE_NAME);
+        let key = load_or_create_key(&key_path)?;
+        let mut vault = Self {
             vault_dir,
             key,
             entries: Vec::new(),
-            fallback_in_memory: false,
+            key_in_keychain: false,
+            load_error: None,
         };
         vault.persist()?;
+        vault.key_in_keychain = move_key_to_store(&key_path, &key, store);
         Ok(vault)
+    }
+
+    /// Var olan kasayı açar; anahtar dosyadaysa ve anahtarlık kullanılabiliyorsa oraya taşır.
+    fn load_existing(vault_dir: &Path, store: &dyn KeyStore) -> Result<Self, String> {
+        let vault_path = vault_dir.join(VAULT_FILE_NAME);
+        let key_path = vault_dir.join(KEY_FILE_NAME);
+        let fingerprint = read_envelope(&vault_path)?.key_fingerprint;
+
+        let file_key = match key_path.exists() {
+            true => Some(load_or_create_key(&key_path)?),
+            false => None,
+        };
+        let (key, key_in_keychain) = match file_key.filter(|k| key_fingerprint(k) == fingerprint) {
+            Some(key) => {
+                let entries = read_and_decrypt_entries(&vault_path, &key)?;
+                let moved = move_key_to_store(&key_path, &key, store);
+                return Ok(Self {
+                    vault_dir: vault_dir.to_path_buf(),
+                    key,
+                    entries,
+                    key_in_keychain: moved,
+                    load_error: None,
+                });
+            }
+            None => match store.get(&fingerprint) {
+                Ok(Some(raw)) => {
+                    let key: [u8; KEY_LEN] = raw
+                        .try_into()
+                        .map_err(|_| "Anahtarlıktaki kasa anahtarı bozuk.".to_string())?;
+                    (key, true)
+                }
+                Ok(None) => {
+                    return Err(
+                        "Kasa anahtarı bu cihazda bulunamadı. Kasa başka bir bilgisayardan kopyalanmış olabilir."
+                            .to_string(),
+                    )
+                }
+                Err(err) => {
+                    return Err(format!(
+                        "Kasa anahtarı işletim sistemi anahtarlığından okunamadı: {err}"
+                    ))
+                }
+            },
+        };
+
+        Ok(Self {
+            vault_dir: vault_dir.to_path_buf(),
+            key,
+            entries: read_and_decrypt_entries(&vault_path, &key)?,
+            key_in_keychain,
+            load_error: None,
+        })
+    }
+
+    /// Eski sürümden taşınan kasanın ilk dizininde kalan anahtar kopyasını, aynı anahtar artık
+    /// anahtarlıkta güvendeyse siler.
+    fn remove_migrated_legacy_key(&self, legacy_dir: &Path) {
+        let legacy_key = legacy_dir.join(KEY_FILE_NAME);
+        if self.key_in_keychain
+            && legacy_dir != self.vault_dir
+            && fs::read(&legacy_key).is_ok_and(|raw| raw == self.key)
+        {
+            let _ = fs::remove_file(&legacy_key);
+        }
+    }
+
+    pub fn status(&self) -> VaultStatus {
+        VaultStatus {
+            key_in_keychain: self.key_in_keychain,
+            load_error: self.load_error.clone(),
+        }
     }
 
     /// Kasadaki tüm sunucu profillerini (gizli kimlik bilgileri hariç) döner.
@@ -157,6 +235,7 @@ impl LocalVault {
             .map(|p| p.trim().to_string())
             .filter(|p| !p.is_empty());
         let provided_password = input.password.filter(|p| !p.is_empty());
+        let provided_sudo = input.sudo_password;
 
         let existing_id = input
             .id
@@ -226,8 +305,17 @@ impl LocalVault {
                 }
             }
 
+            if let Some(sudo) = provided_sudo {
+                entry.secrets.sudo_password = Some(sudo).filter(|p| !p.is_empty());
+            } else if host_changed {
+                // Kayıtlı sudo parolası başka bir sunucuya gönderilmesin.
+                entry.secrets.sudo_password = None;
+            }
+            entry.profile.sudo_password_configured = entry.secrets.sudo_password.is_some();
+
             entry.profile.clone()
         } else {
+            let sudo_password = provided_sudo.filter(|p| !p.is_empty());
             let new_id = Uuid::new_v4().to_string();
             let profile = ServerProfile {
                 id: new_id,
@@ -247,6 +335,7 @@ impl LocalVault {
                 aapanel_port: None,
                 aapanel_use_tls: None,
                 aapanel_api_configured: false,
+                sudo_password_configured: sudo_password.is_some(),
             };
 
             let (private_key_path, password) = match input.auth_kind {
@@ -258,7 +347,10 @@ impl LocalVault {
                 profile: profile.clone(),
                 private_key_path,
                 password,
-                secrets: VaultSecretRecord::default(),
+                secrets: VaultSecretRecord {
+                    sudo_password,
+                    ..VaultSecretRecord::default()
+                },
             });
             profile
         };
@@ -293,6 +385,16 @@ impl LocalVault {
             private_key_path: entry.private_key_path.clone(),
             password: entry.password.clone(),
             expected_host_key_fingerprint: entry.profile.ssh_host_key_fingerprint.clone(),
+            // Parolayla girişte sudo çoğunlukla aynı parolayı ister; ayrıca girilmişse o kullanılır.
+            sudo_password: entry
+                .secrets
+                .sudo_password
+                .clone()
+                .or_else(|| match entry.profile.auth_kind {
+                    SshAuthKind::Password => entry.password.clone(),
+                    SshAuthKind::KeyFile => None,
+                })
+                .filter(|_| entry.profile.username != "root"),
         })
     }
 
@@ -483,7 +585,7 @@ impl LocalVault {
     }
 
     fn persist(&self) -> Result<(), String> {
-        if self.fallback_in_memory {
+        if self.load_error.is_some() {
             return Err(
                 "Yerel kasa disk üzerinden yüklenemediği için kalıcı yazma devre dışı."
                     .to_string(),
@@ -604,11 +706,29 @@ fn load_or_create_key(key_path: &Path) -> Result<[u8; KEY_LEN], String> {
     Ok(key)
 }
 
-fn read_and_decrypt_entries(vault_path: &Path, key: &[u8; KEY_LEN]) -> Result<Vec<VaultEntry>, String> {
+/// Anahtarı anahtarlığa yazar ve dosyayı yalnızca geri okunan değer birebir aynıysa siler.
+/// Anahtarlık kullanılamıyorsa anahtar dosyada kalır.
+fn move_key_to_store(key_path: &Path, key: &[u8; KEY_LEN], store: &dyn KeyStore) -> bool {
+    let account = key_fingerprint(key);
+    if let Err(err) = store.set(&account, key) {
+        eprintln!("[ForgeSSH Vault] Anahtarlık kullanılamadı, anahtar dosyada kalıyor: {err}");
+        return false;
+    }
+    if !matches!(store.get(&account), Ok(Some(saved)) if saved == key) {
+        eprintln!("[ForgeSSH Vault] Anahtarlıktaki anahtar doğrulanamadı, anahtar dosyada kalıyor.");
+        return false;
+    }
+    fs::remove_file(key_path).is_ok()
+}
+
+fn read_envelope(vault_path: &Path) -> Result<EncryptedVaultEnvelope, String> {
     let raw = fs::read(vault_path)
         .map_err(|e| format!("Şifreli kasa dosyası okunamadı: {e}"))?;
-    let envelope: EncryptedVaultEnvelope = serde_json::from_slice(&raw)
-        .map_err(|e| format!("Şifreli kasa zarfı ayrıştırılamadı: {e}"))?;
+    serde_json::from_slice(&raw).map_err(|e| format!("Şifreli kasa zarfı ayrıştırılamadı: {e}"))
+}
+
+fn read_and_decrypt_entries(vault_path: &Path, key: &[u8; KEY_LEN]) -> Result<Vec<VaultEntry>, String> {
+    let envelope = read_envelope(vault_path)?;
 
     if envelope.version != 1 {
         return Err(format!("Desteklenmeyen kasa sürümü: {}", envelope.version));
@@ -755,6 +875,7 @@ mod tests {
                 server_type: ServerType::Auto,
                 private_key_path: None,
                 password: Some("CokGizliParola!42".to_string()),
+                sudo_password: None,
             })
             .expect("yeni sunucu kaydedilebilmeli");
 
@@ -804,6 +925,126 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
+    #[derive(Default)]
+    struct MemoryKeychain {
+        keys: std::cell::RefCell<std::collections::HashMap<String, Vec<u8>>>,
+        corrupts: bool,
+    }
+
+    impl KeyStore for MemoryKeychain {
+        fn get(&self, account: &str) -> Result<Option<Vec<u8>>, String> {
+            Ok(self.keys.borrow().get(account).cloned())
+        }
+        fn set(&self, account: &str, key: &[u8]) -> Result<(), String> {
+            let stored = if self.corrupts { vec![0] } else { key.to_vec() };
+            self.keys.borrow_mut().insert(account.to_string(), stored);
+            Ok(())
+        }
+    }
+
+    fn sudo_input(id: Option<String>, host: &str, sudo: Option<&str>) -> VaultServerInput {
+        VaultServerInput {
+            id,
+            name: "s".to_string(),
+            host: host.to_string(),
+            port: 22,
+            username: "ops".to_string(),
+            auth_kind: SshAuthKind::KeyFile,
+            server_type: ServerType::Linux,
+            private_key_path: Some("~/.ssh/id".to_string()),
+            password: None,
+            sudo_password: sudo.map(str::to_string),
+        }
+    }
+
+    #[test]
+    fn existing_key_file_moves_to_keychain_without_losing_servers() {
+        let dir = temp_vault_dir("keychain");
+        let mut old = LocalVault::load_or_init_at(dir.clone()).unwrap();
+        old.save_server(sudo_input(None, "10.0.0.1", None)).unwrap();
+        assert!(dir.join(KEY_FILE_NAME).exists());
+
+        let store = MemoryKeychain::default();
+        for _ in 0..2 {
+            let vault = LocalVault::load_or_init_with_store(dir.clone(), &store).unwrap();
+            assert_eq!(vault.list_profiles().len(), 1);
+            assert!(vault.status().key_in_keychain);
+            assert!(!dir.join(KEY_FILE_NAME).exists());
+        }
+
+        // Klasör başka bir cihaza kopyalanırsa (anahtarlık boş) açılmaz, yeni anahtar da üretilmez.
+        assert!(LocalVault::load_or_init_with_store(dir.clone(), &MemoryKeychain::default()).is_err());
+        assert!(!dir.join(KEY_FILE_NAME).exists());
+
+        // Eski sürüme dönülüp yabancı bir anahtar dosyası oluşsa bile kasa anahtarlıktan açılır.
+        fs::write(dir.join(KEY_FILE_NAME), [7u8; KEY_LEN]).unwrap();
+        let vault = LocalVault::load_or_init_with_store(dir.clone(), &store).unwrap();
+        assert_eq!(vault.list_profiles().len(), 1);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    #[ignore = "gerçek işletim sistemi anahtarlığına yazar ve kaydını siler"]
+    fn real_os_keychain_round_trip() {
+        let dir = temp_vault_dir("oskeychain");
+        let mut old = LocalVault::load_or_init_at(dir.clone()).unwrap();
+        old.save_server(sudo_input(None, "10.0.0.1", Some("gizli"))).unwrap();
+        let account = key_fingerprint(&old.key);
+
+        let results: Vec<_> = (0..2)
+            .map(|_| {
+                LocalVault::load_or_init_with_store(dir.clone(), &OsKeychain)
+                    .map(|v| (v.list_profiles().len(), v.status().key_in_keychain))
+            })
+            .collect();
+        let key_file_left = dir.join(KEY_FILE_NAME).exists();
+        let _ = fs::remove_dir_all(&dir);
+        keyring::Entry::new("com.forgessh.desktop", &account)
+            .and_then(|entry| entry.delete_credential())
+            .unwrap();
+
+        assert_eq!(results, [Ok((1, true)), Ok((1, true))]);
+        assert!(!key_file_left);
+    }
+
+    #[test]
+    fn key_file_is_kept_when_keychain_cannot_be_trusted() {
+        let dir = temp_vault_dir("badkeychain");
+        let store = MemoryKeychain {
+            corrupts: true,
+            ..Default::default()
+        };
+        for _ in 0..2 {
+            let vault = LocalVault::load_or_init_with_store(dir.clone(), &store).unwrap();
+            assert!(!vault.status().key_in_keychain);
+            assert!(dir.join(KEY_FILE_NAME).exists());
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sudo_password_is_kept_cleared_and_never_sent_to_another_host() {
+        let dir = temp_vault_dir("sudo");
+        let mut vault = LocalVault::load_or_init_at(dir.clone()).unwrap();
+        let id = vault
+            .save_server(sudo_input(None, "10.0.0.1", Some("gizli")))
+            .unwrap()
+            .id;
+        let sudo = |v: &LocalVault| v.get_connection_config(&id).unwrap().sudo_password;
+        assert_eq!(sudo(&vault).as_deref(), Some("gizli"));
+        assert!(!serde_json::to_string(&vault.list_profiles()).unwrap().contains("gizli"));
+
+        vault.save_server(sudo_input(Some(id.clone()), "10.0.0.1", None)).unwrap();
+        assert_eq!(sudo(&vault).as_deref(), Some("gizli"));
+        vault.save_server(sudo_input(Some(id.clone()), "10.0.0.2", None)).unwrap();
+        assert_eq!(sudo(&vault), None);
+        vault.save_server(sudo_input(Some(id.clone()), "10.0.0.2", Some("yeni"))).unwrap();
+        let cleared = vault.save_server(sudo_input(Some(id.clone()), "10.0.0.2", Some(""))).unwrap();
+        assert!(!cleared.sudo_password_configured);
+        assert_eq!(sudo(&vault), None);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn wrong_key_fails_decryption() {
         let dir = temp_vault_dir("wrongkey");
@@ -836,6 +1077,7 @@ mod tests {
                 server_type: ServerType::Auto,
                 private_key_path: None,
                 password: Some("SuperSecret!99".to_string()),
+                sudo_password: None,
             })
             .expect("sunucu eski kasaya kaydedilebilmeli");
 
@@ -889,6 +1131,7 @@ mod tests {
                 server_type: ServerType::Auto,
                 private_key_path: None,
                 password: Some("TermuxPass!1".to_string()),
+                sudo_password: None,
             })
             .expect("ilk kayıt başarılı olmalı");
 
@@ -903,6 +1146,7 @@ mod tests {
                 server_type: ServerType::Termux,
                 private_key_path: None,
                 password: None,
+                sudo_password: None,
             })
             .expect("düzenleme başarılı olmalı");
 
@@ -926,6 +1170,7 @@ mod tests {
                 server_type: ServerType::Auto,
                 private_key_path: None,
                 password: Some(String::new()),
+                sudo_password: None,
             })
             .expect("Auto dönüşü başarılı olmalı");
         assert!(!reverted.is_termux);
@@ -952,6 +1197,7 @@ mod tests {
                 server_type: ServerType::Linux,
                 private_key_path: None,
                 password: Some("ssh-pass".to_string()),
+                sudo_password: None,
             })
             .expect("sunucu kaydedilmeli");
 

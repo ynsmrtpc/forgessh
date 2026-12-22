@@ -60,6 +60,7 @@ export interface ServerProfile {
   aapanelPort?: number | null;
   aapanelUseTls?: boolean | null;
   aapanelApiConfigured?: boolean;
+  sudoPasswordConfigured?: boolean;
 }
 
 export interface VaultServerInput {
@@ -72,6 +73,31 @@ export interface VaultServerInput {
   serverType?: ServerType;
   privateKeyPath?: string;
   password?: string;
+  /** Verilmezse kayıtlı parola korunur; boş metin kayıtlı parolayı siler. */
+  sudoPassword?: string;
+}
+
+export interface VaultStatus {
+  keyInKeychain: boolean;
+  loadError: string | null;
+}
+
+export interface UpgradablePackage {
+  name: string;
+  currentVersion: string | null;
+  newVersion: string;
+  security: boolean;
+}
+
+export interface UpdateStatus {
+  supported: boolean;
+  packages: UpgradablePackage[];
+  /** Unix saniyesi */
+  listsRefreshedAt: number | null;
+  automaticUpdates: boolean;
+  rebootRequired: boolean;
+  rebootPackages: string[];
+  upgradeCommands: string[];
 }
 
 export interface ListeningPort {
@@ -171,7 +197,7 @@ export interface InstallLogEvent {
   stepIndex: number;
   totalSteps: number;
   itemName: string;
-  level: "info" | "ok" | "warn" | "err" | string;
+  level: "info" | "ok" | "warn" | "err" | "cancelled" | string;
   line: string;
   timestamp: string;
 }

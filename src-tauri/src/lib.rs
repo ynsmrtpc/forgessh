@@ -11,6 +11,7 @@ pub mod ssh;
 pub mod systemd;
 pub mod termux;
 pub mod updater;
+pub mod updates;
 pub mod vault;
 pub mod webstack;
 
@@ -27,13 +28,14 @@ use crate::models::{
     DryRunPlan, HardeningConfig, InstallLogEvent, QueuePlanItem, RecipeSpec, RemoteDirListing,
     RemoteFileContent, ServerInventory, ServerProfile, ServerType, SystemdOverview,
     TermuxActionResult, TermuxDeviceStatus, TermuxServiceLogResult, TermuxServicesResponse,
-    VaultServerInput, WebActionResult, WebDbCreateInput, WebSiteConfigResult, WebSiteCreateInput,
+    UpdateStatus, VaultServerInput, VaultStatus, WebActionResult, WebDbCreateInput, WebSiteConfigResult, WebSiteCreateInput,
     WebStackOverview,
 };
 use crate::ssh::mock::MockSshTransport;
 use crate::ssh::pty::PtyManager;
 use crate::ssh::russh_client::RusshTransport;
-use crate::ssh::transport::{SshConnectionConfig, SshTransport};
+use crate::ssh::sudo::uses_sudo;
+use crate::ssh::transport::{CancelLevel, CancelToken, SshConnectionConfig, SshTransport};
 use crate::vault::store::LocalVault;
 
 /// Uygulama genelinde paylaşılan kasa, envanter önbelleği, mock modu ve PTY yöneticisi durumu.
@@ -43,6 +45,9 @@ pub struct AppState {
     pub mock_mode: AtomicBool,
     pub pty_manager: PtyManager,
     pub resource_dir: Option<PathBuf>,
+    pub queue_cancel: CancelToken,
+    /// Aynı anda tek kuyruk çalışır; kilit çalışma boyunca tutulur.
+    pub queue_lock: tokio::sync::Mutex<()>,
 }
 
 impl Default for AppState {
@@ -65,6 +70,8 @@ impl AppState {
             mock_mode: AtomicBool::new(mock_mode),
             pty_manager: PtyManager::new(),
             resource_dir: None,
+            queue_cancel: CancelToken::default(),
+            queue_lock: tokio::sync::Mutex::new(()),
         }
     }
 
@@ -76,6 +83,8 @@ impl AppState {
             mock_mode: AtomicBool::new(resolve_initial_mock_mode()),
             pty_manager: PtyManager::new(),
             resource_dir,
+            queue_cancel: CancelToken::default(),
+            queue_lock: tokio::sync::Mutex::new(()),
         }
     }
 }
@@ -342,6 +351,30 @@ async fn verify_ssh_login(config: &SshConnectionConfig, is_mock: bool) -> Result
     ))
 }
 
+/// Plan sudo gerektiriyorsa, ilk komuttan önce kullanılabildiğini denetler.
+async fn check_sudo(transport: &dyn SshTransport, plan: &DryRunPlan) -> Result<(), String> {
+    let needed = plan
+        .steps
+        .iter()
+        .flat_map(|step| &step.commands)
+        .any(|cmd| uses_sudo(cmd));
+    if !needed {
+        return Ok(());
+    }
+    let out = transport
+        .exec("sudo -n true")
+        .await
+        .map_err(|e| e.to_string())?;
+    match out.exit_code {
+        0 => Ok(()),
+        127 => Err("Sunucuda sudo kurulu değil. Terminalde root olarak 'apt-get install sudo' çalıştırıp yeniden deneyin.".to_string()),
+        _ => Err(format!(
+            "Bu kullanıcı sudo için parola istiyor veya sudo yetkisi yok ({}). Kasa sayfasından sunucuyu düzenleyip sudo parolasını girin.",
+            out.stderr.trim()
+        )),
+    }
+}
+
 async fn execute_queue_with_state<F>(
     state: &AppState,
     server_id: &str,
@@ -351,6 +384,13 @@ async fn execute_queue_with_state<F>(
 where
     F: FnMut(InstallLogEvent) + Send,
 {
+    let _running = state
+        .queue_lock
+        .try_lock()
+        .map_err(|_| "Başka bir kurulum kuyruğu zaten çalışıyor.".to_string())?;
+    let cancel = &state.queue_cancel;
+    cancel.reset();
+
     let recipes = recipes::load_all_recipes_from(state.resource_dir.as_deref())?;
     let inventory = get_or_discover_inventory(state, server_id).await?;
     let incompatible = planner::find_incompatible_termux_items(&inventory, &items, &recipes);
@@ -387,8 +427,13 @@ where
         return Err(err);
     }
 
+    if let Err(err) = check_sudo(transport.as_ref(), &plan).await {
+        let _ = transport.disconnect().await;
+        return Err(err);
+    }
+
     for step_index in 0..plan.steps.len() {
-        let mut step_res = planner::execute_step(transport.as_ref(), &plan, step_index, &mut on_log)
+        let mut step_res = planner::execute_step(transport.as_ref(), &plan, step_index, cancel, &mut on_log)
             .await
             .map_err(|e| e.to_string());
 
@@ -565,6 +610,37 @@ async fn execute_queue_plan(
         let _ = app.emit("install-log", event);
     })
     .await
+}
+
+/// `force` verilmezse çalışan komut bitince, verilirse komut sonlandırılarak durur.
+#[tauri::command]
+fn cancel_queue(state: State<'_, AppState>, force: bool) {
+    state.queue_cancel.request(if force {
+        CancelLevel::Now
+    } else {
+        CancelLevel::AfterCommand
+    });
+}
+
+#[tauri::command]
+fn vault_status(state: State<'_, AppState>) -> Result<VaultStatus, String> {
+    Ok(state
+        .vault
+        .lock()
+        .map_err(|e| format!("Kasa kilidi hatası: {e}"))?
+        .status())
+}
+
+#[tauri::command]
+async fn get_update_status(
+    state: State<'_, AppState>,
+    server_id: String,
+    refresh: bool,
+) -> Result<UpdateStatus, String> {
+    let mut transport = connect_transport_for_server(&state, &server_id).await?;
+    let res = updates::fetch_update_status(transport.as_ref(), refresh).await;
+    let _ = transport.disconnect().await;
+    res
 }
 
 #[tauri::command]
@@ -1297,6 +1373,9 @@ pub fn run() {
             load_recipes,
             build_dry_run_plan,
             execute_queue_plan,
+            cancel_queue,
+            vault_status,
+            get_update_status,
             generate_hardening_steps,
             analyze_logs,
             pty_open,
@@ -1373,6 +1452,7 @@ mod tests {
                 server_type: ServerType::Auto,
                 private_key_path: Some("~/.ssh/id_ed25519".to_string()),
                 password: None,
+                sudo_password: None,
             })
             .expect("test sunucusu kaydedilebilmeli")
     }
@@ -1504,6 +1584,102 @@ mod tests {
         let _ = fs::remove_dir_all(dir);
     }
 
+    /// Parola isteyen sudo, anlık çıktı ve zorla durdurma; sunucu bilgisi `FORGESSH_E2E_SERVER` ile verilir.
+    #[tokio::test]
+    #[ignore = "gerçek SSH sunucusu gerektirir"]
+    async fn e2e_sudo_streaming_and_cancel() {
+        use std::time::{Duration, Instant};
+
+        let (state, dir) = temp_test_state(false);
+        let input: VaultServerInput =
+            serde_json::from_str(&std::env::var("FORGESSH_E2E_SERVER").unwrap()).unwrap();
+        let server = state.vault.lock().unwrap().save_server(input).unwrap();
+        let mut config = state.vault.lock().unwrap().get_connection_config(&server.id).unwrap();
+        let mut ssh = RusshTransport::new();
+        ssh.connect(&config).await.unwrap();
+
+        let piped = ssh
+            .exec("printf 'veri' | sudo tee /root/fs-test >/dev/null; sudo -n sh -c 'id -u; cat /root/fs-test; env' ; exit 7")
+            .await
+            .unwrap();
+        assert!(piped.stdout.starts_with("0\nveri"), "{piped:?}");
+        assert_eq!(piped.exit_code, 7);
+        let password = config.sudo_password.clone().unwrap();
+        assert!(!piped.stdout.contains(&password));
+        let leftovers = ssh.exec("ls -A ~ | grep -c askpass").await.unwrap();
+        assert_eq!(leftovers.stdout.trim(), "0");
+
+        let start = Instant::now();
+        let mut first_line_at = None;
+        let cancel = CancelToken::default();
+        let code = ssh
+            .exec_streaming(
+                "echo bir; sudo sleep 2; echo iki",
+                &mut |_, _| {
+                    first_line_at.get_or_insert(start.elapsed());
+                },
+                &cancel,
+            )
+            .await
+            .unwrap();
+        assert_eq!(code, 0);
+        assert!(first_line_at.unwrap() < Duration::from_millis(1500));
+        assert!(start.elapsed() >= Duration::from_secs(2));
+
+        for command in [
+            "sleep 4242",
+            "sudo sleep 4242",
+            "sudo sh -c 'sleep 4242; sleep 4242'",
+            "echo x | sudo sh -c 'cat; sleep 4242'",
+        ] {
+            let cancel = CancelToken::default();
+            let trigger = cancel.clone();
+            tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                trigger.request(CancelLevel::Now);
+            });
+            let start = Instant::now();
+            let res = ssh.exec_streaming(command, &mut |_, _| {}, &cancel).await;
+            assert!(matches!(res, Err(crate::ssh::transport::SshError::Cancelled)), "{command}: {res:?}");
+            let left = ssh.exec("pgrep -fc '[s]leep 4242'").await.unwrap();
+            println!("{command}: {:?}, kalan süreç {}", start.elapsed(), left.stdout.trim());
+            assert_eq!(left.stdout.trim(), "0", "{command}");
+        }
+
+        println!("{:?}", updates::fetch_update_status(&ssh, true).await.map(|s| (s.packages.len(), s)));
+
+        config.sudo_password = Some("yanlis".to_string());
+        ssh.connect(&config).await.unwrap();
+        let start = Instant::now();
+        assert!(ssh.exec("sudo id").await.unwrap_err().to_string().contains("Sudo kullanılamadı"));
+        assert!(ssh.exec("sudo id").await.is_err());
+        println!("yanlış parola: {:?}", start.elapsed());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn cancel_request_stops_queue_before_next_command() {
+        let (state, dir) = temp_test_state(true);
+        let server = save_test_server(&state);
+        let mut item = hardening_item(
+            vec!["sudo systemctl bir".to_string(), "sudo systemctl iki".to_string()],
+            None,
+        );
+        item.id = "ozel".to_string();
+
+        let cancel = state.queue_cancel.clone();
+        let mut lines = Vec::new();
+        let err = execute_queue_with_state(&state, &server.id, vec![item], |ev| {
+            cancel.request(CancelLevel::AfterCommand);
+            lines.push(ev.line);
+        })
+        .await
+        .expect_err("iptal edilen kuyruk hata dönmeli");
+        assert_eq!(err, crate::ssh::transport::SshError::Cancelled.to_string());
+        assert!(!lines.iter().any(|l| l.contains("iki")));
+        let _ = fs::remove_dir_all(dir);
+    }
+
     #[tokio::test]
     async fn mock_pty_session_lifecycle_works() {
         let (state, dir) = temp_test_state(true);
@@ -1566,6 +1742,7 @@ mod tests {
                 server_type: ServerType::Termux,
                 private_key_path: None,
                 password: Some("secret".to_string()),
+                sudo_password: None,
             })
             .expect("termux sunucu kaydedilebilmeli");
 
@@ -1651,6 +1828,7 @@ mod tests {
                 server_type: ServerType::Linux,
                 private_key_path: None,
                 password: Some("pw".to_string()),
+                sudo_password: None,
             })
             .unwrap();
         let termux_srv = state
@@ -1667,6 +1845,7 @@ mod tests {
                 server_type: ServerType::Termux,
                 private_key_path: None,
                 password: Some("pw".to_string()),
+                sudo_password: None,
             })
             .unwrap();
 

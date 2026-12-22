@@ -31,7 +31,9 @@ import type {
   TermuxServiceAction,
   TermuxServiceLogResult,
   TermuxServicesResponse,
+  UpdateStatus,
   VaultServerInput,
+  VaultStatus,
   WebActionResult,
   WebDbCreateInput,
   WebProviderKind,
@@ -141,6 +143,23 @@ export async function ipcExecuteQueuePlan(
     serverId,
     items: items.map(toQueuePlanItem),
   });
+}
+
+export async function ipcCancelQueue(force: boolean): Promise<void> {
+  if (!isTauriRuntime()) return;
+  return invoke<void>("cancel_queue", { force });
+}
+
+export async function ipcVaultStatus(): Promise<VaultStatus | null> {
+  if (!isTauriRuntime()) return null;
+  return invoke<VaultStatus>("vault_status");
+}
+
+export async function ipcGetUpdateStatus(
+  serverId: string,
+  refresh: boolean
+): Promise<UpdateStatus> {
+  return invoke<UpdateStatus>("get_update_status", { serverId, refresh });
 }
 
 export async function ipcListenInstallLogs(

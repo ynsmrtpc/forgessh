@@ -12,7 +12,7 @@ detect_cmd: "command -v node >/dev/null 2>&1 && command -v git >/dev/null 2>&1 &
 install_steps:
   - "sudo apt-get update -qq"
   - "sudo DEBIAN_FRONTEND=noninteractive apt-get install -y ca-certificates curl gnupg git"
-  - "curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -"
+  - "curl -fsSL https://deb.nodesource.com/setup_22.x | sudo bash -"
   - "sudo DEBIAN_FRONTEND=noninteractive apt-get install -y nodejs"
 verify_cmd: "node -v && npm -v && git --version"
 rollback_cmd: "sudo apt-get purge -y nodejs git && sudo apt-get autoremove -y"
