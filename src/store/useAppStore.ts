@@ -432,7 +432,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       ),
     }));
   },
-  appVersion: "0.2.1",
+  appVersion: "0.3.0",
   updateCheck: null,
   checkingUpdate: false,
   updateError: null,
