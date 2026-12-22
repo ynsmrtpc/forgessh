@@ -107,6 +107,20 @@ export async function ipcLoadRecipes(): Promise<RecipeSpec[]> {
   return invoke<RecipeSpec[]>("load_recipes");
 }
 
+function toQueuePlanItem(i: QueueItem) {
+  return {
+    id: i.id,
+    recipeId: i.recipeId,
+    name: i.name,
+    ports: i.ports,
+    portOverrides: i.portOverrides ?? {},
+    customSteps: i.customSteps ?? null,
+    injectedBySystem: Boolean(i.injectedBySystem),
+    reason: i.reason ?? null,
+    sshPortAfter: i.sshPortAfter ?? null,
+  };
+}
+
 export async function ipcBuildDryRunPlan(
   serverId: string,
   items: QueueItem[]
@@ -114,16 +128,7 @@ export async function ipcBuildDryRunPlan(
   if (!isTauriRuntime()) return null;
   return invoke<DryRunPlan>("build_dry_run_plan", {
     serverId,
-    items: items.map((i) => ({
-      id: i.id,
-      recipeId: i.recipeId,
-      name: i.name,
-      ports: i.ports,
-      portOverrides: i.portOverrides ?? {},
-      customSteps: i.customSteps ?? null,
-      injectedBySystem: Boolean(i.injectedBySystem),
-      reason: i.reason ?? null,
-    })),
+    items: items.map(toQueuePlanItem),
   });
 }
 
@@ -134,16 +139,7 @@ export async function ipcExecuteQueuePlan(
   if (!isTauriRuntime()) return null;
   return invoke<ServerInventory>("execute_queue_plan", {
     serverId,
-    items: items.map((i) => ({
-      id: i.id,
-      recipeId: i.recipeId,
-      name: i.name,
-      ports: i.ports,
-      portOverrides: i.portOverrides ?? {},
-      customSteps: i.customSteps ?? null,
-      injectedBySystem: Boolean(i.injectedBySystem),
-      reason: i.reason ?? null,
-    })),
+    items: items.map(toQueuePlanItem),
   });
 }
 

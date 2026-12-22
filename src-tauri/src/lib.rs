@@ -33,7 +33,7 @@ use crate::models::{
 use crate::ssh::mock::MockSshTransport;
 use crate::ssh::pty::PtyManager;
 use crate::ssh::russh_client::RusshTransport;
-use crate::ssh::transport::SshTransport;
+use crate::ssh::transport::{SshConnectionConfig, SshTransport};
 use crate::vault::store::LocalVault;
 
 /// Uygulama genelinde paylaşılan kasa, envanter önbelleği, mock modu ve PTY yöneticisi durumu.
@@ -260,14 +260,96 @@ async fn get_or_discover_inventory(state: &AppState, server_id: &str) -> Result<
     discover_with_state(state, server_id).await
 }
 
+/// Zırhlama adımından sonra yeni ayarlarla ayrı bir SSH oturumu açmayı dener.
+/// Giriş başarılıysa zamanlanmış geri almayı iptal edip yeni portu kasaya yazar; değilse eski ayarlara döner.
+async fn settle_ssh_guard(
+    state: &AppState,
+    server_id: &str,
+    config: &SshConnectionConfig,
+    transport: &dyn SshTransport,
+    step_res: Result<(), String>,
+    new_port: Option<u16>,
+    log: &mut (dyn FnMut(&str, String) + Send),
+) -> Result<(), String> {
+    let mut login_config = config.clone();
+    login_config.port = new_port.unwrap_or(config.port);
+
+    let outcome = match step_res {
+        Err(err) => Err(err),
+        Ok(()) => {
+            log(
+                "info",
+                format!("Yeni ayarlarla giriş deneniyor (port {})", login_config.port),
+            );
+            verify_ssh_login(&login_config, state.mock_mode.load(Ordering::Relaxed)).await
+        }
+    };
+
+    let failure = match outcome {
+        Ok(()) => {
+            let confirmed = transport
+                .exec(hardening::GUARD_CONFIRM_CMD)
+                .await
+                .is_ok_and(|out| out.exit_code == 0);
+            if confirmed {
+                if login_config.port != config.port {
+                    state
+                        .vault
+                        .lock()
+                        .map_err(|e| format!("Kasa kilidi hatası: {e}"))?
+                        .set_server_port(server_id, login_config.port)?;
+                }
+                log("ok", "Yeni ayarlarla giriş doğrulandı, ayarlar kalıcı".to_string());
+                return Ok(());
+            }
+            "Yeni ayarlar onaylanamadı (geri alma süresi dolmuş olabilir)".to_string()
+        }
+        Err(err) => err,
+    };
+
+    let rolled_back = transport
+        .exec(hardening::GUARD_ROLLBACK_CMD)
+        .await
+        .is_ok_and(|out| out.exit_code == 0);
+    let message = if rolled_back {
+        format!("{failure}. SSH ve güvenlik duvarı ayarları eski haline döndürüldü.")
+    } else {
+        format!("{failure}. Eski ayarlar hemen geri yüklenemedi; koruma kurulduysa sunucu en geç 5 dakika içinde kendiliğinden geri dönecek.")
+    };
+    log("err", message.clone());
+    Err(message)
+}
+
+async fn verify_ssh_login(config: &SshConnectionConfig, is_mock: bool) -> Result<(), String> {
+    const ATTEMPTS: usize = 3;
+    let mut last_error = String::new();
+    for attempt in 1..=ATTEMPTS {
+        let mut probe = make_transport(is_mock);
+        match probe.connect(config).await {
+            Ok(()) => {
+                let _ = probe.disconnect().await;
+                return Ok(());
+            }
+            Err(err) => last_error = err.to_string(),
+        }
+        if attempt < ATTEMPTS {
+            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+        }
+    }
+    Err(format!(
+        "Port {} üzerinden yeni oturum açılamadı ({last_error}). Sağlayıcınızın güvenlik duvarı bu portu engelliyor olabilir",
+        config.port
+    ))
+}
+
 async fn execute_queue_with_state<F>(
     state: &AppState,
     server_id: &str,
     items: Vec<QueuePlanItem>,
-    on_log: F,
+    mut on_log: F,
 ) -> Result<ServerInventory, String>
 where
-    F: FnMut(InstallLogEvent),
+    F: FnMut(InstallLogEvent) + Send,
 {
     let recipes = recipes::load_all_recipes_from(state.resource_dir.as_deref())?;
     let inventory = get_or_discover_inventory(state, server_id).await?;
@@ -278,7 +360,7 @@ where
             incompatible.join(", ")
         ));
     }
-    let plan = planner::build_dry_run_plan(&inventory, &items, &recipes);
+    let mut plan = planner::build_dry_run_plan(&inventory, &items, &recipes);
 
     let config = {
         let vault = state
@@ -288,6 +370,12 @@ where
         vault.get_connection_config(server_id)?
     };
     let is_mock = state.mock_mode.load(Ordering::Relaxed);
+    if is_mock {
+        // Mock sunucu kurulumları hatırlamadığı için doğrulama komutları anlamlı sonuç vermez.
+        for step in &mut plan.steps {
+            step.verify_cmd = None;
+        }
+    }
     let mut transport = make_transport(is_mock);
 
     transport
@@ -299,10 +387,44 @@ where
         return Err(err);
     }
 
-    let exec_res = planner::execute_plan(transport.as_ref(), &plan, on_log).await;
-    if let Err(err) = exec_res {
-        let _ = transport.disconnect().await;
-        return Err(err.to_string());
+    for step_index in 0..plan.steps.len() {
+        let mut step_res = planner::execute_step(transport.as_ref(), &plan, step_index, &mut on_log)
+            .await
+            .map_err(|e| e.to_string());
+
+        let item_id = &plan.steps[step_index].item_id;
+        if item_id == hardening::DAY0_RECIPE_ID {
+            let new_port = items
+                .iter()
+                .find(|item| &item.id == item_id)
+                .and_then(|item| item.ssh_port_after);
+            let mut log = |level: &str, line: String| {
+                planner::emit_log(
+                    &mut on_log,
+                    server_id,
+                    step_index,
+                    plan.steps.len(),
+                    &plan.steps[step_index].item_name,
+                    level,
+                    line,
+                )
+            };
+            step_res = settle_ssh_guard(
+                state,
+                server_id,
+                &config,
+                transport.as_ref(),
+                step_res,
+                new_port,
+                &mut log,
+            )
+            .await;
+        }
+
+        if let Err(err) = step_res {
+            let _ = transport.disconnect().await;
+            return Err(err);
+        }
     }
 
     let scan_result = discovery::scanner::scan_server(
@@ -452,13 +574,17 @@ fn generate_hardening_steps(
     server_id: Option<String>,
     server_type: Option<ServerType>,
 ) -> Result<Vec<String>, String> {
-    let resolved_is_termux = if let Some(ref sid) = server_id {
-        is_server_termux(&state, sid)?
-    } else {
-        false
+    let sid = server_id.ok_or("Zırhlama planı için önce bir sunucu seçin.")?;
+    let resolved_is_termux = is_server_termux(&state, &sid)?;
+    let context = {
+        let vault = state
+            .vault
+            .lock()
+            .map_err(|e| format!("Kasa kilidi hatası: {e}"))?;
+        hardening::HardeningContext::from_connection(&vault.get_connection_config(&sid)?)
     };
     let resolved_type = server_type.unwrap_or(ServerType::Auto);
-    hardening::generate_hardening_steps_for_type(&config, resolved_type, resolved_is_termux)
+    hardening::generate_hardening_steps_for_type(&config, context, resolved_type, resolved_is_termux)
 }
 
 #[tauri::command]
@@ -1287,6 +1413,7 @@ mod tests {
             custom_steps: None,
             injected_by_system: false,
             reason: None,
+            ssh_port_after: None,
         }];
         let plan = planner::build_dry_run_plan(&inventory, &items, &recipes);
         assert!(!plan.steps.is_empty());
@@ -1303,6 +1430,77 @@ mod tests {
         let prod = profiles.iter().find(|p| p.id == server.id).unwrap();
         assert!(prod.connected);
 
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    fn hardening_item(steps: Vec<String>, port: Option<u16>) -> QueuePlanItem {
+        QueuePlanItem {
+            id: hardening::DAY0_RECIPE_ID.to_string(),
+            recipe_id: hardening::DAY0_RECIPE_ID.to_string(),
+            name: "İlk Gün Zırhlama".to_string(),
+            ports: vec![],
+            port_overrides: HashMap::new(),
+            custom_steps: Some(steps),
+            injected_by_system: false,
+            reason: None,
+            ssh_port_after: port,
+        }
+    }
+
+    #[tokio::test]
+    async fn hardening_updates_vault_port_only_after_success() {
+        let (state, dir) = temp_test_state(true);
+        let server = save_test_server(&state);
+        let saved_port = || state.vault.lock().unwrap().get_connection_config(&server.id).unwrap().port;
+        let original = saved_port();
+
+        let failing = hardening_item(vec!["bilinmeyen-komut".to_string()], Some(2222));
+        execute_queue_with_state(&state, &server.id, vec![failing], |_| {})
+            .await
+            .expect_err("başarısız zırhlama hata dönmeli");
+        assert_eq!(saved_port(), original);
+
+        let passing = hardening_item(vec!["sudo systemctl daemon-reload".to_string()], Some(2222));
+        execute_queue_with_state(&state, &server.id, vec![passing], |_| {})
+            .await
+            .expect("zırhlama başarılı olmalı");
+        assert_eq!(saved_port(), 2222);
+
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    /// Gerçek bir sunucuda kuyruğu çalıştırır. Örnek:
+    /// `FORGESSH_E2E_SERVER='{"name":..}' FORGESSH_E2E_ITEMS='[..]' cargo test e2e -- --ignored --nocapture`
+    /// `FORGESSH_E2E_HARDENING` verilirse ilk sıraya üretilen zırhlama planı eklenir.
+    #[tokio::test]
+    #[ignore = "gerçek SSH sunucusu gerektirir"]
+    async fn e2e_queue_on_real_server() {
+        let env = |key: &str| std::env::var(key).ok().filter(|v| !v.is_empty());
+        let (state, dir) = temp_test_state(false);
+        let input: VaultServerInput =
+            serde_json::from_str(&env("FORGESSH_E2E_SERVER").expect("FORGESSH_E2E_SERVER")).unwrap();
+        let server = state.vault.lock().unwrap().save_server(input).unwrap();
+        let mut items: Vec<QueuePlanItem> = env("FORGESSH_E2E_ITEMS")
+            .map(|raw| serde_json::from_str(&raw).unwrap())
+            .unwrap_or_default();
+        if let Some(raw) = env("FORGESSH_E2E_HARDENING") {
+            let config: HardeningConfig = serde_json::from_str(&raw).unwrap();
+            let conn = state.vault.lock().unwrap().get_connection_config(&server.id).unwrap();
+            let steps = hardening::generate_hardening_steps(
+                &config,
+                hardening::HardeningContext::from_connection(&conn),
+            )
+            .expect("zırhlama planı üretilmeli");
+            items.insert(0, hardening_item(steps, config.custom_ssh_port));
+        }
+
+        let result = execute_queue_with_state(&state, &server.id, items, |ev| {
+            println!("[{}] {}: {}", ev.level, ev.item_name, ev.line)
+        })
+        .await;
+        let port = state.vault.lock().unwrap().get_connection_config(&server.id).unwrap().port;
+        println!("E2E_PORT={port}");
+        println!("E2E_RESULT={:?}", result.map(|inv| (inv.cpu_usage_pct, inv.installed_software.len())));
         let _ = fs::remove_dir_all(dir);
     }
 
@@ -1390,6 +1588,7 @@ mod tests {
             custom_steps: None,
             injected_by_system: false,
             reason: None,
+            ssh_port_after: None,
         }];
         let err = execute_queue_with_state(&state, &termux_srv.id, caddy_item, |_| {})
             .await

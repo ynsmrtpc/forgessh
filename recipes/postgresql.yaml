@@ -14,5 +14,6 @@ install_steps:
   - "sudo apt-get update -qq"
   - "sudo DEBIAN_FRONTEND=noninteractive apt-get install -y postgresql postgresql-contrib"
   - "sudo systemctl enable --now postgresql"
-verify_cmd: "sudo -u postgres psql -c 'SELECT version();' >/dev/null && sudo systemctl is-active postgresql"
+  - "[ {{port:5432}} = 5432 ] || { sudo pg_conftool \"$(ls /etc/postgresql | sort -V | tail -n 1)\" main set port {{port:5432}} && sudo systemctl restart postgresql; }"
+verify_cmd: "sudo -u postgres psql -p {{port:5432}} -c 'SELECT version();' >/dev/null && sudo systemctl is-active postgresql"
 rollback_cmd: "sudo systemctl stop postgresql && sudo apt-get purge -y 'postgresql*' && sudo apt-get autoremove -y"

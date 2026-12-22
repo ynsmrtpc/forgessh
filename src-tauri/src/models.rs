@@ -86,7 +86,8 @@ pub struct ServerInventory {
     pub kernel: String,
     pub arch: String,
     pub cpu_cores: u32,
-    pub cpu_usage_pct: f32,
+    /// Okunamadıysa `None` (ör. /proc/stat erişimi kapalı Android cihazlar).
+    pub cpu_usage_pct: Option<f32>,
     pub ram_used_mb: u64,
     pub ram_total_mb: u64,
     pub swap_used_mb: u64,
@@ -136,6 +137,9 @@ pub struct QueuePlanItem {
     pub custom_steps: Option<Vec<String>>,
     pub injected_by_system: bool,
     pub reason: Option<String>,
+    /// Öğe SSH portunu değiştiriyorsa, giriş doğrulandıktan sonra kasaya yazılacak yeni port.
+    #[serde(default)]
+    pub ssh_port_after: Option<u16>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -157,6 +161,7 @@ pub struct DryRunStep {
     pub ports: Vec<u16>,
     pub min_ram_mb: u64,
     pub injected_by_system: bool,
+    pub verify_cmd: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

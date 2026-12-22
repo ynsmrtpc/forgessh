@@ -296,6 +296,17 @@ impl LocalVault {
         })
     }
 
+    /// Sunucunun SSH portunu günceller (yeni portla giriş doğrulandıktan sonra çağrılır).
+    pub fn set_server_port(&mut self, server_id: &str, port: u16) -> Result<(), String> {
+        let entry = self
+            .entries
+            .iter_mut()
+            .find(|e| e.profile.id == server_id)
+            .ok_or_else(|| format!("Sunucu bulunamadı: {server_id}"))?;
+        entry.profile.port = port;
+        self.persist()
+    }
+
     /// İlk başarılı bağlantıda SSH sunucu anahtar parmak izini sabitler; mevcut değer farklıysa reddeder.
     pub fn set_host_key_fingerprint(
         &mut self,

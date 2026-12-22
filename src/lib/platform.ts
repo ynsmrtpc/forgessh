@@ -7,6 +7,12 @@ import {
   type ServerProfile,
 } from "./types";
 
+/** Arka uçtaki planner/mod.rs SWAP_COMMANDS ile aynı adımlar. */
+export const SWAP_INSTALL_STEPS = [
+  "sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile",
+  "grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab >/dev/null",
+];
+
 export const DEFAULT_LINUX_PORT = "22";
 export const DEFAULT_TERMUX_PORT = "8022";
 export const TERMUX_DEFAULT_PREFIX = "/data/data/com.termux/files/usr";

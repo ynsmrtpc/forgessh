@@ -19,7 +19,8 @@ use super::traits::{
 };
 use super::{
     combine_output, ensure_not_system_db, fetch_pm2_logs, generate_secure_password,
-    list_pm2_apps, run_pm2_action, shell_quote, validate_db_identifier, validate_db_password,
+    gzip_backup_pipeline,
+    list_pm2_apps, run_pm2_action, shell_quote, validate_db_identifier, validate_db_password, DB_BACKUP_TIMEOUT,
     validate_docroot, validate_port, validate_proxy_target, validate_site_name,
 };
 
@@ -574,11 +575,14 @@ mkdir -p \"$HOME_DIR/backups\"; \
 DUMP_BIN=$(command -v mariadb-dump || command -v mysqldump || true); \
 [ -n \"$DUMP_BIN\" ] || {{ echo 'mariadb-dump/mysqldump kurulu değil' >&2; exit 127; }}; \
 DEST=\"$HOME_DIR/backups\"/{qfile}; \
-\"$DUMP_BIN\" -u root --single-transaction {qname} | gzip > \"$DEST\" && printf '__BACKUP_PATH__=%s\\n' \"$DEST\"",
+{pipeline}",
             qfile = shell_quote(&file),
-            qname = shell_quote(name)
+            pipeline = gzip_backup_pipeline(&format!(
+                "\"$DUMP_BIN\" -u root --single-transaction {}",
+                shell_quote(name)
+            ))
         );
-        let out = tokio::time::timeout(Duration::from_secs(60), transport.exec(&cmd))
+        let out = tokio::time::timeout(DB_BACKUP_TIMEOUT, transport.exec(&cmd))
             .await
             .map_err(|_| "Termux veritabanı yedeği zaman aşımına uğradı.".to_string())?
             .map_err(|e| e.to_string())?;

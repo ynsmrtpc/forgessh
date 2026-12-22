@@ -19,9 +19,10 @@ use super::traits::{
 };
 use super::{
     attach_ssl_to_sites, combine_output, ensure_not_system_db, fetch_pm2_logs,
-    generate_secure_password, list_pm2_apps, parse_openssl_enddate_and_issuer, run_pm2_action,
+    generate_secure_password, gzip_backup_pipeline, list_pm2_apps, parse_openssl_enddate_and_issuer, run_pm2_action,
     shell_quote, validate_db_identifier, validate_db_password, validate_docroot, validate_domain,
     validate_php_version, validate_port, validate_proxy_target, validate_site_name,
+    DB_BACKUP_TIMEOUT,
 };
 
 const NATIVE_LINUX_PROBE_CMD: &str = r#"
@@ -854,10 +855,11 @@ if ! mkdir -p \"$BACKUP_DIR\" 2>/dev/null || [ ! -w \"$BACKUP_DIR\" ]; then \
   mkdir -p \"$BACKUP_DIR\"; \
 fi; \
 DEST=\"$BACKUP_DIR\"/{qfile}; \
-{dump_cmd} | gzip > \"$DEST\" && printf '__BACKUP_PATH__=%s\\n' \"$DEST\"",
-            qfile = shell_quote(&filename)
+{pipeline}",
+            qfile = shell_quote(&filename),
+            pipeline = gzip_backup_pipeline(&dump_cmd)
         );
-        let out = tokio::time::timeout(Duration::from_secs(60), transport.exec(&cmd))
+        let out = tokio::time::timeout(DB_BACKUP_TIMEOUT, transport.exec(&cmd))
             .await
             .map_err(|_| "Veritabanı yedeği zaman aşımına uğradı.".to_string())?
             .map_err(|e| e.to_string())?;

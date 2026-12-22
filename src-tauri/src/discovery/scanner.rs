@@ -125,6 +125,11 @@ pub async fn scan_server(
     let nproc_out = transport.exec("nproc").await?;
     let cpu_cores = nproc_out.stdout.trim().parse::<u32>().unwrap_or(0);
 
+    let cpu_out = transport
+        .exec("grep '^cpu ' /proc/stat && sleep 1 && grep '^cpu ' /proc/stat")
+        .await?;
+    let cpu_usage_pct = parse_cpu_usage(&cpu_out.stdout);
+
     let (ram_total_mb, ram_used_mb, swap_total_mb, swap_used_mb) =
         read_memory_stats(transport, is_termux).await?;
 
@@ -166,7 +171,7 @@ pub async fn scan_server(
         kernel,
         arch,
         cpu_cores,
-        cpu_usage_pct: 0.0,
+        cpu_usage_pct,
         ram_used_mb,
         ram_total_mb,
         swap_used_mb,
@@ -183,6 +188,30 @@ pub async fn scan_server(
         android_version: if is_termux { android_version } else { None },
         device_model: if is_termux { device_model } else { None },
     })
+}
+
+/// `/proc/stat` toplam satırının iki örneği arasındaki CPU kullanım yüzdesini hesaplar.
+fn parse_cpu_usage(raw: &str) -> Option<f32> {
+    let samples: Vec<(u64, u64)> = raw
+        .lines()
+        .filter_map(|line| line.strip_prefix("cpu "))
+        .map(|rest| {
+            // user nice system idle iowait irq softirq steal (guest alanları user içinde sayılır)
+            let fields: Vec<u64> = rest
+                .split_whitespace()
+                .take(8)
+                .filter_map(|v| v.parse().ok())
+                .collect();
+            let idle = fields.iter().skip(3).take(2).sum();
+            (fields.iter().sum(), idle)
+        })
+        .collect();
+    let [(total_a, idle_a), (total_b, idle_b)] = samples[..] else {
+        return None;
+    };
+    let total = total_b.checked_sub(total_a).filter(|t| *t > 0)?;
+    let idle = idle_b.saturating_sub(idle_a).min(total);
+    Some((total - idle) as f32 * 100.0 / total as f32)
 }
 
 async fn read_memory_stats(
@@ -499,6 +528,13 @@ fn extract_ss_process_name(line: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cpu_usage_is_computed_from_two_samples() {
+        let raw = "cpu  100 0 100 800 0 0 0 0 0 0\ncpu  130 0 120 940 10 0 0 0 0 0\n";
+        assert_eq!(parse_cpu_usage(raw), Some(25.0));
+        assert_eq!(parse_cpu_usage(""), None);
+    }
 
     #[test]
     fn test_parse_os_pretty_name() {

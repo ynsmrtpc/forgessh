@@ -62,7 +62,7 @@ Hazır kurulum dosyaları [Releases](https://github.com/ynsmrtpc/forgessh/releas
 | `03` | **Yığın Profilleri** | Tekrar kullanılabilir sunucu şablonları. Profili seçili sunucuyla karşılaştırır, yalnızca eksikleri kuyruğa ekler. |
 | `04` | **Kurulum Kuyruğu & Dry-Run** | Çalıştırmadan önce komutları, portları ve bellek ihtiyacını gösterir. Port çakışmalarını çözer (port değiştir ya da çıkar), gerekirse swap adımı ekler, canlı log akıtır ve bitince envanteri yeniler. Sol menüden, `Q` tuşundan ve bildirimlerden açılır. |
 | `05` | **Canlı Terminal & Hata Doktoru** | Tam PTY SSH terminali (`xterm.js` ↔ Rust `russh`). Opsiyonel Hata Doktoru, başarısız adımın son 50 log satırını senin tanımladığın LLM ucuna (Ollama, LM Studio veya bulut API) gönderir. Önerilen düzeltmeler onayın olmadan çalışmaz. |
-| `06` | **Kasa & İlk Gün Zırhlama** | Sunucular, anahtarlar ve parolalar için AES-256-GCM şifreli yerel kasa. Zırhlama sihirbazı: SSH anahtarı kopyalama, `PermitRootLogin no`, parola girişini kapatma, özel SSH portu, UFW temel kuralları, Fail2ban, otomatik güvenlik güncellemeleri. |
+| `06` | **Kasa & İlk Gün Zırhlama** | Sunucular, anahtarlar ve parolalar için AES-256-GCM şifreli yerel kasa. Zırhlama sihirbazı: SSH anahtarı kopyalama, root girişini kısıtlama, parola girişini kapatma, özel SSH portu, UFW temel kuralları, Fail2ban, otomatik güvenlik güncellemeleri. SSH ve güvenlik duvarı değişiklikleri ancak ikinci bir giriş başarılı olursa kalıcı olur; olmazsa sunucu en geç 5 dakikada eski ayarlara döner. |
 | `07` | **Docker** | Konteynerleri listeleme, başlatma, durdurma, yeniden başlatma; imajları inceleme. |
 | `08` | **Cron** | Zamanlanmış görevleri görüntüleme, denetleme ve yönetme. |
 | `09` | **Systemd & Journald** | Birim durumları, servis yaşam döngüsü kontrolü ve filtrelenmiş `journald` log akışı. |
@@ -97,8 +97,8 @@ rollback_cmd: "sudo systemctl stop redis-server && sudo apt-get purge -y redis-s
 | :--- | :--- |
 | `detect_cmd` | Çıkış kodu `0` ise paket kurulu sayılır, planlayıcı tekrar kuyruğa eklemez (idempotentlik). |
 | `ports` / `min_ram_mb` | Dry-Run bunlarla port çakışmasını ve düşük belleği yakalar. |
-| `install_steps` | Sırayla çalışır; kuyruk ilk hatada durur. |
-| `verify_cmd` | Kurulumdan sonra sonucu doğrular. |
+| `install_steps` | Sırayla çalışır; kuyruk ilk hatada durur. Portu `{{port:6379}}` biçiminde yazarsan kullanıcı değiştirebilir; yer tutucusu olmayan port çakışırsa paket yalnızca kuyruktan çıkarılabilir. |
+| `verify_cmd` | Kurulumdan sonra çalışır (25 saniyeye kadar yeniden denenir); başarısızlık uyarı olarak gösterilir. |
 | `rollback_cmd` | Kurulumun nasıl geri alınacağını tanımlar (reçetede saklanır, otomatik çalıştırılmaz). |
 
 Yeni paket eklemek için `recipes/` klasörüne bir `.yaml` dosyası ekleyip pull request aç.

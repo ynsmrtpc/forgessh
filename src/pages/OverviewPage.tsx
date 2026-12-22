@@ -15,17 +15,10 @@ import {
   ServerIcon,
   Tag,
 } from "../components/ui";
-import { isTermuxServer } from "../lib/platform";
+import { isTermuxServer, SWAP_INSTALL_STEPS } from "../lib/platform";
 import { useAppStore } from "../store/useAppStore";
 
 const SWAP_RECIPE_ID = "system-swap-2g";
-const SWAP_INSTALL_STEPS = [
-  "fallocate -l 2G /swapfile",
-  "chmod 600 /swapfile",
-  "mkswap /swapfile",
-  "swapon /swapfile",
-  "grep -q '/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab",
-];
 
 function clampPercent(used: number, total: number): number {
   if (!Number.isFinite(used) || !Number.isFinite(total) || total <= 0) {
@@ -143,7 +136,8 @@ export function OverviewPage() {
   const scannedLabel = formatScannedAt(inventory?.scannedAtIso);
 
   const cpuCores = inventory?.cpuCores ?? null;
-  const cpuPct = clampPercent(inventory?.cpuUsagePct ?? 0, 100);
+  const cpuUsage = inventory?.cpuUsagePct ?? null;
+  const cpuPct = clampPercent(cpuUsage ?? 0, 100);
 
   const ramTotalMb = inventory?.ramTotalMb ?? server.ramTotalMb;
   const ramUsedMb = inventory?.ramUsedMb ?? 0;
@@ -260,7 +254,7 @@ export function OverviewPage() {
             <span className="tabular-nums text-ink-muted">{cpuCores !== null ? `${cpuCores} çekirdek` : "—"}</span>
           </div>
           <span className="tabular-mono text-[17px] font-semibold text-ink">
-            %{cpuPct}
+            {cpuUsage === null ? "—" : `%${cpuPct}`}
           </span>
           <UsageBar percent={cpuPct} />
         </div>

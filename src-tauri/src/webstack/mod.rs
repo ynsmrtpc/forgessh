@@ -109,6 +109,17 @@ pub fn shell_quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', "'\\''"))
 }
 
+/// Büyük veritabanlarının dökümü uzun sürebilir.
+pub(crate) const DB_BACKUP_TIMEOUT: Duration = Duration::from_secs(30 * 60);
+
+/// Dökümü `$DEST` dosyasına sıkıştırır. POSIX sh'ta `pipefail` olmadığından döküm hatası ayrı bir
+/// işaret dosyasıyla yakalanır; hatada yarım kalan yedek silinir ve komut başarısız olur.
+pub(crate) fn gzip_backup_pipeline(dump_cmd: &str) -> String {
+    format!(
+        "umask 077; {{ {dump_cmd} || touch \"$DEST.failed\"; }} | gzip > \"$DEST\" && [ ! -e \"$DEST.failed\" ] && printf '__BACKUP_PATH__=%s\\n' \"$DEST\" || {{ rm -f \"$DEST\" \"$DEST.failed\"; exit 1; }}"
+    )
+}
+
 pub fn combine_output(stdout: &str, stderr: &str) -> String {
     let out = stdout.trim();
     let err = stderr.trim();

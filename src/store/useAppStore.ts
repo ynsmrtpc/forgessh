@@ -41,6 +41,40 @@ const TOAST_DURATION_MS = 4500;
 const MAX_TERMINAL_LOG_LINES = 50;
 const THEME_STORAGE_KEY = "forgessh.theme";
 
+const PROFILES_STORAGE_KEY = "forgessh.stackProfiles";
+
+function isStackProfile(value: unknown): value is StackProfile {
+  const profile = value as StackProfile | null;
+  return (
+    typeof profile?.id === "string" &&
+    typeof profile.name === "string" &&
+    typeof profile.description === "string" &&
+    Array.isArray(profile.recipeIds)
+  );
+}
+
+function loadCustomProfiles(): StackProfile[] {
+  try {
+    const parsed: unknown = JSON.parse(
+      localStorage.getItem(PROFILES_STORAGE_KEY) ?? "[]"
+    );
+    return Array.isArray(parsed) ? parsed.filter(isStackProfile) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveCustomProfiles(profiles: StackProfile[]): void {
+  try {
+    localStorage.setItem(
+      PROFILES_STORAGE_KEY,
+      JSON.stringify(profiles.filter((p) => !p.builtIn))
+    );
+  } catch {
+    // Ignore storage access errors in restricted contexts.
+  }
+}
+
 function detectInitialTheme(): ThemeMode {
   try {
     if (typeof localStorage !== "undefined") {
@@ -308,8 +342,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       set({ recipesLoading: false });
     }
   },
-  profiles: BUILT_IN_PROFILES,
-  addStackProfile: (profile) =>
+  profiles: [...BUILT_IN_PROFILES, ...loadCustomProfiles()],
+  addStackProfile: (profile) => {
     set((state) => {
       const exists = state.profiles.some((p) => p.id === profile.id);
       return {
@@ -317,11 +351,15 @@ export const useAppStore = create<AppState>((set, get) => ({
           ? state.profiles.map((p) => (p.id === profile.id ? profile : p))
           : [...state.profiles, profile],
       };
-    }),
-  deleteStackProfile: (id) =>
+    });
+    saveCustomProfiles(get().profiles);
+  },
+  deleteStackProfile: (id) => {
     set((state) => ({
       profiles: state.profiles.filter((p) => p.id !== id),
-    })),
+    }));
+    saveCustomProfiles(get().profiles);
+  },
   queue: [],
   queueFlashTick: 0,
   addToQueue: (item) => {
@@ -415,9 +453,28 @@ export const useAppStore = create<AppState>((set, get) => ({
           queue: [],
         }));
       }
+    } catch (err) {
+      const line = formatErrorMessage(err);
+      const last = get().installLogs[get().installLogs.length - 1];
+      if (last?.level !== "err" || last.line !== line) {
+        pushLog({
+          serverId: activeServerId,
+          stepIndex: last?.stepIndex ?? 0,
+          totalSteps: last?.totalSteps ?? queue.length,
+          itemName: last?.itemName ?? "Kurulum",
+          level: "err",
+          line,
+          timestamp: new Date().toISOString(),
+        });
+      }
     } finally {
       if (unlisten) {
         unlisten();
+      }
+      // Zırhlama SSH portunu değiştirmiş olabilir; sonraki bir adım hata verse bile kaydı tazele.
+      if (queue.some((item) => item.sshPortAfter)) {
+        const servers = await ipcListServers().catch(() => null);
+        if (servers) set({ servers });
       }
       set({ isExecutingQueue: false });
     }

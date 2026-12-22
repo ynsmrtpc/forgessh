@@ -94,7 +94,7 @@ export interface ServerInventory {
   kernel: string;
   arch: string;
   cpuCores: number;
-  cpuUsagePct: number;
+  cpuUsagePct: number | null;
   ramUsedMb: number;
   ramTotalMb: number;
   swapUsedMb: number;
@@ -135,6 +135,8 @@ export interface QueueItem {
   customSteps?: string[];
   injectedBySystem?: boolean;
   reason?: string;
+  /** SSH portu değişiyorsa, giriş doğrulandıktan sonra kasaya yazılacak yeni port. */
+  sshPortAfter?: number;
 }
 
 export interface PortConflict {
@@ -152,6 +154,7 @@ export interface DryRunStep {
   ports: number[];
   minRamMb: number;
   injectedBySystem: boolean;
+  verifyCmd?: string | null;
 }
 
 export interface DryRunPlan {

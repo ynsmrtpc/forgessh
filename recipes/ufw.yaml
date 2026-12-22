@@ -14,7 +14,7 @@ install_steps:
   - "sudo DEBIAN_FRONTEND=noninteractive apt-get install -y ufw"
   - "sudo ufw default deny incoming"
   - "sudo ufw default allow outgoing"
-  - "sudo ufw allow 22/tcp"
+  - "sudo ufw allow \"$(printf '%s' \"$SSH_CONNECTION\" | awk '{print $4}')/tcp\""
   - "sudo ufw --force enable"
 verify_cmd: "sudo ufw status | grep -q 'Status: active'"
 rollback_cmd: "sudo ufw --force disable && sudo apt-get purge -y ufw && sudo apt-get autoremove -y"

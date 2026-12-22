@@ -16,7 +16,7 @@ import {
   TerminalIcon,
 } from "../components/ui";
 import { ipcBuildDryRunPlan, isTauriRuntime } from "../lib/ipc";
-import { isTermuxServer } from "../lib/platform";
+import { isTermuxServer, SWAP_INSTALL_STEPS } from "../lib/platform";
 import type {
   DryRunPlan,
   DryRunStep,
@@ -28,13 +28,12 @@ import type {
 } from "../lib/types";
 import { useAppStore } from "../store/useAppStore";
 
-const AUTO_SWAP_COMMANDS = [
-  "fallocate -l 2G /swapfile",
-  "chmod 600 /swapfile",
-  "mkswap /swapfile",
-  "swapon /swapfile",
-  "grep -q '/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab",
-];
+/** Reçete bu portu `{{port:N}}` ile parametrelediyse port gerçekten değiştirilebilir. */
+function canOverridePort(recipe: RecipeSpec | undefined, port: number): boolean {
+  return Boolean(
+    recipe?.install_steps.some((step) => step.includes(`{{port:${port}}}`))
+  );
+}
 
 function findNextFreePort(startPort: number, occupied: Set<number>): number {
   const preferred =
@@ -76,7 +75,7 @@ function computeLocalDryRunPlan(
     steps.push({
       itemId: "auto-swap-2gb",
       itemName: "2 GB Swap Dosyası (Düşük RAM Koruması)",
-      commands: AUTO_SWAP_COMMANDS,
+      commands: SWAP_INSTALL_STEPS,
       ports: [],
       minRamMb: 0,
       injectedBySystem: true,
@@ -111,21 +110,15 @@ function computeLocalDryRunPlan(
               : `apt-get install -y ${item.recipeId}`,
           ]);
 
-    const overrideNotes = item.ports
-      .filter(
-        (origPort) =>
-          item.portOverrides?.[origPort] !== undefined &&
-          item.portOverrides[origPort] !== origPort
-      )
-      .map(
-        (origPort) =>
-          `# Port yönlendirmesi uygulandı: :${origPort} -> :${item.portOverrides?.[origPort]}`
+    const renderPorts = (cmd: string) =>
+      item.ports.reduce(
+        (acc, origPort) =>
+          acc.split(`{{port:${origPort}}}`).join(
+            String(item.portOverrides?.[origPort] ?? origPort)
+          ),
+        cmd
       );
-
-    const commands =
-      overrideNotes.length > 0
-        ? [...overrideNotes, ...baseCommands]
-        : baseCommands;
+    const commands = baseCommands.map(renderPorts);
 
     const minRamMb = recipe?.min_ram_mb ?? 0;
     totalMinRamMb += minRamMb;
@@ -171,6 +164,8 @@ function computeLocalDryRunPlan(
       ports: effectivePorts,
       minRamMb,
       injectedBySystem: Boolean(item.injectedBySystem),
+      verifyCmd:
+        recipe && !item.customSteps ? renderPorts(recipe.verify_cmd) : null,
     });
   }
 
@@ -187,11 +182,14 @@ function computeLocalDryRunPlan(
 interface ConflictTarget {
   item: QueueItem;
   originalPort: number;
+  canOverride: boolean;
 }
 
+/** Çakışan öğelerden portu değiştirilebilen varsa onu, yoksa kuyruktan çıkarılabilecek olanı döner. */
 function findConflictTarget(
   conflict: PortConflict,
-  queue: QueueItem[]
+  queue: QueueItem[],
+  recipes: RecipeSpec[]
 ): ConflictTarget | null {
   const matchItem = (item: QueueItem): number | null => {
     const found = item.ports.find(
@@ -200,24 +198,21 @@ function findConflictTarget(
     return found !== undefined ? found : null;
   };
 
-  for (const item of queue) {
-    if (item.name === conflict.sourceB) {
+  const targets: ConflictTarget[] = [];
+  for (const source of [conflict.sourceB, conflict.sourceA]) {
+    for (const item of queue) {
+      if (item.name !== source) continue;
       const originalPort = matchItem(item);
-      if (originalPort !== null) return { item, originalPort };
+      if (originalPort === null) continue;
+      const recipe = recipes.find((r) => r.id === item.recipeId);
+      targets.push({
+        item,
+        originalPort,
+        canOverride: canOverridePort(recipe, originalPort),
+      });
     }
   }
-  for (const item of queue) {
-    if (item.name === conflict.sourceA) {
-      const originalPort = matchItem(item);
-      if (originalPort !== null) return { item, originalPort };
-    }
-  }
-  for (let i = queue.length - 1; i >= 0; i -= 1) {
-    const item = queue[i];
-    const originalPort = matchItem(item);
-    if (originalPort !== null) return { item, originalPort };
-  }
-  return null;
+  return targets.find((t) => t.canOverride) ?? targets[0] ?? null;
 }
 
 export function QueuePage() {
@@ -289,6 +284,7 @@ export function QueuePage() {
   const conflicts = dryRunPlan?.conflicts ?? [];
   const hasConflicts = conflicts.length > 0;
   const hasLogErrors = installLogs.some((ev) => ev.level === "err");
+  const hasLogWarnings = installLogs.some((ev) => ev.level === "warn");
   const ramTotalMb = inventory?.ramTotalMb ?? server?.ramTotalMb ?? 0;
   const swapTotalMb = inventory?.swapTotalMb ?? server?.swapTotalMb ?? 0;
 
@@ -304,7 +300,7 @@ export function QueuePage() {
     ? "err"
     : isExecutingQueue
       ? "accent"
-      : installLogs.length > 0
+      : installLogs.length > 0 && !hasLogWarnings
         ? "ok"
         : "warn";
 
@@ -313,7 +309,9 @@ export function QueuePage() {
     : isExecutingQueue
       ? "Çalışıyor"
       : installLogs.length > 0
-        ? "Tamamlandı"
+        ? hasLogWarnings
+          ? "Uyarıyla tamamlandı"
+          : "Tamamlandı"
         : "Beklemede";
 
   return (
@@ -401,7 +399,7 @@ export function QueuePage() {
           {hasConflicts && (
             <div className="flex flex-col gap-2">
               {conflicts.map((conflict, idx) => {
-                const target = findConflictTarget(conflict, queue);
+                const target = findConflictTarget(conflict, queue, recipes);
                 return (
                   <AlertStrip
                     key={`${conflict.port}-${conflict.sourceA}-${conflict.sourceB}-${idx}`}
@@ -409,26 +407,30 @@ export function QueuePage() {
                     right={
                       target ? (
                         <div className="flex flex-wrap items-center gap-2">
-                          <Button
-                            size="sm"
-                            variant="primary"
-                            disabled={isExecutingQueue}
-                            onClick={() =>
-                              updateQueuePortOverride(
-                                target.item.id,
-                                target.originalPort,
-                                conflict.suggestedPort
-                              )
-                            }
-                          >
-                            Alternatif Port Ata (:{conflict.suggestedPort})
-                          </Button>
+                          {target.canOverride && (
+                            <Button
+                              size="sm"
+                              variant="primary"
+                              disabled={isExecutingQueue}
+                              onClick={() =>
+                                updateQueuePortOverride(
+                                  target.item.id,
+                                  target.originalPort,
+                                  conflict.suggestedPort
+                                )
+                              }
+                            >
+                              Alternatif Port Ata (:{conflict.suggestedPort})
+                            </Button>
+                          )}
                           <Button
                             size="sm"
                             disabled={isExecutingQueue}
                             onClick={() => removeFromQueue(target.item.id)}
                           >
-                            Kuyruktan Çıkar
+                            {target.canOverride
+                              ? "Kuyruktan Çıkar"
+                              : `Kuyruktan Çıkar: ${target.item.name}`}
                           </Button>
                         </div>
                       ) : undefined
@@ -443,8 +445,10 @@ export function QueuePage() {
                         Port :{conflict.port} çakışması tespit edildi
                       </div>
                       <div className="font-mono text-[11px] text-ink-secondary">
-                        {conflict.sourceA} ↔ {conflict.sourceB} — Çakışmalar
-                        çözülmeden plan çalıştırılamaz.
+                        {conflict.sourceA} ↔ {conflict.sourceB} — {" "}
+                        {target && !target.canOverride
+                          ? `${target.item.name} bu portu sabit kullanır, değiştirilemez.`
+                          : "Çakışmalar çözülmeden plan çalıştırılamaz."}
                       </div>
                     </div>
                   </AlertStrip>
@@ -607,11 +611,12 @@ export function QueuePage() {
                           </div>
                         </div>
                         <pre className="overflow-x-auto bg-card px-3 py-2.5 font-mono text-[11.5px] leading-[1.55] text-ink">
-                          {step.commands
-                            .map((cmd) =>
-                              cmd.trim().startsWith("#") ? cmd : `$ ${cmd}`
-                            )
-                            .join("\n")}
+                          {[
+                            ...step.commands.map((cmd) => `$ ${cmd}`),
+                            ...(step.verifyCmd
+                              ? ["# Doğrulama", `$ ${step.verifyCmd}`]
+                              : []),
+                          ].join("\n")}
                         </pre>
                       </div>
                     ))}
@@ -625,6 +630,7 @@ export function QueuePage() {
                 installLogs={installLogs}
                 isExecutingQueue={isExecutingQueue}
                 hasLogErrors={hasLogErrors}
+                hasLogWarnings={hasLogWarnings}
                 executionStatusVariant={executionStatusVariant}
                 executionStatusLabel={executionStatusLabel}
                 logScrollRef={logScrollRef}
@@ -641,6 +647,7 @@ export function QueuePage() {
           installLogs={installLogs}
           isExecutingQueue={isExecutingQueue}
           hasLogErrors={hasLogErrors}
+          hasLogWarnings={hasLogWarnings}
           executionStatusVariant={executionStatusVariant}
           executionStatusLabel={executionStatusLabel}
           logScrollRef={logScrollRef}
@@ -656,6 +663,7 @@ interface LiveExecutionLogPanelProps {
   installLogs: ReturnType<typeof useAppStore.getState>["installLogs"];
   isExecutingQueue: boolean;
   hasLogErrors: boolean;
+  hasLogWarnings: boolean;
   executionStatusVariant: "ok" | "warn" | "err" | "accent";
   executionStatusLabel: string;
   logScrollRef: RefObject<HTMLDivElement | null>;
@@ -667,6 +675,7 @@ function LiveExecutionLogPanel({
   installLogs,
   isExecutingQueue,
   hasLogErrors,
+  hasLogWarnings,
   executionStatusVariant,
   executionStatusLabel,
   logScrollRef,
@@ -749,17 +758,22 @@ function LiveExecutionLogPanel({
 
         {!isExecutingQueue && installLogs.length > 0 && !hasLogErrors && (
           <AlertStrip
-            variant="protected"
+            variant={hasLogWarnings ? "warn" : "protected"}
             right={
               <Button size="sm" onClick={onOpenOverview}>
                 Genel Bakışa Dön (01)
               </Button>
             }
           >
-            <CheckIcon size={15} className="shrink-0 text-status-ok" />
+            {hasLogWarnings ? (
+              <AlertIcon size={15} className="shrink-0 text-status-warn" />
+            ) : (
+              <CheckIcon size={15} className="shrink-0 text-status-ok" />
+            )}
             <span className="text-[12px] text-ink">
-              Tüm kurulum adımları başarıyla doğrulandı ve sunucu envanteri
-              güncellendi.
+              {hasLogWarnings
+                ? "Komutlar tamamlandı ancak bazı kurulumlar doğrulanamadı. Ayrıntılar yukarıdaki akışta."
+                : "Tüm adımlar tamamlandı ve sunucu envanteri güncellendi."}
             </span>
           </AlertStrip>
         )}

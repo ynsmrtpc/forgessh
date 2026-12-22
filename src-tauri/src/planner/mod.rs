@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use std::time::Duration;
 
 use chrono::Utc;
 
@@ -10,8 +11,13 @@ use crate::ssh::transport::{SshError, SshTransport};
 
 const LOW_RAM_THRESHOLD_MB: u64 = 2048;
 const SWAP_RECIPE_ID: &str = "system-swap-2g";
-const SWAP_COMMAND: &str =
-    "fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile";
+const SWAP_COMMANDS: [&str; 2] = [
+    "sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile",
+    "grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab >/dev/null",
+];
+/// Servislerin ayağa kalkması zaman alabildiği için doğrulama birkaç kez denenir.
+const VERIFY_ATTEMPTS: usize = 6;
+const VERIFY_RETRY_DELAY: Duration = Duration::from_secs(5);
 
 fn suggest_free_port(port: u16, used: &mut HashSet<u16>) -> u16 {
     let preferred = match port {
@@ -41,6 +47,36 @@ fn suggest_free_port(port: u16, used: &mut HashSet<u16>) -> u16 {
     }
 }
 
+fn port_placeholder(port: u16) -> String {
+    format!("{{{{port:{port}}}}}")
+}
+
+/// Reçete bu portu `{{port:N}}` ile parametrelediyse port gerçekten değiştirilebilir.
+pub fn can_override_port(recipe: &RecipeSpec, port: u16) -> bool {
+    let placeholder = port_placeholder(port);
+    recipe
+        .install_steps
+        .iter()
+        .any(|step| step.contains(&placeholder))
+}
+
+/// Kullanıcının seçtiği portu, yalnızca reçete destekliyorsa döner.
+fn effective_port(item: &QueuePlanItem, recipe: Option<&RecipeSpec>, port: u16) -> u16 {
+    if !recipe.is_some_and(|spec| can_override_port(spec, port)) {
+        return port;
+    }
+    item.port_overrides.get(&port).copied().unwrap_or(port)
+}
+
+fn render_ports(command: &str, item: &QueuePlanItem, spec: &RecipeSpec) -> String {
+    spec.ports.iter().fold(command.to_string(), |acc, &port| {
+        acc.replace(
+            &port_placeholder(port),
+            &effective_port(item, Some(spec), port).to_string(),
+        )
+    })
+}
+
 fn resolve_effective_ports(
     item: &QueuePlanItem,
     recipe: Option<&RecipeSpec>,
@@ -55,7 +91,7 @@ fn resolve_effective_ports(
 
     let mut effective = Vec::with_capacity(base_ports.len());
     for &port in base_ports {
-        let mapped = *item.port_overrides.get(&port).unwrap_or(&port);
+        let mapped = effective_port(item, recipe, port);
         if !effective.contains(&mapped) {
             effective.push(mapped);
         }
@@ -123,10 +159,11 @@ pub fn build_dry_run_plan(
         steps.push(DryRunStep {
             item_id: SWAP_RECIPE_ID.to_string(),
             item_name: "2 GB Swap Alanı Oluştur".to_string(),
-            commands: vec![SWAP_COMMAND.to_string()],
+            commands: SWAP_COMMANDS.map(str::to_string).to_vec(),
             ports: Vec::new(),
             min_ram_mb: 0,
             injected_by_system: true,
+            verify_cmd: None,
         });
     }
 
@@ -142,10 +179,21 @@ pub fn build_dry_run_plan(
         } else if let Some(custom) = &item.custom_steps {
             custom.clone()
         } else if let Some(spec) = recipe {
-            spec.install_steps.clone()
+            spec.install_steps
+                .iter()
+                .map(|cmd| render_ports(cmd, item, spec))
+                .collect()
         } else {
             Vec::new()
         };
+
+        let verify_cmd = recipe
+            .filter(|spec| {
+                !is_termux_blocked
+                    && item.custom_steps.is_none()
+                    && !spec.verify_cmd.trim().is_empty()
+            })
+            .map(|spec| render_ports(&spec.verify_cmd, item, spec));
 
         let item_name = if !item.name.trim().is_empty() {
             item.name.clone()
@@ -165,6 +213,7 @@ pub fn build_dry_run_plan(
             ports,
             min_ram_mb,
             injected_by_system: item.injected_by_system,
+            verify_cmd,
         });
     }
 
@@ -228,7 +277,7 @@ pub fn build_dry_run_plan(
     }
 }
 
-fn emit_log<F>(
+pub(crate) fn emit_log<F>(
     on_log: &mut F,
     server_id: &str,
     step_index: usize,
@@ -250,18 +299,20 @@ fn emit_log<F>(
     });
 }
 
-/// Dry-run planındaki adımları ve komutları sırasıyla SSH üzerinden yürütür.
-pub async fn execute_plan<F>(
+/// Dry-run planındaki tek bir adımın komutlarını sırasıyla SSH üzerinden yürütür ve kurulumu doğrular.
+/// Doğrulanamayan kurulum kuyruğu durdurmaz, `warn` düzeyinde bildirilir.
+pub async fn execute_step<F>(
     transport: &dyn SshTransport,
     plan: &DryRunPlan,
+    step_index: usize,
     mut on_log: F,
 ) -> Result<(), SshError>
 where
     F: FnMut(InstallLogEvent),
 {
     let total_steps = plan.steps.len();
-
-    for (step_index, step) in plan.steps.iter().enumerate() {
+    let step = &plan.steps[step_index];
+    {
         emit_log(
             &mut on_log,
             &plan.server_id,
@@ -297,7 +348,7 @@ where
                         step_index,
                         total_steps,
                         &step.item_name,
-                        "error",
+                        "err",
                         format!("SSH yürütme hatası: {}", err),
                     );
                     return Err(err);
@@ -339,7 +390,7 @@ where
                     step_index,
                     total_steps,
                     &step.item_name,
-                    "success",
+                    "ok",
                     "Komut tamamlandı (çıkış kodu: 0)".to_string(),
                 );
             } else {
@@ -349,7 +400,7 @@ where
                     step_index,
                     total_steps,
                     &step.item_name,
-                    "error",
+                    "err",
                     format!("Komut başarısız (çıkış kodu: {})", output.exit_code),
                 );
                 return Err(SshError::CommandFailed(format!(
@@ -357,6 +408,44 @@ where
                     step.item_name, output.exit_code, cmd
                 )));
             }
+        }
+    }
+
+    if let Some(verify_cmd) = &step.verify_cmd {
+        let mut log = |level: &str, line: String| {
+            emit_log(
+                &mut on_log,
+                &plan.server_id,
+                step_index,
+                total_steps,
+                &step.item_name,
+                level,
+                line,
+            )
+        };
+        log("cmd", format!("$ {verify_cmd}"));
+        for attempt in 1..=VERIFY_ATTEMPTS {
+            let output = transport.exec(verify_cmd).await?;
+            if output.exit_code == 0 {
+                log("ok", "Kurulum doğrulandı".to_string());
+                break;
+            }
+            if attempt < VERIFY_ATTEMPTS {
+                tokio::time::sleep(VERIFY_RETRY_DELAY).await;
+                continue;
+            }
+            for line in output.stdout.lines().chain(output.stderr.lines()) {
+                if !line.trim().is_empty() {
+                    log("stderr", line.to_string());
+                }
+            }
+            log(
+                "warn",
+                format!(
+                    "Kurulum komutları tamamlandı ancak doğrulama başarısız (çıkış kodu: {}). Servisin durumunu kontrol edin.",
+                    output.exit_code
+                ),
+            );
         }
     }
 
@@ -377,7 +466,7 @@ mod tests {
             kernel: "6.8.0".to_string(),
             arch: "x86_64".to_string(),
             cpu_cores: 2,
-            cpu_usage_pct: 12.0,
+            cpu_usage_pct: Some(12.0),
             ram_used_mb: 512,
             ram_total_mb,
             swap_used_mb: 0,
@@ -414,8 +503,11 @@ mod tests {
             min_ram_mb: 128,
             ports: vec![80, 443],
             detect_cmd: "which caddy".to_string(),
-            install_steps: vec!["apt-get install -y caddy".to_string()],
-            verify_cmd: "caddy version".to_string(),
+            install_steps: vec![
+                "apt-get install -y caddy".to_string(),
+                "configure {{port:80}} {{port:443}}".to_string(),
+            ],
+            verify_cmd: "curl localhost:{{port:80}}".to_string(),
             rollback_cmd: "apt-get remove -y caddy".to_string(),
         }
     }
@@ -433,6 +525,7 @@ mod tests {
             custom_steps: None,
             injected_by_system: false,
             reason: None,
+            ssh_port_after: None,
         }];
 
         let plan = build_dry_run_plan(&inventory, &items, &recipes);
@@ -460,12 +553,88 @@ mod tests {
             custom_steps: None,
             injected_by_system: false,
             reason: None,
+            ssh_port_after: None,
         }];
 
         let plan = build_dry_run_plan(&inventory, &items, &recipes);
         assert!(plan.conflicts.is_empty());
         assert_eq!(plan.steps[0].ports, vec![8080, 8443]);
         assert_eq!(plan.open_ports, vec![8080, 8443]);
+        assert_eq!(plan.steps[0].commands[1], "configure 8080 8443");
+        assert_eq!(plan.steps[0].verify_cmd.as_deref(), Some("curl localhost:8080"));
+    }
+
+    #[test]
+    fn override_is_ignored_when_recipe_cannot_apply_it() {
+        let inventory = sample_inventory(4096, 1024, vec![22, 80]);
+        let mut recipe = sample_caddy_recipe();
+        recipe.install_steps.pop();
+        let items = vec![QueuePlanItem {
+            id: "q-caddy".to_string(),
+            recipe_id: "caddy".to_string(),
+            name: "Caddy".to_string(),
+            ports: vec![80, 443],
+            port_overrides: HashMap::from([(80, 8080)]),
+            custom_steps: None,
+            injected_by_system: false,
+            reason: None,
+            ssh_port_after: None,
+        }];
+
+        let plan = build_dry_run_plan(&inventory, &items, &[recipe]);
+        assert_eq!(plan.steps[0].ports, vec![80, 443]);
+        assert_eq!(plan.conflicts.len(), 1);
+    }
+
+    struct FailingVerify;
+
+    #[async_trait::async_trait]
+    impl SshTransport for FailingVerify {
+        async fn connect(
+            &mut self,
+            _config: &crate::ssh::transport::SshConnectionConfig,
+        ) -> Result<(), SshError> {
+            Ok(())
+        }
+        async fn exec(
+            &self,
+            command: &str,
+        ) -> Result<crate::ssh::transport::CommandOutput, SshError> {
+            Ok(crate::ssh::transport::CommandOutput {
+                stdout: String::new(),
+                stderr: String::new(),
+                exit_code: i32::from(command.starts_with("curl")),
+            })
+        }
+        async fn disconnect(&mut self) -> Result<(), SshError> {
+            Ok(())
+        }
+        fn is_connected(&self) -> bool {
+            true
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn failed_verification_is_reported_as_warning_not_success() {
+        let inventory = sample_inventory(4096, 1024, vec![22]);
+        let items = vec![QueuePlanItem {
+            id: "q-caddy".to_string(),
+            recipe_id: "caddy".to_string(),
+            name: "Caddy".to_string(),
+            ports: vec![80, 443],
+            port_overrides: HashMap::new(),
+            custom_steps: None,
+            injected_by_system: false,
+            reason: None,
+            ssh_port_after: None,
+        }];
+        let plan = build_dry_run_plan(&inventory, &items, &[sample_caddy_recipe()]);
+
+        let mut levels = Vec::new();
+        execute_step(&FailingVerify, &plan, 0, |ev| levels.push(ev.level))
+            .await
+            .unwrap();
+        assert_eq!(levels.last().map(String::as_str), Some("warn"));
     }
 
     #[test]
@@ -481,6 +650,7 @@ mod tests {
             custom_steps: None,
             injected_by_system: false,
             reason: None,
+            ssh_port_after: None,
         }];
 
         let plan = build_dry_run_plan(&inventory, &items, &recipes);
@@ -489,6 +659,7 @@ mod tests {
         assert_eq!(plan.steps[0].item_id, "system-swap-2g");
         assert!(plan.steps[0].injected_by_system);
         assert!(plan.steps[0].commands[0].contains("fallocate -l 2G /swapfile"));
+        assert!(plan.steps[0].commands[1].contains("/etc/fstab"));
     }
 
     #[test]
@@ -522,6 +693,7 @@ mod tests {
                 custom_steps: None,
                 injected_by_system: false,
                 reason: None,
+                ssh_port_after: None,
             },
             QueuePlanItem {
                 id: "q-node".to_string(),
@@ -532,6 +704,7 @@ mod tests {
                 custom_steps: None,
                 injected_by_system: false,
                 reason: None,
+                ssh_port_after: None,
             },
         ];
 

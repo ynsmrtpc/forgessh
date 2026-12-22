@@ -140,6 +140,18 @@ mod tests {
     }
 
     #[test]
+    fn port_placeholders_refer_to_declared_ports() {
+        for recipe in load_all_recipes().expect("reçeteler okunmalı") {
+            let mut text = recipe.install_steps.join("\n");
+            text.push_str(&recipe.verify_cmd);
+            for port in &recipe.ports {
+                text = text.replace(&format!("{{{{port:{port}}}}}"), "");
+            }
+            assert!(!text.contains("{{port:"), "{}: tanımsız port", recipe.id);
+        }
+    }
+
+    #[test]
     fn resolves_recipes_from_resource_dir_and_up_subdir() {
         let base = std::env::temp_dir().join(format!("forgessh-recipes-test-{}", Uuid::new_v4()));
 

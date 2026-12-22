@@ -62,7 +62,7 @@ Prebuilt installers are published on the [Releases](https://github.com/ynsmrtpc/
 | `03` | **Stack Profiles** | Reusable server blueprints. Diffs the profile against the selected host and queues only what is missing. |
 | `04` | **Install Queue & Dry-Run** | Shows the exact commands, ports and memory footprint before execution. Resolves port conflicts (reassign or remove), injects a swap step when needed, streams live logs and refreshes inventory when done. Reachable from the sidebar, the `Q` key and toast shortcuts. |
 | `05` | **Live Terminal & Error Doctor** | Full PTY SSH terminal (`xterm.js` ↔ Rust `russh`). The optional Error Doctor sends the last 50 log lines of a failed step to an LLM endpoint you configure (Ollama, LM Studio or a cloud API). Suggested fixes never run without your approval. |
-| `06` | **Vault & Day-0 Hardening** | AES-256-GCM encrypted local vault for hosts, keys and passwords. Hardening wizard: SSH key deployment, `PermitRootLogin no`, password-auth off, custom SSH port, UFW baseline, Fail2ban, unattended security updates. |
+| `06` | **Vault & Day-0 Hardening** | AES-256-GCM encrypted local vault for hosts, keys and passwords. Hardening wizard: SSH key deployment, root login restriction, password-auth off, custom SSH port, UFW baseline, Fail2ban, unattended security updates. SSH and firewall changes are kept only after a second login succeeds; otherwise the server restores the previous settings within 5 minutes. |
 | `07` | **Docker** | List, start, stop and restart containers; inspect images on the target host. |
 | `08` | **Cron** | View, audit and manage scheduled jobs. |
 | `09` | **Systemd & Journald** | Unit states, service lifecycle control and filtered `journald` log streaming. |
@@ -97,8 +97,8 @@ rollback_cmd: "sudo systemctl stop redis-server && sudo apt-get purge -y redis-s
 | :--- | :--- |
 | `detect_cmd` | Exit code `0` means the package is already installed, so the planner does not queue it again (idempotency). |
 | `ports` / `min_ram_mb` | Used by the dry-run to detect collisions and low-memory hosts. |
-| `install_steps` | Executed in order; the queue stops at the first failure. |
-| `verify_cmd` | Confirms the result after installation. |
+| `install_steps` | Executed in order; the queue stops at the first failure. Write a port as `{{port:6379}}` to let users reassign it; ports without a placeholder can only be resolved by removing the package. |
+| `verify_cmd` | Runs after installation (retried for up to 25 seconds); a failure is reported as a warning. |
 | `rollback_cmd` | Documents how to undo the install (stored with the recipe; not run automatically). |
 
 To add a package, drop a new `.yaml` file into `recipes/` and open a pull request.

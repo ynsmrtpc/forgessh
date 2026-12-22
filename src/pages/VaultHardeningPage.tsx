@@ -1,5 +1,5 @@
 import { PageHeader } from "../components/layout/PageHeader";
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { TermuxSetupPanel } from "../components/termux/TermuxSetupPanel";
 import {
   AlertIcon,
@@ -113,72 +113,6 @@ function parsePortList(raw: string): number[] {
     }
   }
   return Array.from(unique);
-}
-
-function buildFallbackHardeningSteps(config: HardeningConfig): string[] {
-  const steps: string[] = [];
-  const sshPort =
-    config.customSshPort && config.customSshPort >= 1 && config.customSshPort <= 65535
-      ? config.customSshPort
-      : 22;
-
-  if (config.copySshKey && config.publicKeyContent?.trim()) {
-    const escapedKey = config.publicKeyContent.trim().replace(/'/g, "'\\''");
-    steps.push("mkdir -p ~/.ssh && chmod 700 ~/.ssh");
-    steps.push(
-      `grep -qxF '${escapedKey}' ~/.ssh/authorized_keys 2>/dev/null || printf '%s\\n' '${escapedKey}' >> ~/.ssh/authorized_keys`
-    );
-    steps.push("chmod 600 ~/.ssh/authorized_keys");
-  }
-
-  const sshdLines: string[] = [];
-  if (config.disableRootLogin) {
-    sshdLines.push("PermitRootLogin no");
-  }
-  if (config.disablePasswordAuth) {
-    sshdLines.push("PasswordAuthentication no");
-    sshdLines.push("KbdInteractiveAuthentication no");
-  }
-  if (config.customSshPort) {
-    sshdLines.push(`Port ${sshPort}`);
-  }
-
-  if (sshdLines.length > 0) {
-    const joined = sshdLines.join("\\n");
-    steps.push(
-      `mkdir -p /etc/ssh/sshd_config.d && printf '${joined}\\n' > /etc/ssh/sshd_config.d/99-forgessh-hardening.conf`
-    );
-    steps.push("sshd -t && (systemctl reload ssh || systemctl reload sshd)");
-  }
-
-  if (config.enableUfw) {
-    steps.push("DEBIAN_FRONTEND=noninteractive apt-get install -y ufw");
-    steps.push("ufw default deny incoming && ufw default allow outgoing");
-    steps.push(`ufw allow ${sshPort}/tcp`);
-    for (const port of config.ufwAllowedPorts) {
-      if (port !== sshPort) {
-        steps.push(`ufw allow ${port}/tcp`);
-      }
-    }
-    steps.push("ufw --force enable");
-  }
-
-  if (config.enableFail2ban) {
-    steps.push("DEBIAN_FRONTEND=noninteractive apt-get install -y fail2ban");
-    steps.push(
-      `printf '[sshd]\\nenabled = true\\nport = ${sshPort}\\nmaxretry = 5\\nbantime = 1h\\n' > /etc/fail2ban/jail.local`
-    );
-    steps.push("systemctl enable --now fail2ban");
-  }
-
-  if (config.enableUnattendedUpgrades) {
-    steps.push(
-      "DEBIAN_FRONTEND=noninteractive apt-get install -y unattended-upgrades"
-    );
-    steps.push("dpkg-reconfigure -f noninteractive unattended-upgrades");
-  }
-
-  return steps;
 }
 
 export function VaultHardeningPage() {
@@ -327,10 +261,46 @@ export function VaultHardeningPage() {
     ]
   );
 
-  const previewSteps = useMemo(
-    () => buildFallbackHardeningSteps(hardeningConfig),
-    [hardeningConfig]
-  );
+  const connectsAsRoot = activeServer?.username === "root";
+  const connectsWithPassword = activeServer?.authKind === "password";
+  const activeServerPort = activeServer?.port;
+
+  const [previewSteps, setPreviewSteps] = useState<string[]>([]);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+
+  // Ön izleme, çalıştırılacak planın aynısıdır: adımlar yalnızca arka uçta üretilir.
+  useEffect(() => {
+    if (!isTauriRuntime() || !activeServer?.id || isActiveTermux) {
+      setPreviewSteps([]);
+      setPreviewError(null);
+      return;
+    }
+    let cancelled = false;
+    ipcGenerateHardeningSteps(hardeningConfig, {
+      serverId: activeServer.id,
+      serverType: activeServer.serverType,
+    })
+      .then((steps) => {
+        if (cancelled) return;
+        setPreviewSteps(steps);
+        setPreviewError(null);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setPreviewSteps([]);
+        setPreviewError(String(err));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    hardeningConfig,
+    activeServer?.id,
+    activeServer?.serverType,
+    activeServer?.username,
+    activeServer?.authKind,
+    isActiveTermux,
+  ]);
 
   async function handleSaveServer(e: FormEvent) {
     e.preventDefault();
@@ -460,21 +430,17 @@ export function VaultHardeningPage() {
       return;
     }
 
+    if (!isTauriRuntime()) {
+      setHardeningError("Zırhlama planı yalnızca masaüstü uygulamasında üretilir.");
+      return;
+    }
+
     setQueueingPlan(true);
     try {
-      let steps: string[] = [];
-      if (isTauriRuntime()) {
-        const backendSteps = await ipcGenerateHardeningSteps(hardeningConfig, {
-          serverId: activeServer?.id,
-          serverType: activeServer?.serverType,
-        });
-        steps =
-          backendSteps.length > 0
-            ? backendSteps
-            : buildFallbackHardeningSteps(hardeningConfig);
-      } else {
-        steps = buildFallbackHardeningSteps(hardeningConfig);
-      }
+      const steps = await ipcGenerateHardeningSteps(hardeningConfig, {
+        serverId: activeServer?.id,
+        serverType: activeServer?.serverType,
+      });
 
       if (steps.length === 0) {
         setHardeningError(
@@ -493,12 +459,11 @@ export function VaultHardeningPage() {
         name: "İlk Gün Zırhlama (Day-0)",
         ports: [],
         customSteps: steps,
+        sshPortAfter: hardeningConfig.customSshPort,
       });
     } catch (err) {
       setHardeningError(
-        err instanceof Error
-          ? err.message
-          : "Zırhlama adımları oluşturulurken hata oluştu."
+        err instanceof Error ? err.message : String(err)
       );
     } finally {
       setQueueingPlan(false);
@@ -963,9 +928,17 @@ export function VaultHardeningPage() {
                   id="hardening-root-login"
                   checked={disableRootLogin}
                   onChange={setDisableRootLogin}
-                  title="PermitRootLogin no"
-                  description="Root kullanıcısının SSH üzerinden doğrudan oturum açmasını engeller."
-                  badge="sshd_config.d"
+                  title="Root Girişini Kısıtla"
+                  description={
+                    connectsAsRoot
+                      ? "Root parolasıyla girişi kapatır. Bu sunucuya root ile bağlandığınız için anahtarla giriş açık kalır."
+                      : "Root kullanıcısının SSH üzerinden doğrudan oturum açmasını engeller."
+                  }
+                  badge={
+                    connectsAsRoot
+                      ? "PermitRootLogin prohibit-password"
+                      : "PermitRootLogin no"
+                  }
                 />
 
                 <CheckboxRow
@@ -977,13 +950,15 @@ export function VaultHardeningPage() {
                   badge="Anahtar zorunlu"
                 />
 
-                {disablePasswordAuth && !copySshKey && (
+                {connectsWithPassword &&
+                  (disablePasswordAuth ||
+                    (disableRootLogin && connectsAsRoot)) && (
                   <div className="flex items-center gap-2 rounded-[2px] border border-status-warn bg-status-warn-soft px-3 py-2 text-[11.5px] text-status-warn">
                     <AlertIcon size={14} className="shrink-0" />
                     <span>
-                      Parola girişi kapatılıyor ve açık anahtar kopyalama
-                      seçili değil. Hedef sunucuda halihazırda geçerli bir SSH
-                      anahtarınızın bulunduğundan emin olun.
+                      Bu sunucuya parolayla bağlanıyorsunuz. Parola veya root
+                      kısıtlaması uygulanmadan önce sunucu kaydını SSH anahtarı
+                      kullanacak şekilde düzenleyin.
                     </span>
                   </div>
                 )}
@@ -994,11 +969,11 @@ export function VaultHardeningPage() {
                     checked={useCustomSshPort}
                     onChange={setUseCustomSshPort}
                     title="Özel SSH Portu Ata"
-                    description="Varsayılan 22 portu yerine otomatik taramalara karşı özel bir SSH portu tanımlar."
+                    description="SSH'ı farklı bir porta taşır. Yeni portla giriş doğrulanınca sunucu kaydı da güncellenir."
                     badge={
                       useCustomSshPort
                         ? `Port ${customSshPortInput || "2222"}`
-                        : "Varsayılan 22"
+                        : `Mevcut ${activeServerPort ?? 22}`
                     }
                   />
                   {useCustomSshPort && (
@@ -1049,7 +1024,8 @@ export function VaultHardeningPage() {
                       />
                       <span className="font-mono text-[10.5px] text-ink-muted">
                         Aktif SSH portu (
-                        {hardeningConfig.customSshPort ?? 22}/tcp) kilitlenmeyi
+                        {hardeningConfig.customSshPort ?? activeServerPort ?? 22}
+                        /tcp) kilitlenmeyi
                         önlemek için otomatik olarak izin listesine eklenir.
                       </span>
                     </div>
@@ -1061,7 +1037,7 @@ export function VaultHardeningPage() {
                   checked={enableFail2ban}
                   onChange={setEnableFail2ban}
                   title="Fail2ban Kurulumu"
-                  description="SSH için jail.local yapılandırmasını kurar ve tekrarlayan başarısız oturum denemelerini engeller."
+                  description="SSH koruma kuralını (jail) kurar ve tekrarlayan başarısız oturum denemelerini engeller."
                   badge="fail2ban"
                 />
 
@@ -1083,9 +1059,18 @@ export function VaultHardeningPage() {
                   </span>
                   <Tag variant="default">{previewSteps.length} adım</Tag>
                 </div>
+                <p className="mt-2 text-[12px] leading-snug text-ink-secondary">
+                  SSH veya güvenlik duvarı değişirse ForgeSSH yeni ayarlarla
+                  ikinci bir giriş dener. Giriş başarısız olursa eski ayarlar
+                  geri yüklenir; bağlantı koparsa sunucu bunu 5 dakika içinde
+                  kendisi yapar.
+                </p>
                 {previewSteps.length === 0 ? (
                   <p className="mt-2 text-[12px] text-ink-muted">
-                    Ön izleme için yukarıdan en az bir zırhlama kuralı seçin.
+                    {previewError ??
+                      (isTauriRuntime()
+                        ? "Ön izleme için bir sunucu ve en az bir zırhlama kuralı seçin."
+                        : "Ön izleme yalnızca masaüstü uygulamasında üretilir.")}
                   </p>
                 ) : (
                   <ol className="mt-2 flex flex-col gap-1.5">
@@ -1097,7 +1082,7 @@ export function VaultHardeningPage() {
                         <span className="shrink-0 tabular-mono text-ink-muted">
                           {String(index + 1).padStart(2, "0")}.
                         </span>
-                        <span className="break-all text-ink-secondary">
+                        <span className="whitespace-pre-wrap break-all text-ink-secondary">
                           {step}
                         </span>
                       </li>

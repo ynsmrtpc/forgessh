@@ -18,7 +18,7 @@ install_steps:
   - "command -v docker >/dev/null 2>&1 || curl -fsSL https://get.docker.com | sudo sh"
   - "sudo systemctl enable --now docker"
   - "sudo mkdir -p /opt/nginx-proxy-manager"
-  - "if [ ! -f /opt/nginx-proxy-manager/docker-compose.yml ]; then printf '%s\\n' 'services:' '  app:' '    image: jc21/nginx-proxy-manager:latest' '    container_name: nginx-proxy-manager' '    restart: unless-stopped' '    ports:' '      - \"80:80\"' '      - \"81:81\"' '      - \"443:443\"' '    volumes:' '      - ./data:/data' '      - ./letsencrypt:/etc/letsencrypt' | sudo tee /opt/nginx-proxy-manager/docker-compose.yml >/dev/null; fi"
+  - "if [ ! -f /opt/nginx-proxy-manager/docker-compose.yml ]; then printf '%s\\n' 'services:' '  app:' '    image: jc21/nginx-proxy-manager:latest' '    container_name: nginx-proxy-manager' '    restart: unless-stopped' '    ports:' '      - \"{{port:80}}:80\"' '      - \"{{port:81}}:81\"' '      - \"{{port:443}}:443\"' '    volumes:' '      - ./data:/data' '      - ./letsencrypt:/etc/letsencrypt' | sudo tee /opt/nginx-proxy-manager/docker-compose.yml >/dev/null; fi"
   - "sudo docker compose -f /opt/nginx-proxy-manager/docker-compose.yml up -d"
 verify_cmd: "sudo docker ps --filter 'name=nginx-proxy-manager' --format '{{.Status}}' | grep -q 'Up'"
 rollback_cmd: "sudo docker compose -f /opt/nginx-proxy-manager/docker-compose.yml down 2>/dev/null || true; sudo rm -rf /opt/nginx-proxy-manager"
