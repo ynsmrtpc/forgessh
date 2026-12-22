@@ -1,3 +1,4 @@
+import { PageHeader } from "../components/layout/PageHeader";
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertIcon,
@@ -308,30 +309,16 @@ export function QueuePage() {
         : "warn";
 
   const executionStatusLabel = hasLogErrors
-    ? "HATA OLUŞTU"
+    ? "Hata oluştu"
     : isExecutingQueue
-      ? "ÇALIŞIYOR"
+      ? "Çalışıyor"
       : installLogs.length > 0
-        ? "TAMAMLANDI"
-        : "BEKLEMEDE";
+        ? "Tamamlandı"
+        : "Beklemede";
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-hairline pb-3">
-        <div>
-          <div className="font-mono text-[10.5px] uppercase tracking-[0.1em] text-ink-muted">
-            04 / KURULUM KUYRUĞU
-          </div>
-          <h1 className="mt-0.5 font-display text-[20px] font-bold tracking-[-0.01em] text-ink">
-            Yürütme, Dry-Run & Çakışma Çözücü
-          </h1>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {server && (
-            <Tag variant="default">
-              HEDEF: {server.name} ({server.host})
-            </Tag>
-          )}
+      <PageHeader pageId="queue">
           <Button
             size="sm"
             disabled={queue.length === 0 || isExecutingQueue}
@@ -351,11 +338,10 @@ export function QueuePage() {
             onClick={() => void executeQueue()}
           >
             {isExecutingQueue
-              ? "KURULUM ÇALIŞIYOR..."
-              : "PLANI SUNUCUDA ÇALIŞTIR"}
+              ? "Kurulum çalışıyor..."
+              : "Planı Sunucuda Çalıştır"}
           </Button>
-        </div>
-      </div>
+      </PageHeader>
 
       {queue.length === 0 ? (
         <Panel>
@@ -363,13 +349,12 @@ export function QueuePage() {
             title={
               <span className="inline-flex items-center gap-2">
                 <QueueIcon size={14} className="text-accent" />
-                <span>BEKLEYEN İŞLEMLER</span>
+                <span>Bekleyen işlemler</span>
               </span>
             }
-            right={<Tag variant="default">0 REÇETE</Tag>}
           />
           <PanelBody>
-            <div className="flex flex-col items-start gap-3 rounded-[2px] border border-hairline bg-surface p-4">
+            <div className="flex flex-col items-start gap-3 py-2">
               <div className="font-display text-[14px] font-bold text-ink">
                 Kurulum kuyruğu şu anda boş
               </div>
@@ -394,7 +379,7 @@ export function QueuePage() {
           {dryRunPlan?.swapRecommended && (
             <AlertStrip
               variant="warn"
-              right={<Tag variant="accent">OTOMATİK ENJEKSİYON</Tag>}
+              right={<Tag variant="accent">Otomatik enjeksiyon</Tag>}
             >
               <ShieldIcon size={15} className="shrink-0 text-status-warn" />
               <div className="text-[12.5px] text-ink">
@@ -455,7 +440,7 @@ export function QueuePage() {
                     />
                     <div className="min-w-0 text-[12.5px] text-ink">
                       <div className="font-semibold text-status-err">
-                        PORT :{conflict.port} ÇAKIŞMASI TESPİT EDİLDİ
+                        Port :{conflict.port} çakışması tespit edildi
                       </div>
                       <div className="font-mono text-[11px] text-ink-secondary">
                         {conflict.sourceA} ↔ {conflict.sourceB} — Çakışmalar
@@ -468,26 +453,26 @@ export function QueuePage() {
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <div className="rounded-[2px] border border-hairline bg-card px-3.5 py-2.5">
-              <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted">
-                PLAN ADIM SAYISI
+          <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[2px] border border-hairline bg-hairline lg:grid-cols-4">
+            <div className="bg-card px-3.5 py-2.5">
+              <div className="font-sans text-[11.5px] text-ink-muted">
+                Adım sayısı
               </div>
               <div className="mt-1 font-mono text-[18px] font-bold tabular-nums text-ink">
                 {dryRunPlan?.steps.length ?? queue.length}
               </div>
             </div>
-            <div className="rounded-[2px] border border-hairline bg-card px-3.5 py-2.5">
-              <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted">
-                TAHMİNİ MİN. RAM
+            <div className="bg-card px-3.5 py-2.5">
+              <div className="font-sans text-[11.5px] text-ink-muted">
+                Tahmini min. RAM
               </div>
               <div className="mt-1 font-mono text-[18px] font-bold tabular-nums text-ink">
                 {dryRunPlan?.totalMinRamMb ?? 0} MB
               </div>
             </div>
-            <div className="rounded-[2px] border border-hairline bg-card px-3.5 py-2.5">
-              <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted">
-                AÇILACAK PORTLAR
+            <div className="bg-card px-3.5 py-2.5">
+              <div className="font-sans text-[11.5px] text-ink-muted">
+                Açılacak portlar
               </div>
               <div className="mt-1 truncate font-mono text-[13px] font-semibold tabular-nums text-ink">
                 {dryRunPlan && dryRunPlan.openPorts.length > 0
@@ -495,9 +480,9 @@ export function QueuePage() {
                   : "Yok"}
               </div>
             </div>
-            <div className="rounded-[2px] border border-hairline bg-card px-3.5 py-2.5">
-              <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted">
-                ÇAKIŞMA DENETİMİ
+            <div className="bg-card px-3.5 py-2.5">
+              <div className="font-sans text-[11.5px] text-ink-muted">
+                Çakışma denetimi
               </div>
               <div className="mt-1 flex items-center gap-2">
                 <Led variant={hasConflicts ? "err" : "ok"} />
@@ -506,7 +491,7 @@ export function QueuePage() {
                     hasConflicts ? "text-status-err" : "text-status-ok"
                   }`}
                 >
-                  {hasConflicts ? `${conflicts.length} ÇAKIŞMA` : "TEMİZ"}
+                  {hasConflicts ? `${conflicts.length} çakışma` : "Temiz"}
                 </span>
               </div>
             </div>
@@ -519,11 +504,11 @@ export function QueuePage() {
                   title={
                     <span className="inline-flex items-center gap-2">
                       <QueueIcon size={14} className="text-accent" />
-                      <span>KUYRUKTAKİ REÇETELER</span>
+                      <span>Kuyruktaki reçeteler</span>
                     </span>
                   }
                   right={
-                    <Tag variant="accent">{queue.length} REÇETE</Tag>
+                    <Tag variant="accent">{queue.length} reçete</Tag>
                   }
                 />
                 <PanelBody>
@@ -543,12 +528,12 @@ export function QueuePage() {
                             </span>
                             <Tag variant="default">{item.recipeId}</Tag>
                             {item.injectedBySystem && (
-                              <Tag variant="accent">OTOMATİK ENJEKSİYON</Tag>
+                              <Tag variant="accent">Otomatik enjeksiyon</Tag>
                             )}
                           </div>
                           <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-ink-secondary">
                             <span>
-                              PORTLAR:{" "}
+                              Portlar:{" "}
                               {item.ports.length === 0
                                 ? "Yok"
                                 : item.ports
@@ -582,14 +567,14 @@ export function QueuePage() {
                   title={
                     <span className="inline-flex items-center gap-2">
                       <CheckIcon size={14} className="text-status-ok" />
-                      <span>DRY-RUN ÖN İZLEME (BASH PLANI)</span>
+                      <span>Dry-run ön izleme (Bash planı)</span>
                     </span>
                   }
                   right={
                     <Tag variant={planLoading ? "warn" : "default"}>
                       {planLoading
-                        ? "PLAN HESAPLANIYOR..."
-                        : `${dryRunPlan?.steps.length ?? 0} ADIM`}
+                        ? "Plan hesaplanıyor..."
+                        : `${dryRunPlan?.steps.length ?? 0} adım`}
                     </Tag>
                   }
                 />
@@ -603,13 +588,13 @@ export function QueuePage() {
                         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-3 py-2">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="tabular-mono text-[11px] font-bold text-ink-muted">
-                              ADIM {String(idx + 1).padStart(2, "0")}
+                              Adım {String(idx + 1).padStart(2, "0")}
                             </span>
                             <span className="font-display text-[13px] font-bold text-ink">
                               {step.itemName}
                             </span>
                             {step.injectedBySystem && (
-                              <Tag variant="accent">OTOMATİK ENJEKSİYON</Tag>
+                              <Tag variant="accent">Otomatik enjeksiyon</Tag>
                             )}
                           </div>
                           <div className="flex flex-wrap items-center gap-1.5">
@@ -694,7 +679,7 @@ function LiveExecutionLogPanel({
         title={
           <span className="inline-flex items-center gap-2">
             <TerminalIcon size={14} className="text-accent" />
-            <span>CANLI KURULUM AKIŞI</span>
+            <span>Canlı kurulum akışı</span>
           </span>
         }
         right={
@@ -711,7 +696,7 @@ function LiveExecutionLogPanel({
         >
           {installLogs.length === 0 ? (
             <div className="text-ink-muted">
-              $ # Plan hazır. Yürütmek için &quot;PLANI SUNUCUDA ÇALIŞTIR&quot;
+              $ # Plan hazır. Yürütmek için &quot;Planı Sunucuda Çalıştır&quot;
               düğmesini kullanın.
             </div>
           ) : (

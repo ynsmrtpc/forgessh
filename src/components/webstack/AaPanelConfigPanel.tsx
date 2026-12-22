@@ -129,12 +129,12 @@ export function AaPanelConfigPanel({
   const panelRunning = (info.panelStatus ?? "").toLowerCase().includes("run");
 
   return (
-    <Panel className="border-hard">
+    <Panel>
       <PanelHeader
         title={
           <span className="inline-flex items-center gap-2">
             <ShieldIcon size={14} className="text-accent" />
-            <span>AAPANEL TÜNEL &amp; OPEN API DURUMU</span>
+            <span>aaPanel tünel &amp; open API durumu</span>
           </span>
         }
         right={
@@ -143,8 +143,8 @@ export function AaPanelConfigPanel({
               <Led variant={info.apiKeyConfigured ? "ok" : "warn"} />
               <span>
                 {info.apiKeyConfigured
-                  ? "API: KASADA KAYITLI"
-                  : "API ANAHTARI YOK"}
+                  ? "API: Kasada kayıtlı"
+                  : "API anahtarı yok"}
               </span>
             </Tag>
             <Button
@@ -162,8 +162,8 @@ export function AaPanelConfigPanel({
         {/* Teknik durum satırı */}
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
           <div className="rounded-[2px] border border-hairline bg-surface px-2.5 py-2">
-            <div className="font-mono text-[9.5px] uppercase tracking-[0.07em] text-ink-muted">
-              PORT (port.pl)
+            <div className="font-sans text-[11.5px] text-ink-muted">
+              Port (port.pl)
             </div>
             <div className="mt-0.5 tabular-mono text-[13px] font-bold text-ink">
               {info.port ? `:${info.port}` : "—"}
@@ -171,8 +171,8 @@ export function AaPanelConfigPanel({
           </div>
 
           <div className="rounded-[2px] border border-hairline bg-surface px-2.5 py-2">
-            <div className="font-mono text-[9.5px] uppercase tracking-[0.07em] text-ink-muted">
-              PROTOKOL / TLS
+            <div className="font-sans text-[11.5px] text-ink-muted">
+              Protokol / TLS
             </div>
             <div className="mt-0.5 font-mono text-[12px] font-bold text-ink">
               {info.useTls ? "HTTPS (TLS)" : "HTTP"}
@@ -180,8 +180,8 @@ export function AaPanelConfigPanel({
           </div>
 
           <div className="rounded-[2px] border border-hairline bg-surface px-2.5 py-2">
-            <div className="font-mono text-[9.5px] uppercase tracking-[0.07em] text-ink-muted">
-              SÜRÜM
+            <div className="font-sans text-[11.5px] text-ink-muted">
+              Sürüm
             </div>
             <div className="mt-0.5 tabular-mono text-[12px] font-bold text-ink">
               {info.version || "—"}
@@ -189,31 +189,31 @@ export function AaPanelConfigPanel({
           </div>
 
           <div className="rounded-[2px] border border-hairline bg-surface px-2.5 py-2">
-            <div className="font-mono text-[9.5px] uppercase tracking-[0.07em] text-ink-muted">
-              BT DURUMU
+            <div className="font-sans text-[11.5px] text-ink-muted">
+              BT durumu
             </div>
             <div className="mt-0.5 inline-flex items-center gap-1.5 font-mono text-[11.5px] font-bold text-ink">
               <Led variant={panelRunning ? "ok" : "warn"} />
-              <span>{info.panelStatus ? info.panelStatus.toUpperCase() : "BİLİNMİYOR"}</span>
+              <span>{info.panelStatus ? info.panelStatus.toUpperCase() : "Bilinmiyor"}</span>
             </div>
           </div>
 
           <div className="rounded-[2px] border border-hairline bg-surface px-2.5 py-2">
-            <div className="font-mono text-[9.5px] uppercase tracking-[0.07em] text-ink-muted">
-              API DURUMU
+            <div className="font-sans text-[11.5px] text-ink-muted">
+              API durumu
             </div>
             <div className="mt-0.5 font-mono text-[11.5px] font-bold text-ink">
-              {info.apiEnabled ? "AÇIK" : "KAPALI"}
+              {info.apiEnabled ? "Açık" : "Kapalı"}
             </div>
           </div>
 
           <div className="rounded-[2px] border border-hairline bg-surface px-2.5 py-2">
-            <div className="font-mono text-[9.5px] uppercase tracking-[0.07em] text-ink-muted">
-              TÜNEL / GİRİŞ YOLU
+            <div className="font-sans text-[11.5px] text-ink-muted">
+              Tünel / Giriş yolu
             </div>
             <div className="mt-0.5 font-mono text-[11.5px] font-bold text-ink">
-              {info.tunnelReady ? "TÜNEL HAZIR" : "KAPALI"}
-              {info.hasEntrancePath ? " · ÖZEL" : ""}
+              {info.tunnelReady ? "Tünel hazır" : "Kapalı"}
+              {info.hasEntrancePath ? " · Özel" : ""}
             </div>
           </div>
         </div>
@@ -266,7 +266,7 @@ export function AaPanelConfigPanel({
             className="flex flex-col gap-3 rounded-[2px] border border-hairline bg-surface p-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-2">
-              <span className="font-display text-[11px] font-bold uppercase tracking-[0.08em] text-ink">
+              <span className="font-sans text-[11.5px] font-semibold text-ink">
                 Yerel Kasa · aaPanel Open API Kimlik Bilgisi
               </span>
               <span className="font-mono text-[10.5px] text-ink-muted">
@@ -278,7 +278,7 @@ export function AaPanelConfigPanel({
               <div className="flex flex-col gap-1 md:col-span-6">
                 <label
                   htmlFor="aapanel-api-key"
-                  className="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-secondary"
+                  className="font-sans text-[11.5px] text-ink-secondary"
                 >
                   API Anahtarı (api_sk)
                 </label>
@@ -300,7 +300,7 @@ export function AaPanelConfigPanel({
               <div className="flex flex-col gap-1 md:col-span-3">
                 <label
                   htmlFor="aapanel-port"
-                  className="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-secondary"
+                  className="font-sans text-[11.5px] text-ink-secondary"
                 >
                   Panel Portu
                 </label>
@@ -316,7 +316,7 @@ export function AaPanelConfigPanel({
               </div>
 
               <div className="flex flex-col gap-1 md:col-span-3">
-                <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-secondary">
+                <span className="font-sans text-[11.5px] text-ink-secondary">
                   Panel TLS
                 </span>
                 <button

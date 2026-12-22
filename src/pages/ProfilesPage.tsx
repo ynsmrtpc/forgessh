@@ -1,18 +1,17 @@
+import { PageHeader } from "../components/layout/PageHeader";
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertIcon,
   AlertStrip,
-  ArrowRightIcon,
   Button,
   CheckIcon,
   LayersIcon,
   LockIcon,
-  PackageIcon,
   Panel,
   PanelBody,
   PanelHeader,
   PlusIcon,
-  QueueIcon,
+  Led,
   Tag,
 } from "../components/ui";
 import { isTauriRuntime } from "../lib/ipc";
@@ -64,7 +63,6 @@ export function ProfilesPage() {
   const addToQueue = useAppStore((s) => s.addToQueue);
   const addStackProfile = useAppStore((s) => s.addStackProfile);
   const deleteStackProfile = useAppStore((s) => s.deleteStackProfile);
-  const setActivePage = useAppStore((s) => s.setActivePage);
 
   const [isCreatorOpen, setIsCreatorOpen] = useState(false);
   const [profileName, setProfileName] = useState("");
@@ -166,39 +164,27 @@ export function ProfilesPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-hairline pb-3">
-        <div>
-          <div className="font-mono text-[10.5px] uppercase tracking-[0.1em] text-ink-muted">
-            03 / YIĞIN PROFİLLERİ
-          </div>
-          <h1 className="mt-0.5 font-display text-[20px] font-bold tracking-[-0.01em] text-ink">
-            Yığın Profilleri &amp; Canlı Fark Motoru
-          </h1>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {server ? (
-            <Tag variant="default">AKTİF SUNUCU: {server.name}</Tag>
-          ) : (
-            <Tag variant="warn">SUNUCU SEÇİLMEDİ</Tag>
-          )}
-          <Tag variant={inventory ? "ok" : "default"}>
-            {inventory
-              ? `${installedIds.size} KURULU PAKET`
-              : "ENVANTER BEKLENİYOR"}
-          </Tag>
-          <button
-            type="button"
+      <PageHeader
+        pageId="profiles"
+        meta={
+          !server ? (
+            <span>Kasa üzerinden sunucu seçin</span>
+          ) : !inventory ? (
+            <span>Envanter bekleniyor</span>
+          ) : undefined
+        }
+      >
+          <Button
+            size="sm"
             onClick={() => {
               setFormError(null);
               setIsCreatorOpen((prev) => !prev);
             }}
-            className="inline-flex items-center gap-1.5 rounded-[2px] border border-accent bg-accent px-3 py-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-accent-ink transition-colors hover:bg-accent-hover"
           >
             <PlusIcon size={13} />
             <span>{isCreatorOpen ? "Formu Kapat" : "Yeni Profil Oluştur"}</span>
-          </button>
-        </div>
-      </div>
+          </Button>
+      </PageHeader>
 
       {isTermux && (
         <AlertStrip variant="warn">
@@ -239,47 +225,18 @@ export function ProfilesPage() {
         </AlertStrip>
       )}
 
-      <Panel>
-        <PanelBody className="flex flex-wrap items-center justify-between gap-3 py-2.5">
-          <div className="flex items-center gap-2 font-mono text-[11px] text-ink-secondary">
-            <span>HEDEF ENVANTER:</span>
-            {server ? (
-              <span className="text-ink">
-                {server.name} ({inventory?.osPrettyName ?? server.osLabel} ·{" "}
-                {server.arch})
-              </span>
-            ) : (
-              <span className="text-ink-muted">Kasa üzerinden sunucu seçin</span>
-            )}
-          </div>
-          <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums text-ink-muted">
-            <span>KAYITLI PROFİL: {profiles.length}</span>
-            <span>·</span>
-            <button
-              type="button"
-              onClick={() => setActivePage("queue")}
-              className="inline-flex items-center gap-1 text-accent hover:underline"
-            >
-              <QueueIcon size={12} />
-              <span>KUYRUK [{queue.length}]</span>
-              <ArrowRightIcon size={11} />
-            </button>
-          </div>
-        </PanelBody>
-      </Panel>
-
       {isCreatorOpen && (
         <Panel>
           <PanelHeader
             title={
               <span className="inline-flex items-center gap-2">
                 <PlusIcon size={14} className="text-accent" />
-                <span>YENİ YIĞIN PROFİLİ OLUŞTUR</span>
+                <span>Yeni yığın profili oluştur</span>
               </span>
             }
             right={
               <Tag variant="accent">
-                {selectedRecipeIds.length} PAKET SEÇİLİ
+                {selectedRecipeIds.length} paket seçili
               </Tag>
             }
           />
@@ -287,8 +244,8 @@ export function ProfilesPage() {
             <PanelBody className="flex flex-col gap-4">
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 <label className="flex flex-col gap-1">
-                  <span className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-ink-muted">
-                    PROFİL ADI *
+                  <span className="font-sans text-[11.5px] text-ink-muted">
+                    Profil adı *
                   </span>
                   <input
                     type="text"
@@ -303,8 +260,8 @@ export function ProfilesPage() {
                 </label>
 
                 <label className="flex flex-col gap-1">
-                  <span className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-ink-muted">
-                    AÇIKLAMA
+                  <span className="font-sans text-[11.5px] text-ink-muted">
+                    Açıklama
                   </span>
                   <input
                     type="text"
@@ -318,11 +275,11 @@ export function ProfilesPage() {
 
               <div className="flex flex-col gap-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-ink-muted">
-                    REÇETE KATALOĞUNDAN PAKET SEÇİMİ ({recipes.length} MEVCUT)
+                  <span className="font-sans text-[11.5px] text-ink-muted">
+                    Reçete kataloğundan paket seçimi ({recipes.length} mevcut)
                   </span>
                   <span className="font-mono text-[11px] tabular-nums text-ink-muted">
-                    TAHMİNİ MİN. RAM: {selectedRamTotal} MB
+                    Tahmini min. RAM: {selectedRamTotal} MB
                   </span>
                 </div>
 
@@ -362,8 +319,8 @@ export function ProfilesPage() {
                               {recipe.name}
                             </span>
                             {installedOnServer && (
-                              <span className="shrink-0 font-mono text-[10px] uppercase text-status-ok">
-                                KURULU
+                              <span className="shrink-0 font-sans text-[11.5px] text-status-ok">
+                                Kurulu
                               </span>
                             )}
                           </div>
@@ -372,8 +329,8 @@ export function ProfilesPage() {
                             <span>·</span>
                             <span>
                               {recipe.ports.length > 0
-                                ? `PORT ${recipe.ports.join(", ")}`
-                                : "PORT YOK"}
+                                ? `Port ${recipe.ports.join(", ")}`
+                                : "Port yok"}
                             </span>
                           </div>
                         </div>
@@ -409,7 +366,7 @@ export function ProfilesPage() {
                 </Button>
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1.5 rounded-[2px] border border-accent bg-accent px-3 py-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-accent-ink transition-colors hover:bg-accent-hover"
+                  className="inline-flex items-center gap-1.5 rounded-[2px] border border-accent bg-accent px-3 py-1.5 font-sans text-[11.5px] font-medium text-accent-ink transition-colors hover:bg-accent-hover"
                 >
                   <CheckIcon size={12} />
                   <span>Profili Kaydet</span>
@@ -423,8 +380,8 @@ export function ProfilesPage() {
       {profiles.length === 0 ? (
         <Panel>
           <PanelBody className="flex flex-col items-start gap-3 py-6">
-            <div className="font-mono text-[11px] uppercase tracking-[0.08em] text-ink-muted">
-              KAYITLI PROFİL BULUNAMADI
+            <div className="font-sans text-[11.5px] text-ink-muted">
+              Kayıtlı profil bulunamadı
             </div>
             <p className="text-[13px] text-ink-secondary">
               Tekrar kullanılabilir sunucu kurulum şablonları oluşturmak için
@@ -453,10 +410,7 @@ export function ProfilesPage() {
               }
             );
 
-            const installedCount = diffEntries.filter(
-              (entry) => entry.installed
-            ).length;
-            const missingEntries = diffEntries.filter(
+                      const missingEntries = diffEntries.filter(
               (entry) => !entry.installed
             );
             const missingRamMb = missingEntries.reduce(
@@ -484,23 +438,17 @@ export function ProfilesPage() {
                     }
                     right={
                       <div className="flex items-center gap-2">
-                        {isLinuxOnlyProfile && (
-                          <Tag variant="default">LINUX</Tag>
-                        )}
                         {profile.builtIn ? (
-                          <Tag variant="default">
-                            <span className="inline-flex items-center gap-1">
-                              <LockIcon size={10} />
-                              <span>YERLEŞİK</span>
-                            </span>
-                          </Tag>
+                          <span className="text-[12px] text-ink-muted">
+                            Yerleşik
+                          </span>
                         ) : (
                           <>
-                            <Tag variant="warn">ÖZEL PROFİL</Tag>
+                            <span className="text-[12px] text-ink-muted">Özel</span>
                             <button
                               type="button"
                               onClick={() => deleteStackProfile(profile.id)}
-                              className="rounded-[2px] border border-hairline bg-surface px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.06em] text-accent transition-colors hover:border-accent"
+                              className="rounded-[2px] border border-hairline bg-surface px-2 py-0.5 font-sans text-[11.5px] text-accent transition-colors hover:border-accent"
                             >
                               Sil
                             </button>
@@ -515,82 +463,46 @@ export function ProfilesPage() {
                       {profile.description}
                     </p>
 
-                    <div className="grid grid-cols-3 gap-2 rounded-[2px] border border-hairline bg-surface p-2 font-mono text-[11px] tabular-nums">
-                      <div className="flex flex-col">
-                        <span className="text-[10px] text-ink-muted">
-                          TOPLAM PAKET
-                        </span>
-                        <span className="font-semibold text-ink">
-                          {diffEntries.length}
-                        </span>
-                      </div>
-                      <div className="flex flex-col">
-                        <span className="text-[10px] text-ink-muted">
-                          KURULU (ATLA)
-                        </span>
-                        <span className="font-semibold text-status-ok">
-                          {installedCount}
-                        </span>
-                      </div>
-                      <div className="flex flex-col">
-                        <span className="text-[10px] text-ink-muted">
-                          EKSİK (EKLE)
-                        </span>
-                        <span
-                          className={`font-semibold ${
-                            missingEntries.length > 0
-                              ? "text-accent"
-                              : "text-ink-muted"
-                          }`}
-                        >
-                          {missingEntries.length}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-col divide-y divide-hairline rounded-[2px] border border-hairline">
+                    <div className="flex flex-col divide-y divide-hairline border-y border-hairline">
                       {diffEntries.map((entry) => (
                         <div
                           key={entry.recipeId}
-                          className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-2"
+                          className="flex flex-wrap items-center justify-between gap-2 py-[7px]"
                         >
-                          <div className="flex min-w-0 items-center gap-2">
-                            <PackageIcon
-                              size={13}
-                              className="shrink-0 text-ink-muted"
-                            />
-                            <div className="flex min-w-0 flex-col">
+                            <div className="flex min-w-0 items-baseline gap-2.5">
                               <span className="truncate text-[12.5px] font-medium text-ink">
                                 {entry.name}
                               </span>
                               <span className="font-mono text-[10.5px] tabular-nums text-ink-muted">
-                                {entry.recipeId}
                                 {entry.ports.length > 0
-                                  ? ` · PORT ${entry.ports.join(", ")}`
+                                  ? `Port ${entry.ports.join(", ")}`
                                   : ""}
                               </span>
                             </div>
-                          </div>
 
-                          <div className="flex items-center gap-1.5">
-                            {!entry.installed && entry.queued && (
-                              <span className="font-mono text-[10px] uppercase text-status-warn">
-                                KUYRUKTA
-                              </span>
-                            )}
-                            {entry.installed ? (
-                              <Tag variant="ok">KURULU (ATLANACAK)</Tag>
-                            ) : (
-                              <Tag variant="accent">EKSİK (EKLENECEK)</Tag>
-                            )}
-                          </div>
+                          <span className="inline-flex items-center gap-1.5 text-[12px] text-ink-secondary">
+                            <Led
+                              variant={
+                                entry.installed
+                                  ? "ok"
+                                  : entry.queued
+                                    ? "warn"
+                                    : "accent"
+                              }
+                            />
+                            {entry.installed
+                              ? "Kurulu"
+                              : entry.queued
+                                ? "Kuyrukta"
+                                : "Eksik"}
+                          </span>
                         </div>
                       ))}
                     </div>
                   </PanelBody>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline bg-surface px-[14px] py-[10px]">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-[14px] pb-[14px]">
                   <span className="font-mono text-[11px] tabular-nums text-ink-muted">
                     {allInstalled
                       ? "Sunucu profil ile tam uyumlu"
@@ -607,19 +519,17 @@ export function ProfilesPage() {
                       Tüm Paketler Kurulu
                     </Button>
                   ) : (
-                    <button
-                      type="button"
+                    <Button
+                      size="sm"
                       onClick={() =>
                         handleEnqueueMissing(profile, missingEntries)
                       }
-                      className="inline-flex items-center gap-1.5 rounded-[2px] border border-accent bg-accent px-3 py-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-accent-ink transition-colors hover:bg-accent-hover"
                     >
-                      <QueueIcon size={12} />
+                      <PlusIcon size={13} className="text-accent" />
                       <span>
-                        Yalnızca Eksikleri Kuyruğa Ekle ({missingEntries.length}
-                        )
+                        {missingEntries.length} Eksik Paketi Kuyruğa Ekle
                       </span>
-                    </button>
+                    </Button>
                   )}
                 </div>
               </Panel>

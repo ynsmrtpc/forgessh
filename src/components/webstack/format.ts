@@ -35,20 +35,20 @@ export function formatSiteType(siteType: WebSiteType): string {
     case "php":
       return "PHP";
     case "static":
-      return "STATİK";
+      return "Statik";
     case "proxy":
-      return "PROXY";
+      return "Proxy";
   }
 }
 
 export function formatAccessMode(mode: WebAccessMode): string {
   switch (mode) {
     case "aapanel_api":
-      return "SSH TÜNEL · API";
+      return "SSH tünel · API";
     case "ssh_native":
-      return "SSH · YEREL";
+      return "SSH · yerel";
     case "ssh_readonly":
-      return "SALT-OKUNUR SSH";
+      return "Salt-okunur SSH";
   }
 }
 
@@ -68,13 +68,13 @@ export function getAccessModeVariant(
 export function getProviderShortLabel(provider: WebProviderKind): string {
   switch (provider) {
     case "aapanel":
-      return "AAPANEL";
+      return "aaPanel";
     case "native_linux":
-      return "NATIVE LINUX";
+      return "Yerel Linux";
     case "termux":
-      return "TERMUX WEB";
+      return "Termux web";
     case "none":
-      return "TESPİT EDİLMEDİ";
+      return "Tespit edilmedi";
   }
 }
 
@@ -102,16 +102,16 @@ export function formatPm2Status(status: string): {
 } {
   const normalized = status.trim().toLowerCase();
   if (normalized === "online" || normalized === "running") {
-    return { label: "ÇEVRİMİÇİ", led: "ok", tag: "ok" };
+    return { label: "Çevrimiçi", led: "ok", tag: "ok" };
   }
   if (normalized === "launching" || normalized === "stopping") {
     return { label: normalized.toUpperCase(), led: "warn", tag: "warn" };
   }
   if (normalized === "errored" || normalized === "error") {
-    return { label: "HATA", led: "err", tag: "err" };
+    return { label: "Hata", led: "err", tag: "err" };
   }
   if (normalized === "stopped") {
-    return { label: "DURDU", led: "warn", tag: "default" };
+    return { label: "Durdu", led: "warn", tag: "default" };
   }
-  return { label: normalized.toUpperCase() || "BİLİNMİYOR", led: "warn", tag: "default" };
+  return { label: normalized.toUpperCase() || "Bilinmiyor", led: "warn", tag: "default" };
 }

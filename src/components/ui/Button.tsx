@@ -1,6 +1,6 @@
 import type { ButtonHTMLAttributes } from "react";
 
-export type ButtonVariant = "default" | "primary" | "hard";
+export type ButtonVariant = "default" | "primary" | "hard" | "quiet";
 export type ButtonSize = "sm" | "md";
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -14,11 +14,13 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
     "border-hairline bg-card text-ink enabled:hover:border-hard enabled:hover:bg-hover",
   primary:
     "border-accent bg-accent text-accent-ink enabled:hover:border-accent-hover enabled:hover:bg-accent-hover",
+  quiet:
+    "border-transparent bg-transparent text-ink-secondary enabled:hover:border-hairline enabled:hover:bg-card enabled:hover:text-ink",
   hard: "border-ink bg-ink text-card enabled:hover:opacity-90",
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
-  sm: "px-[9px] py-[5px] text-[11.5px]",
+  sm: "px-[9px] py-[5px] text-[12px]",
   md: "px-3 py-[7px] text-[12.5px]",
 };
 

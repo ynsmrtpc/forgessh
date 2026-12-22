@@ -1,9 +1,13 @@
 import { useEffect, useState } from "react";
 import { useI18n } from "../../lib/i18n";
-import { getVisibleNavItems, isTermuxServer } from "../../lib/platform";
-import type { PageId } from "../../lib/types";
+import {
+  getNavGroups,
+  getVisibleNavItems,
+  isTermuxServer,
+} from "../../lib/platform";
+import type { NavItemSpec, PageId } from "../../lib/types";
 import { useAppStore } from "../../store/useAppStore";
-import { ChevronDownIcon, Led, LockIcon, PlusIcon, SettingsIcon, Tag } from "../ui";
+import { ChevronDownIcon, Led, PlusIcon } from "../ui";
 
 export interface SidebarProps {
   mobileOpen?: boolean;
@@ -13,7 +17,6 @@ export interface SidebarProps {
 export function Sidebar({ mobileOpen = false, onCloseMobile }: SidebarProps) {
   const theme = useAppStore((s) => s.theme);
   const toggleTheme = useAppStore((s) => s.toggleTheme);
-  const appVersion = useAppStore((s) => s.appVersion);
   const updateCheck = useAppStore((s) => s.updateCheck);
   const activePage = useAppStore((s) => s.activePage);
   const setActivePage = useAppStore((s) => s.setActivePage);
@@ -38,241 +41,149 @@ export function Sidebar({ mobileOpen = false, onCloseMobile }: SidebarProps) {
     servers.find((srv) => srv.id === activeServerId) ?? servers[0];
   const activeInventory = activeServer ? inventories[activeServer.id] : undefined;
   const isTermux = isTermuxServer(activeServer, activeInventory);
-  const navItems = getVisibleNavItems(isTermux);
+  const navGroups = getNavGroups(isTermux);
+  const settingsItem = getVisibleNavItems(isTermux).find(
+    (item) => item.id === "settings"
+  );
 
   const handleNavigate = (pageId: PageId) => {
     setActivePage(pageId);
     onCloseMobile?.();
   };
 
+  const renderNavItem = (item: NavItemSpec) => {
+    const isActive = activePage === item.id;
+    return (
+      <button
+        key={item.id}
+        type="button"
+        onClick={() => handleNavigate(item.id)}
+        aria-current={isActive ? "page" : undefined}
+        className={`flex h-[30px] w-full shrink-0 cursor-pointer items-center justify-between rounded-[2px] border-l-2 pl-2 pr-2 text-left text-[13px] transition-colors duration-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent ${
+          isActive
+            ? "border-l-accent bg-card font-semibold text-ink"
+            : "border-l-transparent text-ink-secondary hover:bg-hover hover:text-ink"
+        }`}
+      >
+        <span className="flex min-w-0 items-baseline gap-2.5">
+          <span className="tabular-mono text-[11px] font-normal text-ink-muted">
+            {item.index}
+          </span>
+          <span className="truncate">{nav(item.id, isTermux).label}</span>
+        </span>
+
+        {item.id === "queue" && (
+          <span
+            className={`tabular-mono rounded-[2px] px-1 text-[11px] transition-colors duration-150 ${
+              flashing
+                ? "bg-ink text-card"
+                : queue.length > 0
+                  ? "bg-accent font-semibold text-accent-ink"
+                  : "text-ink-muted"
+            }`}
+          >
+            [ {queue.length} ]
+          </span>
+        )}
+
+        {item.id === "settings" && updateCheck?.updateAvailable && (
+          <Led variant="accent" title={t("sidebar.updateAvailable")} />
+        )}
+      </button>
+    );
+  };
+
   return (
     <aside
       aria-label={t("sidebar.ariaLabel")}
-      className={`z-40 flex w-[256px] min-w-[256px] flex-col justify-between border-r border-hairline bg-sidebar transition-transform duration-150 max-[820px]:fixed max-[820px]:inset-y-0 max-[820px]:left-0 ${
+      className={`z-40 flex w-[232px] min-w-[232px] flex-col border-r border-hairline bg-sidebar transition-transform duration-150 max-[820px]:fixed max-[820px]:inset-y-0 max-[820px]:left-0 ${
         mobileOpen
           ? "max-[820px]:translate-x-0"
           : "max-[820px]:-translate-x-full"
       }`}
     >
-      <div className="flex min-h-0 flex-1 flex-col">
-        {/* Top Brand + Server Switcher */}
-        <div className="border-b border-hairline px-[14px] pb-3 pt-[14px]">
-          <div className="mb-[14px] flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <img
-                src="/logo.png"
-                alt="ForgeSSH"
-                className="h-[24px] w-[24px] rounded-[2px] border border-hard object-cover"
-              />
-              <span className="font-display text-[14px] font-extrabold tracking-[0.08em] text-ink">
-                FORGESSH
-              </span>
-            </div>
-            <span className="rounded-[2px] border border-hairline bg-surface px-[5px] py-[2px] font-mono text-[10px] font-semibold text-ink-secondary">
-              v{appVersion}
-            </span>
-          </div>
-
-          <div className="mb-[6px] flex items-center justify-between font-display text-[10px] font-bold uppercase tracking-[0.09em] text-ink-muted">
-            <span>{t("sidebar.activeServer")}</span>
-            {activeServer && (
-              <span className="inline-flex items-center gap-[5px] font-mono text-[10px] font-medium text-ink-secondary">
-                <Led variant={activeServer.connected ? "ok" : "err"} />
-                {activeServer.connected
-                  ? t("sidebar.connected")
-                  : t("sidebar.ready")}
-              </span>
-            )}
-          </div>
-
-          {servers.length === 0 ? (
-            <div className="mb-2 flex flex-col gap-2 rounded-[2px] border border-hairline bg-surface px-[10px] py-[9px]">
-              <span className="font-mono text-[11px] text-ink-muted">
-                {t("sidebar.noServers")}
-              </span>
-              <button
-                type="button"
-                onClick={() => handleNavigate("vault")}
-                className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-[2px] border border-hard bg-card px-2.5 py-1.5 font-display text-[11px] font-bold uppercase tracking-[0.06em] text-accent transition-colors duration-100 hover:bg-hover focus:outline focus:outline-2 focus:outline-offset-[1px] focus:outline-accent"
-              >
-                <PlusIcon size={12} />
-                <span>{t("sidebar.addServer")}</span>
-              </button>
-            </div>
-          ) : (
-            <div className="relative mb-2">
-              <select
-                aria-label={t("sidebar.selectServerAria")}
-                value={activeServerId}
-                onChange={(e) => setActiveServerId(e.target.value)}
-                className="w-full cursor-pointer appearance-none rounded-[2px] border border-hard bg-card py-2 pl-[10px] pr-7 font-mono text-[12px] font-semibold text-ink focus:outline focus:outline-2 focus:outline-offset-[1px] focus:outline-accent"
-              >
-                {servers.map((srv) => (
-                  <option key={srv.id} value={srv.id}>
-                    {srv.name} · {srv.host}
-                  </option>
-                ))}
-              </select>
-              <ChevronDownIcon
-                size={12}
-                className="pointer-events-none absolute right-[9px] top-1/2 -translate-y-1/2 text-ink-secondary"
-              />
-            </div>
-          )}
-
-          {activeServer && (
-            <div className="flex flex-col gap-[3px] rounded-[2px] border border-hairline bg-surface px-[9px] py-[7px] font-mono text-[11px] text-ink-secondary tabular-mono">
-              <div className="flex justify-between gap-2">
-                <span>{t("sidebar.os")}</span>
-                <span className="truncate font-medium text-ink">
-                  {activeServer.osLabel}
-                </span>
-              </div>
-              {isTermux && (
-                <div className="flex items-center justify-between gap-2">
-                  <span>{t("sidebar.type")}</span>
-                  <Tag variant="accent" className="px-[5px] py-0 text-[9.5px]">
-                    {t("termux.badge")}
-                  </Tag>
-                </div>
-              )}
-              <div className="flex justify-between gap-2">
-                <span>{t("sidebar.arch")}</span>
-                <span className="truncate font-medium text-ink">
-                  {activeServer.arch}
-                </span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span>{t("sidebar.ram")}</span>
-                <span className="truncate font-medium text-ink">
-                  {activeServer.ramTotalMb} MB
-                  {activeServer.swapTotalMb > 0
-                    ? ` · ${activeServer.swapTotalMb} SWP`
-                    : ""}
-                </span>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Navigation List (01..12 Linux / 01..11 Termux) */}
-        <nav
-          aria-label={t("sidebar.navAria")}
-          className="flex flex-1 flex-col gap-[3px] overflow-y-auto px-[10px] py-3"
-        >
-          <div className="mb-1 px-[6px] font-display text-[10px] font-bold uppercase tracking-[0.09em] text-ink-muted">
-            {t("sidebar.workspace")}
-          </div>
-
-          {navItems.map((item) => {
-            const isActive = activePage === item.id;
-            const isQueue = item.id === "queue";
-            const isTerminal = item.id === "terminal";
-            const isSettings = item.id === "settings";
-            const hasUpdate = Boolean(updateCheck?.updateAvailable);
-
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleNavigate(item.id)}
-                aria-current={isActive ? "page" : undefined}
-                className={`flex w-full cursor-pointer items-center justify-between rounded-[2px] border px-[10px] py-2 text-left font-sans text-[13px] transition-[background-color,color,border-color] duration-100 ${
-                  isActive
-                    ? "border-hard bg-card font-semibold text-ink"
-                    : "border-transparent bg-transparent font-medium text-ink-secondary hover:bg-hover hover:text-ink"
-                }`}
-              >
-                <span className="flex items-center gap-[9px]">
-                  <span
-                    className={`font-mono text-[11px] font-semibold ${
-                      isActive ? "text-accent" : "text-ink-muted"
-                    }`}
-                  >
-                    {item.index}
-                  </span>
-                  <span>{nav(item.id, isTermux).label}</span>
-                </span>
-
-                {isQueue && (
-                  <span
-                    className={`rounded-[2px] px-[6px] py-[1px] font-mono text-[11px] font-semibold tracking-[0.02em] tabular-mono transition-colors duration-150 ${
-                      flashing
-                        ? "bg-ink text-card"
-                        : queue.length > 0
-                          ? "bg-accent text-accent-ink"
-                          : "border border-hairline bg-surface text-ink-muted"
-                    }`}
-                  >
-                    [ {queue.length} ]
-                  </span>
-                )}
-
-                {isTerminal && activeServer && (
-                  <Led
-                    variant={activeServer.connected ? "ok" : "err"}
-                    title={
-                      activeServer.connected
-                        ? t("sidebar.sshReady")
-                        : t("sidebar.sshDisconnected")
-                    }
-                  />
-                )}
-
-                {isSettings && hasUpdate && (
-                  <Led
-                    variant="accent"
-                    title={t("sidebar.updateAvailable")}
-                  />
-                )}
-              </button>
-            );
-          })}
-        </nav>
+      {/* Marka: üst çubukla aynı yükseklikte */}
+      <div className="flex h-[52px] shrink-0 items-center gap-2 px-4">
+        <img
+          src="/logo.png"
+          alt=""
+          className="h-[22px] w-[22px] rounded-[2px] object-cover"
+        />
+        <span className="font-display text-[14px] font-bold tracking-[0.01em] text-ink">
+          ForgeSSH
+        </span>
       </div>
 
-      {/* Footer: Vault Strip + Quick Theme & Settings Row */}
-      <div className="flex flex-col gap-2 border-t border-hairline bg-sidebar px-[14px] py-3">
-        <div className="flex items-center gap-[6px] rounded-[2px] border border-hairline bg-surface px-2 py-[6px] font-mono text-[10px] font-medium text-ink-secondary">
-          <LockIcon size={12} className="text-ink-secondary" />
-          <span className="truncate">{t("sidebar.localVault")}</span>
-        </div>
-
-        <div className="grid grid-cols-2 gap-1.5">
+      {/* Sunucu değiştirici */}
+      <div className="shrink-0 px-3 pb-3">
+        {servers.length === 0 ? (
           <button
             type="button"
-            onClick={toggleTheme}
-            aria-label={t("sidebar.themeAria")}
-            className="flex cursor-pointer items-center justify-between rounded-[2px] border border-hard bg-card px-2 py-[6px] font-display text-[10px] font-bold uppercase tracking-[0.07em] text-ink transition-colors duration-100 hover:bg-hover"
+            onClick={() => handleNavigate("vault")}
+            className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-[2px] border border-hairline bg-card px-2.5 py-2 text-[12.5px] font-semibold text-ink transition-colors duration-100 hover:border-hard focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
           >
-            <span className="truncate">
-              {theme === "atolye"
-                ? t("sidebar.themeWorkshop")
-                : t("sidebar.themeCarbon")}
-            </span>
-            <span className="rounded-[2px] border border-hairline bg-surface px-1 py-[1px] font-mono text-[9.5px] font-semibold text-ink-secondary">
-              T
-            </span>
+            <PlusIcon size={13} />
+            <span>{t("sidebar.addServer")}</span>
           </button>
+        ) : (
+          <div className="relative">
+            <select
+              aria-label={t("sidebar.selectServerAria")}
+              value={activeServerId}
+              onChange={(e) => setActiveServerId(e.target.value)}
+              className="w-full cursor-pointer appearance-none truncate rounded-[2px] border border-hairline bg-card py-[7px] pl-2.5 pr-7 text-[13px] font-semibold text-ink hover:border-hard focus:outline focus:outline-2 focus:outline-offset-[1px] focus:outline-accent"
+            >
+              {servers.map((srv) => {
+                const sameName = servers.some(
+                  (other) => other.id !== srv.id && other.name === srv.name
+                );
+                return (
+                  <option key={srv.id} value={srv.id}>
+                    {sameName ? `${srv.name} · ${srv.host}` : srv.name}
+                  </option>
+                );
+              })}
+            </select>
+            <ChevronDownIcon
+              size={12}
+              className="pointer-events-none absolute right-[9px] top-1/2 -translate-y-1/2 text-ink-secondary"
+            />
+          </div>
+        )}
+      </div>
 
-          <button
-            type="button"
-            onClick={() => handleNavigate("settings")}
-            className={`flex cursor-pointer items-center justify-between gap-1.5 rounded-[2px] border px-2 py-[6px] font-display text-[10px] font-bold uppercase tracking-[0.07em] transition-colors duration-100 ${
-              activePage === "settings"
-                ? "border-hard bg-ink text-card"
-                : "border-hard bg-card text-ink hover:bg-hover"
-            }`}
-          >
-            <span className="inline-flex min-w-0 items-center gap-1.5">
-              <SettingsIcon size={12} />
-              <span className="truncate">{t("sidebar.settings")}</span>
-            </span>
-            {updateCheck?.updateAvailable && (
-              <Led variant="accent" title={t("sidebar.updateAvailable")} />
+      <nav
+        aria-label={t("sidebar.navAria")}
+        className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pb-3"
+      >
+        {navGroups.map((group) => (
+          <div key={group.id} className="flex flex-col gap-px">
+            {group.id !== "home" && (
+              <div className="px-2.5 pb-1 text-[11.5px] text-ink-muted">
+                {t(`sidebar.group.${group.id}`)}
+              </div>
             )}
-          </button>
-        </div>
+            {group.items.map(renderNavItem)}
+          </div>
+        ))}
+      </nav>
+
+      <div className="flex shrink-0 flex-col gap-px border-t border-hairline px-3 py-2">
+        {settingsItem && renderNavItem(settingsItem)}
+        <button
+          type="button"
+          onClick={toggleTheme}
+          aria-label={t("sidebar.themeAria")}
+          className="flex h-[30px] w-full cursor-pointer items-center justify-between rounded-[2px] px-2.5 text-[12.5px] text-ink-secondary transition-colors duration-100 hover:bg-hover hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          <span>
+            {t("sidebar.theme")}:{" "}
+            {theme === "atolye"
+              ? t("sidebar.themeWorkshop")
+              : t("sidebar.themeCarbon")}
+          </span>
+          <span className="font-mono text-[11px] text-ink-muted">T</span>
+        </button>
       </div>
     </aside>
   );

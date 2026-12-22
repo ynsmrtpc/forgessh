@@ -39,7 +39,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <Topbar onOpenMobileMenu={() => setMobileMenuOpen(true)} />
 
         <main className="flex-1 overflow-y-auto px-6 pb-9 pt-5 max-[820px]:p-[14px]">
-          <div className="mx-auto flex max-w-[1180px] flex-col gap-[18px]">
+          <div className="mx-auto flex max-w-[1180px] flex-col gap-5">
             {showUpdateBanner && updateCheck && (
               <AlertStrip
                 variant="warn"

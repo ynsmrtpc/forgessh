@@ -1,3 +1,4 @@
+import { PageHeader } from "../components/layout/PageHeader";
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertIcon,
@@ -162,27 +163,12 @@ export function CatalogPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-hairline pb-3">
-        <div>
-          <div className="font-mono text-[10.5px] uppercase tracking-[0.1em] text-ink-muted">
-            02 / PAKET KATALOĞU
-          </div>
-          <h1 className="mt-0.5 font-display text-[20px] font-bold tracking-[-0.01em] text-ink">
-            YAML Reçete Kataloğu
-          </h1>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {activeServer && (
-            <Tag variant="default">
-              HEDEF: {activeServer.name} ({activeServer.osLabel})
-            </Tag>
-          )}
+      <PageHeader pageId="catalog">
           <Button size="sm" onClick={() => setActivePage("queue")}>
             <QueueIcon size={13} />
             Kuyruğu Gör ({queue.length})
           </Button>
-        </div>
-      </div>
+      </PageHeader>
 
       {isTermux && (
         <AlertStrip variant="warn">
@@ -192,7 +178,7 @@ export function CatalogPage() {
             <span className="text-ink-secondary">
               Ubuntu/Debian <span className="font-mono">apt</span> ve{" "}
               <span className="font-mono">systemd</span> gerektiren reçeteler{" "}
-              <span className="font-mono">SADECE LINUX</span> olarak kilitlenir.
+              <span className="font-mono">Sadece Linux</span> olarak kilitlenir.
               Termux paketlerini Canlı Terminal üzerinden{" "}
               <span className="font-mono">pkg install</span> ile kurabilirsiniz.
             </span>
@@ -238,13 +224,13 @@ export function CatalogPage() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Paket adı, kategori, açıklama veya port ara (örn. docker, 80, postgres)..."
+                placeholder="Paket, kategori veya port ara"
                 className="w-full rounded-[2px] border border-hairline bg-surface px-3 py-1.5 font-sans text-[13px] text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
               />
             </div>
             <div className="flex items-center gap-2">
-              <span className="font-mono tabular-nums text-[11px] uppercase tracking-[0.06em] text-ink-muted">
-                {filteredRecipes.length} / {recipes.length} REÇETE
+              <span className="font-sans tabular-nums text-[11.5px] text-ink-muted">
+                {filteredRecipes.length} / {recipes.length} reçete
               </span>
               {(searchQuery.trim() !== "" || selectedCategory !== "Tümü") && (
                 <Button
@@ -273,12 +259,12 @@ export function CatalogPage() {
                 <Button
                   key={category}
                   size="sm"
-                  variant={isSelected ? "primary" : "default"}
+                  variant={isSelected ? "hard" : "quiet"}
                   onClick={() => setSelectedCategory(category)}
                 >
                   <span>{category}</span>
-                  <span className="font-mono tabular-nums text-[10.5px] opacity-80">
-                    ({count})
+                  <span className="font-mono tabular-nums text-[11px] opacity-70">
+                    {count}
                   </span>
                 </Button>
               );
@@ -296,8 +282,8 @@ export function CatalogPage() {
       ) : filteredRecipes.length === 0 ? (
         <Panel>
           <PanelBody className="flex flex-col items-start gap-3 py-6">
-            <div className="font-mono text-[11px] uppercase tracking-[0.08em] text-ink-muted">
-              SONUÇ BULUNAMADI
+            <div className="font-sans text-[11.5px] text-ink-muted">
+              Sonuç bulunamadı
             </div>
             <p className="text-[13px] text-ink-secondary">
               Seçili kategori veya arama terimiyle eşleşen bir YAML reçetesi
@@ -353,64 +339,46 @@ export function CatalogPage() {
                     }
                     right={
                       installedMatch ? (
-                        <Tag variant="ok">KURULU</Tag>
+                        <Tag variant="ok">Kurulu</Tag>
                       ) : linuxOnlyLocked ? (
-                        <Tag variant="default">SADECE LINUX</Tag>
+                        <Tag variant="default">Sadece Linux</Tag>
                       ) : isQueued ? (
                         <Tag variant="accent">Kuyrukta</Tag>
                       ) : hasConflict ? (
-                        <Tag variant="warn">
-                          PORT ÇAKIŞMASI (
-                          {portConflicts.map((c) => c.port).join(", ")})
-                        </Tag>
-                      ) : (
-                        <Tag variant="default">{recipe.id}</Tag>
-                      )
+                        <Tag variant="warn">Port çakışması</Tag>
+                      ) : undefined
                     }
                   />
                   <PanelBody className="flex flex-col gap-3">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <Tag variant="default">{recipe.category}</Tag>
-                      <Tag variant="default">
-                        <span className="font-mono tabular-nums">
-                          MIN {recipe.min_ram_mb} MB RAM
-                        </span>
-                      </Tag>
-                      <Tag variant={hasConflict ? "warn" : "default"}>
-                        <span className="font-mono tabular-nums">
-                          {recipe.ports.length === 0
-                            ? "PORT: YOK"
-                            : `PORT: ${recipe.ports.join(", ")}`}
-                        </span>
-                      </Tag>
-                    </div>
-
                     <p className="text-[13px] leading-relaxed text-ink-secondary">
                       {recipe.description}
                     </p>
 
-                    <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10.5px] text-ink-muted">
-                      <span>OS:</span>
-                      <span>{recipe.supported_os.join(" · ")}</span>
+                    <div
+                      title={`Desteklenen sistemler: ${recipe.supported_os.join(", ")}`}
+                      className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-ink-muted"
+                    >
+                      <span>{recipe.category}</span>
+                      <span className="tabular-nums">
+                        En az {recipe.min_ram_mb} MB RAM
+                      </span>
+                      {recipe.ports.length > 0 && (
+                        <span className="tabular-nums">
+                          Port {recipe.ports.join(", ")}
+                        </span>
+                      )}
                     </div>
 
                     {hasConflict && (
-                      <AlertStrip
-                        variant="warn"
-                        title={`Port Çakışması (${portConflicts
-                          .map((c) => c.port)
-                          .join(", ")})`}
-                      >
-                        <span className="inline-flex items-start gap-1.5 font-mono text-[11px]">
-                          <AlertIcon size={13} className="mt-0.5 shrink-0" />
-                          <span>{formatConflictMessage(portConflicts)}</span>
-                        </span>
-                      </AlertStrip>
+                      <p className="flex items-start gap-1.5 text-[12px] text-status-warn">
+                        <AlertIcon size={13} className="mt-0.5 shrink-0" />
+                        <span>{formatConflictMessage(portConflicts)}</span>
+                      </p>
                     )}
                   </PanelBody>
                 </div>
 
-                <div className="flex items-center justify-between gap-3 border-t border-hairline bg-surface px-[14px] py-[10px]">
+                <div className="flex items-center justify-between gap-3 px-[14px] pb-[14px]">
                   <span className="font-mono tabular-nums text-[11px] text-ink-muted">
                     {installedMatch
                       ? `Sürüm: ${installedMatch.version}`
@@ -420,7 +388,7 @@ export function CatalogPage() {
                   {installedMatch ? (
                     <Button variant="default" size="sm" disabled>
                       <LockIcon size={13} />
-                      Kurulu · Korumalı
+                      Kurulu
                     </Button>
                   ) : linuxOnlyLocked ? (
                     <Button variant="default" size="sm" disabled>
@@ -437,11 +405,11 @@ export function CatalogPage() {
                     </Button>
                   ) : (
                     <Button
-                      variant="primary"
+                      variant="default"
                       size="sm"
                       onClick={() => handleEnqueue(recipe)}
                     >
-                      <PlusIcon size={13} />
+                      <PlusIcon size={13} className="text-accent" />
                       Kuyruğa Ekle
                     </Button>
                   )}

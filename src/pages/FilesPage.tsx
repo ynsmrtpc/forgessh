@@ -1,3 +1,4 @@
+import { PageHeader } from "../components/layout/PageHeader";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertIcon,
@@ -21,7 +22,6 @@ import {
 import {
   getTermuxBookmarks,
   getTermuxDefaultPath,
-  getVisibleNavItems,
   isTermuxServer,
 } from "../lib/platform";
 import type {
@@ -93,8 +93,6 @@ export function FilesPage() {
   );
   const activeInventory = activeServer ? inventories[activeServer.id] : undefined;
   const isTermux = isTermuxServer(activeServer, activeInventory);
-  const filesIndex =
-    getVisibleNavItems(isTermux).find((item) => item.id === "files")?.index ?? "11";
   const defaultPath = useMemo(
     () => (isTermux ? getTermuxDefaultPath(activeInventory) : DEFAULT_PATH),
     [isTermux, activeInventory]
@@ -311,7 +309,7 @@ export function FilesPage() {
     return (
       <div className="space-y-4">
         <Panel>
-          <PanelHeader title={`${filesIndex} / Uzak Dosya & Konfigürasyon Editörü`}>
+          <PanelHeader title="Uzak dosyalar">
             <span className="font-mono text-[11px] text-ink-secondary">
               Sunucu seçili değil
             </span>
@@ -342,31 +340,16 @@ export function FilesPage() {
 
   return (
     <div className="space-y-4">
+      <PageHeader pageId="files">
+        {isDirty && <Tag variant="warn">Kaydedilmemiş değişiklik</Tag>}
+      </PageHeader>
+
       <Panel>
-        <PanelHeader
-          title={`${filesIndex} / Uzak Dosya & Konfigürasyon Editörü`}
-          right={
-            <div className="flex items-center gap-2">
-              {isTermux && <Tag variant="accent">TERMUX</Tag>}
-              {isDirty ? (
-                <Tag variant="warn">KAYDEDİLMEMİŞ DEĞİŞİKLİK</Tag>
-              ) : (
-                <Tag variant="ok">SENKRON</Tag>
-              )}
-            </div>
-          }
-        >
-          <span className="font-mono text-[11px] text-ink-secondary truncate">
-            {activeServer
-              ? `${activeServer.name} (${activeServer.username}@${activeServer.host})`
-              : activeServerId}
-          </span>
-        </PanelHeader>
         <PanelBody className="space-y-3">
           {/* Hızlı Konfigürasyon Yer İmleri */}
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="font-mono text-[10px] uppercase tracking-wider text-ink-secondary mr-1">
-              YER İMLERİ:
+            <span className="font-sans text-[11.5px] text-ink-secondary mr-1">
+              Yer imleri:
             </span>
             {quickBookmarks.map((bookmark) => {
               const active = normalizeRemotePath(currentPath) === bookmark;
@@ -377,8 +360,8 @@ export function FilesPage() {
                   onClick={() => void loadDirectory(bookmark)}
                   className={`px-2 py-1 font-mono text-[11px] rounded-[2px] border transition-colors cursor-pointer ${
                     active
-                      ? "bg-accent text-accent-ink border-accent"
-                      : "bg-surface text-ink border-hairline hover:border-hard hover:bg-hover"
+                      ? "bg-ink text-card border-ink"
+                      : "bg-card text-ink border-hairline hover:border-hard hover:bg-hover"
                   }`}
                 >
                   {bookmark}
@@ -401,7 +384,7 @@ export function FilesPage() {
               aria-label="Uzak dizin yolu"
               className="flex-1 min-w-[220px] px-2.5 py-1.5 font-mono text-[12px] bg-surface text-ink border border-hairline focus:border-accent focus:outline-none rounded-[2px]"
             />
-            <Button type="submit" variant="primary" size="sm">
+            <Button type="submit" variant="default" size="sm">
               Git
             </Button>
             <Button
@@ -544,24 +527,16 @@ export function FilesPage() {
                       >
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2 min-w-0">
-                            <span
-                              className={`shrink-0 px-1.5 py-0.5 font-mono text-[10px] border rounded-[2px] ${
-                                entry.isDir
-                                  ? "border-accent text-accent bg-card"
-                                  : "border-hairline text-ink-secondary bg-surface"
-                              }`}
-                            >
-                              {entry.isDir ? "[DIR]" : "[FILE]"}
-                            </span>
-                            <span className="font-mono text-[12px] text-ink truncate">
+                            <span className="font-mono text-[12.5px] text-ink truncate">
                               {entry.name}
+                              {entry.isDir ? "/" : ""}
                             </span>
                           </div>
-                          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-[10px] text-ink-secondary tabular-nums">
+                          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-[11px] text-ink-muted tabular-nums">
                             <span>{entry.permissions || "---"}</span>
                             <span>
                               {entry.isDir
-                                ? "DİZİN"
+                                ? "Dizin"
                                 : formatBytes(entry.sizeBytes)}
                             </span>
                             <span>{entry.modified || "-"}</span>
@@ -595,7 +570,7 @@ export function FilesPage() {
                             <button
                               type="button"
                               onClick={() => setPendingDeletePath(entry.path)}
-                              className="px-2 py-1 font-mono text-[10px] text-ink-secondary hover:text-accent border border-hairline hover:border-accent rounded-[2px] cursor-pointer transition-colors"
+                              className="px-2 py-1 text-[11.5px] text-ink-muted hover:text-accent border border-transparent hover:border-accent rounded-[2px] cursor-pointer transition-colors"
                             >
                               Sil
                             </button>
@@ -622,9 +597,9 @@ export function FilesPage() {
                       {formatBytes(selectedFile.sizeBytes)}
                     </span>
                     {isDirty ? (
-                      <Tag variant="warn">DEĞİŞTİRİLDİ</Tag>
+                      <Tag variant="warn">Değiştirildi</Tag>
                     ) : (
-                      <Tag variant="default">DEĞİŞMEDİ</Tag>
+                      <Tag variant="default">Değişmedi</Tag>
                     )}
                   </div>
                 ) : undefined

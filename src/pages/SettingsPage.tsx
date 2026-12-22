@@ -1,3 +1,4 @@
+import { PageHeader } from "../components/layout/PageHeader";
 import { useEffect, useState } from "react";
 import {
   AlertIcon,
@@ -16,7 +17,6 @@ import {
 } from "../components/ui";
 import { useI18n } from "../lib/i18n";
 import { ipcOpenReleaseUrl, isTauriRuntime } from "../lib/ipc";
-import { getVisibleNavItems, isTermuxServer } from "../lib/platform";
 import { useAppStore } from "../store/useAppStore";
 
 function formatBytes(bytes?: number | null): string {
@@ -51,16 +51,6 @@ export function SettingsPage() {
   const updateNotice = useAppStore((s) => s.updateNotice);
   const checkForUpdates = useAppStore((s) => s.checkForUpdates);
   const installAppUpdate = useAppStore((s) => s.installAppUpdate);
-  const servers = useAppStore((s) => s.servers);
-  const activeServerId = useAppStore((s) => s.activeServerId);
-  const inventories = useAppStore((s) => s.inventories);
-
-  const activeServer =
-    servers.find((srv) => srv.id === activeServerId) ?? servers[0];
-  const activeInventory = activeServer ? inventories[activeServer.id] : undefined;
-  const isTermux = isTermuxServer(activeServer, activeInventory);
-  const settingsIndex =
-    getVisibleNavItems(isTermux).find((item) => item.id === "settings")?.index ?? "12";
 
   const { locale, setLocale, t } = useI18n();
   const isDesktop = isTauriRuntime();
@@ -128,25 +118,12 @@ export function SettingsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-hairline pb-3">
-        <div>
-          <div className="font-mono text-[10.5px] uppercase tracking-[0.1em] text-ink-muted">
-            {settingsIndex} / {t("settings.eyebrow")}
-          </div>
-          <h1 className="mt-0.5 font-display text-[20px] font-bold tracking-[-0.01em] text-ink">
-            {t("settings.title")}
-          </h1>
-        </div>
-        <div className="flex items-center gap-2">
-          <Tag variant="default">
-            <span className="tabular-mono">v{appVersion}</span>
-          </Tag>
+      <PageHeader pageId="settings">
           <Tag variant={updateBadgeVariant}>
             <Led variant={updateCheck?.updateAvailable ? "accent" : updateCheck ? "ok" : "warn"} />
             <span>{updateBadgeLabel}</span>
           </Tag>
-        </div>
-      </div>
+      </PageHeader>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
         {/* SOL SÜTUN: DİL, TEMA & UYGULAMA BİLGİSİ */}
@@ -168,7 +145,7 @@ export function SettingsPage() {
                   aria-pressed={locale === "tr"}
                   className={`flex cursor-pointer items-center justify-between gap-3 rounded-[2px] border px-3 py-2.5 text-left transition-colors duration-100 ${
                     locale === "tr"
-                      ? "border-hard bg-hover"
+                      ? "border-hairline bg-hover"
                       : "border-hairline bg-surface hover:border-hard"
                   }`}
                 >
@@ -191,7 +168,7 @@ export function SettingsPage() {
                   aria-pressed={locale === "en"}
                   className={`flex cursor-pointer items-center justify-between gap-3 rounded-[2px] border px-3 py-2.5 text-left transition-colors duration-100 ${
                     locale === "en"
-                      ? "border-hard bg-hover"
+                      ? "border-hairline bg-hover"
                       : "border-hairline bg-surface hover:border-hard"
                   }`}
                 >
@@ -228,7 +205,7 @@ export function SettingsPage() {
                   aria-pressed={theme === "atolye"}
                   className={`flex cursor-pointer items-center justify-between gap-3 rounded-[2px] border px-3 py-2.5 text-left transition-colors duration-100 ${
                     theme === "atolye"
-                      ? "border-hard bg-hover"
+                      ? "border-hairline bg-hover"
                       : "border-hairline bg-surface hover:border-hard"
                   }`}
                 >
@@ -259,7 +236,7 @@ export function SettingsPage() {
                   aria-pressed={theme === "karbon"}
                   className={`flex cursor-pointer items-center justify-between gap-3 rounded-[2px] border px-3 py-2.5 text-left transition-colors duration-100 ${
                     theme === "karbon"
-                      ? "border-hard bg-hover"
+                      ? "border-hairline bg-hover"
                       : "border-hairline bg-surface hover:border-hard"
                   }`}
                 >
@@ -347,7 +324,7 @@ export function SettingsPage() {
 
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                 <div className="rounded-[2px] border border-hairline bg-surface px-3 py-2.5">
-                  <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted">
+                  <div className="font-sans text-[11.5px] text-ink-muted">
                     {t("settings.updateCurrent")}
                   </div>
                   <div className="mt-1 font-mono text-[16px] font-bold tabular-nums text-ink">
@@ -356,7 +333,7 @@ export function SettingsPage() {
                 </div>
 
                 <div className="rounded-[2px] border border-hairline bg-surface px-3 py-2.5">
-                  <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted">
+                  <div className="font-sans text-[11.5px] text-ink-muted">
                     {t("settings.updateLatest")}
                   </div>
                   <div
@@ -369,7 +346,7 @@ export function SettingsPage() {
                 </div>
 
                 <div className="rounded-[2px] border border-hairline bg-surface px-3 py-2.5">
-                  <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted">
+                  <div className="font-sans text-[11.5px] text-ink-muted">
                     {t("settings.updatePublished")}
                   </div>
                   <div className="mt-1 font-mono text-[12px] font-semibold tabular-nums text-ink">
@@ -378,7 +355,7 @@ export function SettingsPage() {
                 </div>
 
                 <div className="rounded-[2px] border border-hairline bg-surface px-3 py-2.5">
-                  <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted">
+                  <div className="font-sans text-[11.5px] text-ink-muted">
                     {t("settings.updateAsset")}
                   </div>
                   <div
@@ -471,7 +448,7 @@ export function SettingsPage() {
               {(installingUpdate || updateProgress) && (
                 <div className="flex flex-col gap-2 rounded-[2px] border border-hairline bg-surface p-3">
                   <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
-                    <span className="uppercase tracking-[0.06em] text-ink-muted">
+                    <span className="text-ink-muted">
                       {t("settings.updateProgressLabel")}
                     </span>
                     <span className="tabular-mono font-semibold text-ink">
@@ -558,7 +535,7 @@ export function SettingsPage() {
 
               <div className="flex flex-col gap-2 border-t border-hairline pt-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-ink-muted">
+                  <span className="font-sans text-[11.5px] text-ink-muted">
                     {t("settings.updateNotesTitle")}
                     {updateCheck?.releaseName ? ` · ${updateCheck.releaseName}` : ""}
                   </span>

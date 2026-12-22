@@ -252,13 +252,13 @@ export function DatabasesTab({
           title={
             <span className="inline-flex items-center gap-2">
               <DatabaseIcon size={14} className="text-ink-secondary" />
-              <span>VERİTABANLARI</span>
+              <span>Veritabanları</span>
             </span>
           }
           right={
             <div className="flex flex-wrap items-center gap-2">
               <Tag variant="default">{formatDbEngine(dbEngine).toUpperCase()}</Tag>
-              {isReadOnly && <Tag variant="warn">SALT-OKUNUR</Tag>}
+              {isReadOnly && <Tag variant="warn">Salt-okunur</Tag>}
               <Tag variant="default" className="tabular-mono">
                 {databases.length} DB
               </Tag>
@@ -285,7 +285,7 @@ export function DatabasesTab({
               <div className="flex flex-col gap-1">
                 <label
                   htmlFor="ws-db-name"
-                  className="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-secondary"
+                  className="font-sans text-[11.5px] text-ink-secondary"
                 >
                   Veritabanı Adı
                 </label>
@@ -302,7 +302,7 @@ export function DatabasesTab({
               <div className="flex flex-col gap-1">
                 <label
                   htmlFor="ws-db-user"
-                  className="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-secondary"
+                  className="font-sans text-[11.5px] text-ink-secondary"
                 >
                   Kullanıcı (opsiyonel)
                 </label>
@@ -319,7 +319,7 @@ export function DatabasesTab({
               <div className="flex flex-col gap-1">
                 <label
                   htmlFor="ws-db-pass"
-                  className="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-secondary"
+                  className="font-sans text-[11.5px] text-ink-secondary"
                 >
                   Parola (opsiyonel)
                 </label>
@@ -365,14 +365,14 @@ export function DatabasesTab({
           ) : (
             <table className="w-full border-collapse text-left">
               <thead>
-                <tr className="border-b border-hairline bg-surface font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted">
-                  <th className="px-3.5 py-2 font-semibold">VERİTABANI</th>
-                  <th className="px-3.5 py-2 font-semibold">MOTOR</th>
-                  <th className="px-3.5 py-2 font-semibold">KULLANICI / HOST</th>
-                  <th className="px-3.5 py-2 font-semibold">BOYUT</th>
-                  <th className="px-3.5 py-2 font-semibold">TABLO</th>
+                <tr className="border-b border-hairline font-sans text-[11.5px] text-ink-muted">
+                  <th className="px-3.5 py-2 font-semibold">Veritabanı</th>
+                  <th className="px-3.5 py-2 font-semibold">Motor</th>
+                  <th className="px-3.5 py-2 font-semibold">Kullanıcı / Host</th>
+                  <th className="px-3.5 py-2 font-semibold">Boyut</th>
+                  <th className="px-3.5 py-2 font-semibold">Tablo</th>
                   <th className="px-3.5 py-2 text-right font-semibold">
-                    AKSİYON
+                    Aksiyon
                   </th>
                 </tr>
               </thead>
@@ -404,6 +404,7 @@ export function DatabasesTab({
                           {capabilities.canBackupDb && (
                             <Button
                               size="sm"
+                              variant="quiet"
                               disabled={busyKey !== null}
                               onClick={() => void handleBackup(db)}
                             >
@@ -416,6 +417,7 @@ export function DatabasesTab({
                           {capabilities.canDeleteDb && !isConfirming && (
                             <Button
                               size="sm"
+                              variant="quiet"
                               disabled={busyKey !== null}
                               onClick={() => setConfirmDeleteName(db.name)}
                             >
@@ -440,6 +442,7 @@ export function DatabasesTab({
                               </Button>
                               <Button
                                 size="sm"
+                                variant="quiet"
                                 disabled={busyKey !== null}
                                 onClick={() => setConfirmDeleteName(null)}
                               >

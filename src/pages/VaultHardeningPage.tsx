@@ -1,3 +1,4 @@
+import { PageHeader } from "../components/layout/PageHeader";
 import { useMemo, useState, type FormEvent } from "react";
 import { TermuxSetupPanel } from "../components/termux/TermuxSetupPanel";
 import {
@@ -55,7 +56,7 @@ function CheckboxRow({
       htmlFor={id}
       className={`flex cursor-pointer items-start gap-3 rounded-[2px] border px-3 py-2.5 transition-colors duration-100 ${
         checked
-          ? "border-hard bg-hover"
+          ? "border-hairline bg-hover"
           : "border-hairline bg-surface hover:border-hard"
       }`}
     >
@@ -71,7 +72,7 @@ function CheckboxRow({
         className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-[2px] border transition-colors duration-100 peer-focus-visible:outline peer-focus-visible:outline-1 peer-focus-visible:outline-accent ${
           checked
             ? "border-accent bg-accent text-accent-ink"
-            : "border-hard bg-card text-transparent"
+            : "border-ink-muted bg-card text-transparent"
         }`}
       >
         <CheckIcon size={11} />
@@ -232,6 +233,8 @@ export function VaultHardeningPage() {
   const activeInventory = activeServer ? inventories[activeServer.id] : undefined;
   const isActiveTermux = isTermuxServer(activeServer, activeInventory);
   const isEditing = editingServerId !== null;
+  const [serverFormOpen, setServerFormOpen] = useState(false);
+  const formVisible = servers.length === 0 || serverFormOpen || isEditing;
   const authKindChangedWhileEditing =
     isEditing &&
     editingOriginalAuthKind !== null &&
@@ -250,6 +253,7 @@ export function VaultHardeningPage() {
     setAuthKind("key_file");
     setPrivateKeyPath("~/.ssh/id_ed25519");
     setPassword("");
+    setServerFormOpen(false);
   }
 
   function handleSelectServerType(nextType: ServerType) {
@@ -506,45 +510,23 @@ export function VaultHardeningPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-hairline pb-3">
-        <div>
-          <div className="font-mono text-[10.5px] uppercase tracking-[0.1em] text-ink-muted">
-            {isActiveTermux
-              ? "06 / SUNUCU KASASI & TERMUX CİHAZ"
-              : "06 / SUNUCU KASASI & İLK GÜN ZIRHLAMA"}
-          </div>
-          <h1 className="mt-0.5 font-display text-[20px] font-bold tracking-[-0.01em] text-ink">
-            {isActiveTermux
-              ? "Sunucu Kasası & Termux Cihaz"
-              : "Sunucu Kasası & İlk Gün Zırhlama"}
-          </h1>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {isActiveTermux && <Tag variant="accent">TERMUX</Tag>}
-          <div className="inline-flex items-center gap-1.5 rounded-[2px] border border-hairline bg-surface px-2.5 py-1 font-mono text-[11px] font-semibold text-ink">
-            <Led variant="ok" />
-            <span>GERÇEK SSH (RUSSH)</span>
-          </div>
-        </div>
-      </div>
-
-      <AlertStrip
-        variant="protected"
-        right={
-          <Tag variant="protected">AES-256-GCM YEREL KASA · SIFIR BULUT</Tag>
+      <PageHeader
+        pageId="vault"
+        meta={
+          <span className="inline-flex items-center gap-1.5">
+            <LockIcon size={13} />
+            Anahtar ve parolalar yalnızca bu cihazda, AES-256-GCM ile şifreli
+            saklanır.
+          </span>
         }
       >
-        <LockIcon size={15} className="shrink-0 text-status-ok" />
-        <div className="min-w-0 text-[12.5px] text-ink">
-          <span className="font-semibold">Sıfır Güven Yerel Depolama:</span>{" "}
-          <span className="text-ink-secondary">
-            SSH özel anahtarları, parolalar ve sunucu bilgileri yalnızca yerel
-            OS Keychain / AES-256-GCM kasasında saklanır; hiçbir veri buluta
-            gönderilmez.
-          </span>
-        </div>
-      </AlertStrip>
+        {!formVisible && (
+          <Button size="sm" onClick={() => setServerFormOpen(true)}>
+            <PlusIcon size={13} />
+            <span>Yeni Sunucu</span>
+          </Button>
+        )}
+      </PageHeader>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
         {/* SOL BÖLÜM: SUNUCU KASASI */}
@@ -554,10 +536,10 @@ export function VaultHardeningPage() {
               title={
                 <span className="inline-flex items-center gap-2">
                   <ServerIcon size={14} className="text-ink-secondary" />
-                  <span>KAYITLI SUNUCULAR</span>
+                  <span>Kayıtlı sunucular</span>
                 </span>
               }
-              right={<Tag variant="default">{servers.length} KAYIT</Tag>}
+              right={<Tag variant="default">{servers.length}</Tag>}
             />
             <PanelBody className="flex flex-col gap-2.5">
               {servers.length === 0 ? (
@@ -578,7 +560,7 @@ export function VaultHardeningPage() {
                         isBeingEdited
                           ? "border-accent bg-accent-soft"
                           : isSelected
-                            ? "border-hard bg-hover"
+                            ? "border-hairline bg-hover"
                             : "border-hairline bg-surface"
                       }`}
                     >
@@ -588,12 +570,12 @@ export function VaultHardeningPage() {
                           <span className="font-display text-[14px] font-bold text-ink">
                             {srv.name}
                           </span>
-                          {srvIsTermux && <Tag variant="accent">TERMUX</Tag>}
+                          {srvIsTermux && <Tag variant="accent">Termux</Tag>}
                           {srv.aapanelApiConfigured && (
-                            <Tag variant="ok">AAPANEL API</Tag>
+                            <Tag variant="ok">aaPanel API</Tag>
                           )}
-                          {isSelected && <Tag variant="default">AKTİF</Tag>}
-                          {isBeingEdited && <Tag variant="warn">DÜZENLENİYOR</Tag>}
+                          {isSelected && <Tag variant="default">Aktif</Tag>}
+                          {isBeingEdited && <Tag variant="warn">Düzenleniyor</Tag>}
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5 tabular-mono text-[11px] text-ink-secondary">
                           <span>
@@ -626,7 +608,7 @@ export function VaultHardeningPage() {
                       <div className="flex shrink-0 items-center gap-1.5">
                         <Button
                           size="sm"
-                          variant={isSelected ? "default" : "primary"}
+                          variant="default"
                           disabled={isSelected || isDeleting}
                           onClick={() => setActiveServerId(srv.id)}
                         >
@@ -656,22 +638,34 @@ export function VaultHardeningPage() {
             </PanelBody>
           </Panel>
 
+          {vaultFeedback && (
+            <div
+              role="status"
+              className={`rounded-[2px] border px-2.5 py-2 text-[12.5px] ${
+                vaultFeedback.type === "ok"
+                  ? "border-status-ok bg-status-ok-soft text-status-ok"
+                  : "border-status-err bg-status-err-soft text-status-err"
+              }`}
+            >
+              {vaultFeedback.text}
+            </div>
+          )}
+
+          {formVisible && (
           <Panel>
             <PanelHeader
               title={
                 <span className="inline-flex items-center gap-2">
                   <PlusIcon size={14} className="text-ink-secondary" />
-                  <span>{isEditing ? "SUNUCUYU DÜZENLE" : "YENİ SUNUCU EKLE"}</span>
+                  <span>{isEditing ? "Sunucuyu düzenle" : "Yeni sunucu ekle"}</span>
                 </span>
               }
               right={
-                isEditing ? (
+                isEditing || servers.length > 0 ? (
                   <Button size="sm" onClick={resetServerForm}>
                     Vazgeç
                   </Button>
-                ) : (
-                  <Tag variant="protected">YEREL KASA</Tag>
-                )
+                ) : undefined
               }
             />
             <PanelBody>
@@ -680,7 +674,7 @@ export function VaultHardeningPage() {
                 className="flex flex-col gap-3"
               >
                 <div className="flex flex-col gap-1">
-                  <span className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-ink-secondary">
+                  <span className="font-sans text-[11.5px] text-ink-secondary">
                     Sunucu Tipi
                   </span>
                   <div className="grid grid-cols-3 gap-1.5">
@@ -718,7 +712,7 @@ export function VaultHardeningPage() {
                 <div className="flex flex-col gap-1">
                   <label
                     htmlFor="vault-srv-name"
-                    className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-ink-secondary"
+                    className="font-sans text-[11.5px] text-ink-secondary"
                   >
                     Sunucu Adı
                   </label>
@@ -739,7 +733,7 @@ export function VaultHardeningPage() {
                 <div className="flex flex-col gap-1">
                   <label
                     htmlFor="vault-srv-host"
-                    className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-ink-secondary"
+                    className="font-sans text-[11.5px] text-ink-secondary"
                   >
                     Host / IP Adresi
                   </label>
@@ -757,7 +751,7 @@ export function VaultHardeningPage() {
                   <div className="flex flex-col gap-1">
                     <label
                       htmlFor="vault-srv-port"
-                      className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-ink-secondary"
+                      className="font-sans text-[11.5px] text-ink-secondary"
                     >
                       SSH Portu
                     </label>
@@ -777,7 +771,7 @@ export function VaultHardeningPage() {
                   <div className="flex flex-col gap-1">
                     <label
                       htmlFor="vault-srv-user"
-                      className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-ink-secondary"
+                      className="font-sans text-[11.5px] text-ink-secondary"
                     >
                       Kullanıcı Adı
                     </label>
@@ -805,7 +799,7 @@ export function VaultHardeningPage() {
                 )}
 
                 <div className="flex flex-col gap-1">
-                  <span className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-ink-secondary">
+                  <span className="font-sans text-[11.5px] text-ink-secondary">
                     Kimlik Doğrulama Türü
                   </span>
                   <div className="grid grid-cols-2 gap-2">
@@ -838,7 +832,7 @@ export function VaultHardeningPage() {
                   <div className="flex flex-col gap-1">
                     <label
                       htmlFor="vault-srv-keypath"
-                      className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-ink-secondary"
+                      className="font-sans text-[11.5px] text-ink-secondary"
                     >
                       SSH Özel Anahtar Dosya Yolu
                     </label>
@@ -864,7 +858,7 @@ export function VaultHardeningPage() {
                   <div className="flex flex-col gap-1">
                     <label
                       htmlFor="vault-srv-password"
-                      className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-ink-secondary"
+                      className="font-sans text-[11.5px] text-ink-secondary"
                     >
                       SSH Parolası
                     </label>
@@ -888,18 +882,6 @@ export function VaultHardeningPage() {
                   </div>
                 )}
 
-                {vaultFeedback && (
-                  <div
-                    className={`rounded-[2px] border px-2.5 py-2 text-[12px] ${
-                      vaultFeedback.type === "ok"
-                        ? "border-status-ok bg-status-ok-soft text-status-ok"
-                        : "border-status-err bg-status-err-soft text-status-err"
-                    }`}
-                  >
-                    {vaultFeedback.text}
-                  </div>
-                )}
-
                 <div className="pt-1">
                   <Button
                     type="submit"
@@ -920,6 +902,7 @@ export function VaultHardeningPage() {
               </form>
             </PanelBody>
           </Panel>
+          )}
         </div>
 
         {/* SAĞ BÖLÜM: İLK GÜN ZIRHLAMA SİHİRBAZI VEYA TERMUX KURULUM PANELİ */}
@@ -935,16 +918,13 @@ export function VaultHardeningPage() {
               title={
                 <span className="inline-flex items-center gap-2">
                   <ShieldIcon size={14} className="text-ink-secondary" />
-                  <span>İLK GÜN ZIRHLAMA SİHİRBAZI (DAY-0 HARDENING)</span>
+                  <span>İlk gün zırhlama</span>
                 </span>
               }
               right={
                 <div className="flex items-center gap-2">
-                  {activeServer && (
-                    <Tag variant="default">{activeServer.name}</Tag>
-                  )}
                   {isHardeningQueued && (
-                    <Tag variant="ok">KUYRUKTA</Tag>
+                    <Tag variant="ok">Kuyrukta</Tag>
                   )}
                 </div>
               }
@@ -964,7 +944,7 @@ export function VaultHardeningPage() {
                   <div className="rounded-[2px] border border-hairline bg-surface p-3">
                     <label
                       htmlFor="hardening-pubkey-textarea"
-                      className="block font-mono text-[10.5px] uppercase tracking-[0.06em] text-ink-secondary"
+                      className="block font-sans text-[11.5px] text-ink-secondary"
                     >
                       Açık Anahtar İçeriği (.pub)
                     </label>
@@ -994,7 +974,7 @@ export function VaultHardeningPage() {
                   onChange={setDisablePasswordAuth}
                   title="Parola ile SSH Girişini Kapat"
                   description="PasswordAuthentication ve etkileşimli parola girişini kapatır; yalnızca SSH anahtarı kabul edilir."
-                  badge="ANAHTAR ZORUNLU"
+                  badge="Anahtar zorunlu"
                 />
 
                 {disablePasswordAuth && !copySshKey && (
@@ -1017,8 +997,8 @@ export function VaultHardeningPage() {
                     description="Varsayılan 22 portu yerine otomatik taramalara karşı özel bir SSH portu tanımlar."
                     badge={
                       useCustomSshPort
-                        ? `PORT ${customSshPortInput || "2222"}`
-                        : "VARSAYILAN 22"
+                        ? `Port ${customSshPortInput || "2222"}`
+                        : "Varsayılan 22"
                     }
                   />
                   {useCustomSshPort && (
@@ -1098,10 +1078,10 @@ export function VaultHardeningPage() {
               {/* İdempotent Komut Ön İzlemesi */}
               <div className="rounded-[2px] border border-hairline bg-surface p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-2">
-                  <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-ink-secondary">
-                    ÜRETİLECEK İDEMPOTENT KOMUT PLANI
+                  <span className="font-sans text-[11.5px] font-semibold text-ink-secondary">
+                    Üretilecek idempotent komut planı
                   </span>
-                  <Tag variant="default">{previewSteps.length} ADIM</Tag>
+                  <Tag variant="default">{previewSteps.length} adım</Tag>
                 </div>
                 {previewSteps.length === 0 ? (
                   <p className="mt-2 text-[12px] text-ink-muted">

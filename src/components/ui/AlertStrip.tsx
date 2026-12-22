@@ -7,12 +7,11 @@ export interface AlertStripProps extends HTMLAttributes<HTMLDivElement> {
   right?: ReactNode;
 }
 
-const VARIANT_CLASSES: Record<AlertStripVariant, string> = {
-  protected:
-    "bg-surface hatch-protected border-hairline border-l-[3px] border-l-status-ok",
-  conflict:
-    "bg-card hatch-conflict border-status-err border-l-[3px] border-l-status-err",
-  warn: "bg-card hatch-warn border-status-warn border-l-[3px] border-l-status-warn",
+/** Tarama deseni metnin altında değil, yalnızca soldaki ince uyarı şeridindedir. */
+const STRIPE_CLASSES: Record<AlertStripVariant, string> = {
+  protected: "bg-status-ok",
+  conflict: "bg-status-err hatch-stripe",
+  warn: "bg-status-warn hatch-stripe",
 };
 
 export function AlertStrip({
@@ -24,9 +23,15 @@ export function AlertStrip({
 }: AlertStripProps) {
   return (
     <div
-      className={`flex flex-wrap items-center justify-between gap-3 rounded-[2px] border px-[14px] py-[11px] ${VARIANT_CLASSES[variant]} ${className}`.trim()}
+      className={`relative flex flex-wrap items-center justify-between gap-3 overflow-hidden rounded-[2px] border border-hairline bg-card py-[10px] pl-[20px] pr-[14px] ${className}`.trim()}
       {...props}
     >
+      <span
+        aria-hidden="true"
+        className={`absolute inset-y-0 left-0 ${
+          variant === "protected" ? "w-[3px]" : "w-[8px]"
+        } ${STRIPE_CLASSES[variant]}`}
+      />
       <div className="flex min-w-0 flex-1 items-center gap-2.5">{children}</div>
       {right !== undefined && (
         <div className="flex shrink-0 items-center gap-2">{right}</div>

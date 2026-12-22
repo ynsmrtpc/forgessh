@@ -83,13 +83,13 @@ export function TermuxSetupPanel({ server, inventory }: TermuxSetupPanelProps) {
         title={
           <span className="inline-flex items-center gap-2">
             <SmartphoneIcon size={14} className="text-accent" />
-            <span>TERMUX CİHAZ KURULUM & GÜVENLİK KONTROLÜ</span>
+            <span>Termux cihaz kurulum & güvenlik kontrolü</span>
           </span>
         }
         right={
           <Tag variant="accent">
             <Led variant="accent" />
-            <span>PORT {sshPort}</span>
+            <span>Port {sshPort}</span>
           </Tag>
         }
       />
@@ -110,16 +110,16 @@ export function TermuxSetupPanel({ server, inventory }: TermuxSetupPanelProps) {
 
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <div className="rounded-[2px] border border-hairline bg-surface p-2.5 font-mono text-[11px]">
-            <div className="text-[10px] uppercase tracking-[0.08em] text-ink-muted">
-              SSH YAPILANDIRMASI
+            <div className="text-[11.5px] text-ink-muted">
+              SSH yapılandırması
             </div>
-            <div className="mt-1 text-ink">
+            <div className="mt-1 break-all text-ink">
               {prefixDir}/etc/ssh/sshd_config
             </div>
           </div>
           <div className="rounded-[2px] border border-hairline bg-surface p-2.5 font-mono text-[11px]">
-            <div className="text-[10px] uppercase tracking-[0.08em] text-ink-muted">
-              VARSAYILAN KULLANICI / PORT
+            <div className="text-[11.5px] text-ink-muted">
+              Varsayılan kullanıcı / Port
             </div>
             <div className="mt-1 tabular-mono text-ink">
               {server?.username || "u0_aXXX"} · :{sshPort} (passwd ile şifre belirlenir)
@@ -131,7 +131,7 @@ export function TermuxSetupPanel({ server, inventory }: TermuxSetupPanelProps) {
         <div className="flex flex-col gap-2 rounded-[2px] border border-hairline bg-surface p-3">
           <label
             htmlFor="termux-pubkey-helper"
-            className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-ink-secondary"
+            className="font-sans text-[11.5px] text-ink-secondary"
           >
             SSH Açık Anahtar (.pub) Yardımcı Komut Üreticisi (Salt-Okunur)
           </label>
@@ -155,21 +155,21 @@ export function TermuxSetupPanel({ server, inventory }: TermuxSetupPanelProps) {
           title="SSH Şifre & Port Kontrolü"
           description="Parola ile bağlantı kullanacaksanız Termux içinde passwd ile şifre belirleyin; kullanıcı adınızı whoami ile doğrulayın."
           command="whoami && passwd && sshd"
-          badge="PORT 8022"
+          badge="Port 8022"
         />
 
         <SnippetCard
           title="Depolama Erişimi"
           description="~/storage/shared ve İndirilenler dizinine erişim için Android depolama iznini bağlar."
           command="termux-setup-storage"
-          badge="STORAGE"
+          badge="Storage"
         />
 
         <SnippetCard
           title="Arka Plan & Wake-Lock"
           description="Ekran kapandığında SSH ve runit servislerinin Android tarafından uyutulmasını önler."
           command="termux-wake-lock"
-          badge="WAKE-LOCK"
+          badge="Wake-lock"
         />
 
         <SnippetCard

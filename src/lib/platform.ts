@@ -1,6 +1,7 @@
 import {
   NAV_ITEMS,
   type NavItemSpec,
+  type PageId,
   type RecipeSpec,
   type ServerInventory,
   type ServerProfile,
@@ -59,6 +60,31 @@ export function getVisibleNavItems(isTermux: boolean): NavItemSpec[] {
   return filtered.map((item, idx) => ({
     ...item,
     index: String(idx + 1).padStart(2, "0"),
+  }));
+}
+
+export type NavGroupId = "home" | "install" | "access" | "manage";
+
+export interface NavGroup {
+  id: NavGroupId;
+  items: NavItemSpec[];
+}
+
+const NAV_GROUP_PAGES: readonly { id: NavGroupId; pages: readonly PageId[] }[] = [
+  { id: "home", pages: ["overview"] },
+  { id: "install", pages: ["catalog", "profiles", "queue"] },
+  { id: "access", pages: ["terminal", "vault"] },
+  { id: "manage", pages: ["docker", "webstack", "cron", "systemd", "files"] },
+];
+
+/**
+ * Sol menü grupları. Numara sırasını korur; Ayarlar menünün altında ayrı durur.
+ */
+export function getNavGroups(isTermux: boolean): NavGroup[] {
+  const items = getVisibleNavItems(isTermux);
+  return NAV_GROUP_PAGES.map((group) => ({
+    id: group.id,
+    items: items.filter((item) => group.pages.includes(item.id)),
   }));
 }
 

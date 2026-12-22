@@ -1,3 +1,4 @@
+import { PageHeader } from "../components/layout/PageHeader";
 import { useEffect } from "react";
 import { TermuxDevicePanel } from "../components/termux/TermuxDevicePanel";
 import {
@@ -5,7 +6,6 @@ import {
   AlertStrip,
   ArrowRightIcon,
   Button,
-  Led,
   LockIcon,
   Panel,
   PanelBody,
@@ -13,7 +13,6 @@ import {
   PlusIcon,
   RefreshIcon,
   ServerIcon,
-  ShieldIcon,
   Tag,
 } from "../components/ui";
 import { isTermuxServer } from "../lib/platform";
@@ -52,7 +51,18 @@ function formatScannedAt(iso?: string): string {
 function getUsageBarColor(percent: number): string {
   if (percent >= 85) return "bg-status-err";
   if (percent >= 70) return "bg-status-warn";
-  return "bg-status-ok";
+  return "bg-ink-secondary";
+}
+
+function UsageBar({ percent }: { percent: number }) {
+  return (
+    <div className="h-[4px] w-full overflow-hidden rounded-[1px] bg-hover">
+      <div
+        className={`h-full transition-[width] duration-200 ${getUsageBarColor(percent)}`}
+        style={{ width: `${percent}%` }}
+      />
+    </div>
+  );
 }
 
 export function OverviewPage() {
@@ -83,28 +93,15 @@ export function OverviewPage() {
   if (!server) {
     return (
       <div className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-end justify-between gap-3 border-b border-hairline pb-3">
-          <div>
-            <div className="font-mono text-[10.5px] uppercase tracking-[0.1em] text-ink-muted">
-              01 / GENEL BAKIŞ & TAHRİBATSIZ ENVANTER
-            </div>
-            <h1 className="mt-0.5 font-display text-[20px] font-bold tracking-[-0.01em] text-ink">
-              Sunucu Envanteri
-            </h1>
-          </div>
-          <Tag variant="default">
-            <Led variant="err" />
-            SUNUCU YOK
-          </Tag>
-        </div>
+        <PageHeader pageId="overview" />
 
         <Panel>
           <PanelHeader
-            title="BOŞ ÇALIŞMA ALANI · İLK HEDEFİ EKLE"
+            title="İlk sunucunuzu ekleyin"
             right={
               <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] text-ink-muted">
                 <LockIcon size={12} />
-                YEREL ŞİFRELİ KASA
+                Yerel şifreli kasa
               </span>
             }
           />
@@ -115,11 +112,11 @@ export function OverviewPage() {
               </div>
               <div className="flex flex-col gap-1">
                 <h2 className="font-display text-[15px] font-bold text-ink">
-                  İLK SUNUCU BAĞLANTISI BEKLENİYOR
+                  Henüz sunucu yok
                 </h2>
                 <p className="max-w-[560px] text-[13px] leading-relaxed text-ink-secondary">
-                  Henüz kayıtlı sunucu yok — SSH anahtarınız veya parolanızla
-                  ilk sunucunuzu yerel şifreli kasaya ekleyin.
+                  SSH anahtarınız veya parolanızla ilk sunucunuzu yerel şifreli
+                  kasaya ekleyin.
                 </p>
               </div>
             </div>
@@ -182,68 +179,27 @@ export function OverviewPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-hairline pb-3">
-        <div>
-          <div className="font-mono text-[10.5px] uppercase tracking-[0.1em] text-ink-muted">
-            01 / GENEL BAKIŞ & TAHRİBATSIZ ENVANTER
-          </div>
-          <h1 className="mt-0.5 font-display text-[20px] font-bold tracking-[-0.01em] text-ink">
-            {server.name}
-          </h1>
-        </div>
-        <div className="flex items-center gap-2">
-          {isTermux && <Tag variant="accent">TERMUX</Tag>}
-          <span className="tabular-mono text-[11px] text-ink-muted">
-            {server.username}@{server.host}:{server.port}
-          </span>
-          <Tag variant={server.connected ? "ok" : "warn"}>
-            <Led variant={server.connected ? "ok" : "warn"} />
-            {server.connected ? "BAĞLI" : "HAZIRDA"}
-          </Tag>
-        </div>
-      </div>
-
-      <AlertStrip
-        variant="protected"
-        right={
-          <Button
-            size="sm"
-            disabled={isScanning}
-            onClick={() => void refreshInventory(server.id)}
-          >
-            <RefreshIcon
-              size={13}
-              className={isScanning ? "animate-spin" : ""}
-            />
-            {isScanning ? "Taranıyor..." : "Envanteri Yenile"}
-          </Button>
+      <PageHeader
+        pageId="overview"
+        meta={
+          <>
+            <span>{osPrettyName}</span>
+            <span className="tabular-nums">Kernel {kernel}</span>
+            <span>{arch}</span>
+            <span className="tabular-nums">Son tarama: {scannedLabel}</span>
+          </>
         }
       >
-        <ShieldIcon size={16} className="text-status-ok" />
-        <div className="flex min-w-0 flex-col gap-1">
-          <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-ink">
-            <span className="font-semibold">Tahribatsız Salt-Okunur Keşif:</span>
-            <span className="text-ink-secondary">
-              Mevcut servislere ve yapılandırmalara müdahale edilmez.
-            </span>
-          </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] text-ink-secondary">
-            <span>
-              OS: <strong className="text-ink">{osPrettyName}</strong>
-            </span>
-            <span>
-              Kernel: <strong className="tabular-mono text-ink">{kernel}</strong>
-            </span>
-            <span>
-              Mimari: <strong className="tabular-mono text-ink">{arch}</strong>
-            </span>
-            <span>
-              Son Tarama:{" "}
-              <strong className="tabular-mono text-ink">{scannedLabel}</strong>
-            </span>
-          </div>
-        </div>
-      </AlertStrip>
+        <Button
+          size="sm"
+          disabled={isScanning}
+          title="Salt-okunur tarama: mevcut servislere ve ayarlara dokunulmaz."
+          onClick={() => void refreshInventory(server.id)}
+        >
+          <RefreshIcon size={13} className={isScanning ? "animate-spin" : ""} />
+          {isScanning ? "Taranıyor..." : "Envanteri Yenile"}
+        </Button>
+      </PageHeader>
 
       {inventoryError && (
         <AlertStrip
@@ -284,126 +240,66 @@ export function OverviewPage() {
               <PlusIcon size={13} />
               {swapQueued
                 ? "Kuyruğa Eklendi"
-                : "2 GB Swap Oluşturmayı Kuyruğa Ekle"}
+                : "2 GB Swap Ekle"}
             </Button>
           }
         >
           <AlertIcon size={16} className="text-status-warn" />
           <div className="min-w-0 text-[12.5px] text-ink">
-            <span className="font-semibold">Düşük RAM Uyarısı:</span> Seçili
-            sunucu envanterinde{" "}
-            <span className="tabular-mono font-semibold">{ramTotalMb} MB</span>{" "}
-            RAM ve <span className="tabular-mono font-semibold">0 MB</span> Swap
-            tespit edildi. Kurulumlarda bellek taşmasını (OOM) önlemek için
-            <span className="tabular-mono"> /swapfile </span>önerilir.
+            <span className="font-semibold">Düşük RAM:</span> {ramTotalMb} MB
+            bellek var, swap yok. Kurulumlarda bellek taşmasını önlemek için
+            swap önerilir.
           </div>
         </AlertStrip>
       )}
 
-      <div className="grid grid-cols-1 rounded-[2px] border border-hairline bg-card sm:grid-cols-2 lg:grid-cols-4">
-        <div className="flex flex-col justify-between gap-2.5 border-b border-hairline p-3.5 sm:border-r lg:border-b-0">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted">
-              CPU KULLANIMI
-            </span>
-            <span className="tabular-mono text-[11px] font-semibold text-ink-secondary">
-              {cpuCores !== null ? `${cpuCores} ÇEKİRDEK` : "—"}
-            </span>
+      <div className="grid grid-cols-1 gap-px overflow-hidden rounded-[2px] border border-hairline bg-hairline sm:grid-cols-2 lg:grid-cols-4">
+        <div className="flex flex-col gap-2 bg-card p-3.5">
+          <div className="flex items-baseline justify-between gap-2 text-[12px] text-ink-secondary">
+            <span>CPU</span>
+            <span className="tabular-nums text-ink-muted">{cpuCores !== null ? `${cpuCores} çekirdek` : "—"}</span>
           </div>
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="tabular-mono text-[20px] font-bold text-ink">
-              %{cpuPct}
-            </span>
-            <span className="font-mono text-[11px] text-ink-muted">
-              {arch}
-            </span>
-          </div>
-          <div className="h-[5px] w-full overflow-hidden rounded-[2px] border border-hairline bg-surface">
-            <div
-              className={`h-full transition-[width] duration-200 ${getUsageBarColor(cpuPct)}`}
-              style={{ width: `${cpuPct}%` }}
-            />
-          </div>
+          <span className="tabular-mono text-[17px] font-semibold text-ink">
+            %{cpuPct}
+          </span>
+          <UsageBar percent={cpuPct} />
         </div>
-
-        <div className="flex flex-col justify-between gap-2.5 border-b border-hairline p-3.5 lg:border-r lg:border-b-0">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted">
-              BELLEK (RAM)
-            </span>
-            <span className="tabular-mono text-[11px] font-semibold text-ink-secondary">
-              %{ramPct}
-            </span>
+        <div className="flex flex-col gap-2 bg-card p-3.5">
+          <div className="flex items-baseline justify-between gap-2 text-[12px] text-ink-secondary">
+            <span>Bellek</span>
+            <span className="tabular-nums text-ink-muted">%{ramPct}</span>
           </div>
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="tabular-mono text-[17px] font-bold text-ink">
-              {ramUsedMb} / {ramTotalMb}{" "}
-              <span className="text-[11px] font-normal text-ink-muted">MB</span>
-            </span>
-          </div>
-          <div className="h-[5px] w-full overflow-hidden rounded-[2px] border border-hairline bg-surface">
-            <div
-              className={`h-full transition-[width] duration-200 ${getUsageBarColor(ramPct)}`}
-              style={{ width: `${ramPct}%` }}
-            />
-          </div>
+          <span className="tabular-mono text-[17px] font-semibold text-ink">
+            {ramUsedMb} / {ramTotalMb}{" "}
+            <span className="text-[12px] font-normal text-ink-muted">MB</span>
+          </span>
+          <UsageBar percent={ramPct} />
         </div>
-
-        <div className="flex flex-col justify-between gap-2.5 border-b border-hairline p-3.5 sm:border-r sm:border-b-0">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted">
-              SWAP ALANI
-            </span>
-            {swapTotalMb === 0 ? (
-              <Tag variant={needsSwapWarning ? "warn" : "default"}>
-                {isTermux ? "DESTEKLENMİYOR" : needsSwapWarning ? "SWAP YOK" : "PASİF"}
-              </Tag>
-            ) : (
-              <Tag variant="ok">AKTİF</Tag>
-            )}
+        <div className="flex flex-col gap-2 bg-card p-3.5">
+          <div className="flex items-baseline justify-between gap-2 text-[12px] text-ink-secondary">
+            <span>Swap</span>
+            <span className="tabular-nums text-ink-muted">{swapTotalMb > 0
+                ? `%${swapPct}`
+                : isTermux
+                  ? "Desteklenmiyor"
+                  : "Yok"}</span>
           </div>
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="tabular-mono text-[17px] font-bold text-ink">
-              {swapUsedMb} / {swapTotalMb}{" "}
-              <span className="text-[11px] font-normal text-ink-muted">MB</span>
-            </span>
-            {swapTotalMb > 0 && (
-              <span className="tabular-mono text-[11px] text-ink-muted">
-                %{swapPct}
-              </span>
-            )}
-          </div>
-          <div className="h-[5px] w-full overflow-hidden rounded-[2px] border border-hairline bg-surface">
-            <div
-              className={`h-full transition-[width] duration-200 ${
-                swapTotalMb === 0 ? "bg-surface" : getUsageBarColor(swapPct)
-              }`}
-              style={{ width: `${swapTotalMb === 0 ? 0 : swapPct}%` }}
-            />
-          </div>
+          <span className="tabular-mono text-[17px] font-semibold text-ink">
+            {swapUsedMb} / {swapTotalMb}{" "}
+            <span className="text-[12px] font-normal text-ink-muted">MB</span>
+          </span>
+          <UsageBar percent={swapPct} />
         </div>
-
-        <div className="flex flex-col justify-between gap-2.5 p-3.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted">
-              DİSK ALANI (/)
-            </span>
-            <span className="tabular-mono text-[11px] font-semibold text-ink-secondary">
-              %{diskPct}
-            </span>
+        <div className="flex flex-col gap-2 bg-card p-3.5">
+          <div className="flex items-baseline justify-between gap-2 text-[12px] text-ink-secondary">
+            <span>Disk (/)</span>
+            <span className="tabular-nums text-ink-muted">%{diskPct}</span>
           </div>
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="tabular-mono text-[17px] font-bold text-ink">
-              {diskUsedGb} / {diskTotalGb}{" "}
-              <span className="text-[11px] font-normal text-ink-muted">GB</span>
-            </span>
-          </div>
-          <div className="h-[5px] w-full overflow-hidden rounded-[2px] border border-hairline bg-surface">
-            <div
-              className={`h-full transition-[width] duration-200 ${getUsageBarColor(diskPct)}`}
-              style={{ width: `${diskPct}%` }}
-            />
-          </div>
+          <span className="tabular-mono text-[17px] font-semibold text-ink">
+            {diskUsedGb} / {diskTotalGb}{" "}
+            <span className="text-[12px] font-normal text-ink-muted">GB</span>
+          </span>
+          <UsageBar percent={diskPct} />
         </div>
       </div>
 
@@ -414,11 +310,10 @@ export function OverviewPage() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Panel>
           <PanelHeader
-            title="TESPİT EDİLEN KURULU YAZILIMLAR"
+            title="Kurulu yazılımlar"
             right={
               <Tag variant="default">
-                <span className="tabular-mono">{installedSoftware.length}</span>{" "}
-                PAKET
+                <span className="tabular-nums">{installedSoftware.length}</span>
               </Tag>
             }
           />
@@ -432,36 +327,28 @@ export function OverviewPage() {
             ) : (
               <table className="w-full border-collapse text-left">
                 <thead>
-                  <tr className="border-b border-hairline bg-surface font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted">
-                    <th className="px-3.5 py-2 font-semibold">PAKET</th>
-                    <th className="px-3.5 py-2 font-semibold">SÜRÜM</th>
-                    <th className="px-3.5 py-2 text-right font-semibold">
-                      DURUM
-                    </th>
+                  <tr className="border-b border-hairline font-sans text-[11.5px] text-ink-muted">
+                    <th className="px-3.5 py-2 font-semibold">Paket</th>
+                    <th className="px-3.5 py-2 font-semibold">Sürüm</th>
+                    <th aria-label="Koruma" />
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-hairline text-[12.5px]">
                   {installedSoftware.map((sw) => (
                     <tr key={sw.recipeId} className="hover:bg-hover">
                       <td className="px-3.5 py-2.5 font-medium text-ink">
-                        <div>{sw.name}</div>
-                        <div className="font-mono text-[10.5px] text-ink-muted">
-                          {sw.recipeId}
-                        </div>
+                        {sw.name}
                       </td>
                       <td className="px-3.5 py-2.5 tabular-mono text-[12px] text-ink-secondary">
                         {sw.version}
                       </td>
                       <td className="px-3.5 py-2.5 text-right">
-                        <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                          <Tag variant="ok">KURULU</Tag>
-                          {sw.protected && (
-                            <Tag variant="protected">
-                              <LockIcon size={10} />
-                              KORUMALI
-                            </Tag>
-                          )}
-                        </div>
+                        {sw.protected && (
+                          <span className="inline-flex items-center gap-1 text-[12px] text-ink-muted">
+                            <LockIcon size={11} />
+                            Korumalı
+                          </span>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -473,19 +360,14 @@ export function OverviewPage() {
 
         <Panel>
           <PanelHeader
-            title={
-              isTermux
-                ? "DİNLENEN AĞ PORTLARI"
-                : "DİNLENEN AĞ PORTLARI (ss -tulpn)"
-            }
+            title="Dinlenen portlar"
             right={
               <Tag variant={portsUnavailable ? "warn" : "default"}>
                 {portsUnavailable ? (
-                  "KISITLI"
+                  "Kısıtlı"
                 ) : (
                   <>
-                    <span className="tabular-mono">{listeningPorts.length}</span>{" "}
-                    PORT
+                    <span className="tabular-nums">{listeningPorts.length}</span>
                   </>
                 )}
               </Tag>
@@ -528,12 +410,12 @@ export function OverviewPage() {
             ) : (
               <table className="w-full border-collapse text-left">
                 <thead>
-                  <tr className="border-b border-hairline bg-surface font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted">
-                    <th className="px-3.5 py-2 font-semibold">PORT</th>
-                    <th className="px-3.5 py-2 font-semibold">PROTOKOL</th>
-                    <th className="px-3.5 py-2 font-semibold">BAĞLAMA ADRESİ</th>
+                  <tr className="border-b border-hairline font-sans text-[11.5px] text-ink-muted">
+                    <th className="px-3.5 py-2 font-semibold">Port</th>
+                    <th className="px-3.5 py-2 font-semibold">Protokol</th>
+                    <th className="px-3.5 py-2 font-semibold">Bağlama adresi</th>
                     <th className="px-3.5 py-2 text-right font-semibold">
-                      SÜREÇ
+                      Süreç
                     </th>
                   </tr>
                 </thead>
@@ -547,9 +429,9 @@ export function OverviewPage() {
                         :{lp.port}
                       </td>
                       <td className="px-3.5 py-2.5">
-                        <Tag variant="default">
+                        <span className="text-[12px] text-ink-secondary">
                           {lp.protocol.toUpperCase()}
-                        </Tag>
+                        </span>
                       </td>
                       <td className="px-3.5 py-2.5 tabular-mono text-[12px] text-ink-secondary">
                         {lp.bindAddress}

@@ -1,3 +1,4 @@
+import { PageHeader } from "../components/layout/PageHeader";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertIcon,
@@ -20,13 +21,11 @@ import {
   extractErrorMessage,
   formatAccessMode,
   formatDbEngine,
-  getAccessModeVariant,
-  getProviderShortLabel,
 } from "../components/webstack/format";
 import { SitesTab } from "../components/webstack/SitesTab";
 import { SslFtpTab } from "../components/webstack/SslFtpTab";
 import { ipcWebGetOverview } from "../lib/ipc";
-import { getVisibleNavItems, isTermuxServer } from "../lib/platform";
+import { isTermuxServer } from "../lib/platform";
 import type { AaPanelInfo, WebStackOverview } from "../lib/types";
 import { useAppStore } from "../store/useAppStore";
 
@@ -43,9 +42,6 @@ export function WebStackPage() {
   const serverId = activeServer?.id ?? "";
   const activeInventory = serverId ? inventories[serverId] : undefined;
   const isTermux = isTermuxServer(activeServer, activeInventory);
-  const pageIndex =
-    getVisibleNavItems(isTermux).find((item) => item.id === "webstack")?.index ??
-    (isTermux ? "07" : "08");
 
   const [overview, setOverview] = useState<WebStackOverview | null>(null);
   const [loading, setLoading] = useState(false);
@@ -136,22 +132,19 @@ export function WebStackPage() {
   }, [overview]);
 
   const pageTitle = isTermux ? "Siteler, DB & PM2" : "Web & Veritabanı";
-  const pageEyebrow = isTermux
-    ? `${pageIndex} / TERMUX WEB, VERİTABANI & PM2`
-    : `${pageIndex} / WEB, VERİTABANI, SSL & PM2`;
 
   if (!activeServer) {
     return (
       <div className="flex flex-col gap-4">
         <Panel>
           <PanelHeader
-            title={`${pageIndex} / ${pageTitle.toUpperCase()}`}
-            right={<Tag variant="warn">SUNUCU SEÇİLİ DEĞİL</Tag>}
+            title={pageTitle}
+            right={<Tag variant="warn">Sunucu seçili değil</Tag>}
           />
           <PanelBody className="flex flex-col items-start gap-4 py-6">
             <div className="flex items-center gap-2.5 text-ink">
               <ServerIcon size={17} className="text-accent" />
-              <span className="font-display text-[14px] font-bold uppercase tracking-[0.04em]">
+              <span className="font-sans text-[14px] font-semibold">
                 Aktif Sunucu Seçilmedi
               </span>
             </div>
@@ -179,45 +172,22 @@ export function WebStackPage() {
   return (
     <div className="flex flex-col gap-4">
       {/* Üst Başlık */}
-      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-hairline pb-3">
-        <div className="min-w-0">
-          <div className="font-mono text-[10.5px] uppercase tracking-[0.1em] text-ink-muted">
-            {pageEyebrow}
-          </div>
-          <div className="mt-0.5 flex flex-wrap items-center gap-2.5">
-            <h1 className="font-display text-[20px] font-bold tracking-[-0.01em] text-ink">
-              {pageTitle}
-            </h1>
-            {isTermux && <Tag variant="accent">TERMUX</Tag>}
-            {overview && (
-              <>
-                <Tag variant="default">
-                  <GlobeIcon size={11} />
-                  <span>{getProviderShortLabel(overview.provider)}</span>
-                </Tag>
-                <Tag variant={getAccessModeVariant(overview.accessMode)}>
-                  <Led
-                    variant={
-                      overview.accessMode === "ssh_readonly" ? "warn" : "ok"
-                    }
-                  />
-                  <span>{formatAccessMode(overview.accessMode)}</span>
-                </Tag>
-              </>
-            )}
-          </div>
-          {overview && (
-            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-ink-secondary">
+      <PageHeader
+        pageId="webstack"
+        meta={
+          overview ? (
+            <>
               <span>{overview.providerLabel}</span>
               {overview.webServer && <span>Web: {overview.webServer}</span>}
               {overview.dbEngine !== "unknown" && (
-                <span>DB: {formatDbEngine(overview.dbEngine)}</span>
+                <span>Veritabanı: {formatDbEngine(overview.dbEngine)}</span>
               )}
-              <span>PM2: {overview.pm2Installed ? "Hazır" : "Yok"}</span>
-            </div>
-          )}
-        </div>
-
+              <span>PM2: {overview.pm2Installed ? "hazır" : "yok"}</span>
+              <span>{formatAccessMode(overview.accessMode)}</span>
+            </>
+          ) : undefined
+        }
+      >
         <Button
           size="sm"
           disabled={loading}
@@ -226,7 +196,7 @@ export function WebStackPage() {
           <RefreshIcon size={13} className={loading ? "animate-spin" : ""} />
           <span>{loading ? "Taranıyor..." : "Yenile"}</span>
         </Button>
-      </div>
+      </PageHeader>
 
       {/* Hata & Bildirim Şeritleri */}
       {errorMsg && (
@@ -271,8 +241,8 @@ export function WebStackPage() {
       {overview && overview.provider === "none" && (
         <Panel>
           <PanelHeader
-            title="WEB YIĞINI TESPİT EDİLMEDİ"
-            right={<Tag variant="warn">KURULUM GEREKLİ</Tag>}
+            title="Web yığını tespit edilmedi"
+            right={<Tag variant="warn">Kurulum gerekli</Tag>}
           />
           <PanelBody className="flex flex-col items-start gap-4 py-6">
             <div className="flex items-start gap-3">
@@ -280,7 +250,7 @@ export function WebStackPage() {
                 <GlobeIcon size={18} />
               </div>
               <div className="flex flex-col gap-1">
-                <h2 className="font-display text-[14px] font-bold uppercase tracking-[0.04em] text-ink">
+                <h2 className="font-sans text-[14px] font-semibold text-ink">
                   Nginx, Caddy, MariaDB, PM2 veya aaPanel bulunamadı
                 </h2>
                 <p className="max-w-[600px] text-[13px] leading-relaxed text-ink-secondary">
@@ -312,77 +282,21 @@ export function WebStackPage() {
             />
           )}
 
-          {/* 4'lü Özet Metrik Şeridi */}
-          <div className="grid grid-cols-2 rounded-[2px] border border-hairline bg-card lg:grid-cols-4">
-            <div className="flex flex-col gap-1 border-b border-r border-hairline p-3.5 lg:border-b-0">
-              <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted">
-                WEB SİTELERİ
+          {expiringSslCount > 0 && (
+            <AlertStrip variant="warn">
+              <AlertIcon size={15} className="shrink-0 text-status-warn" />
+              <span className="text-[12.5px] text-ink">
+                {expiringSslCount} SSL sertifikasının süresi 14 gün içinde
+                doluyor.
               </span>
-              <span className="tabular-mono text-[20px] font-bold text-ink">
-                {overview.sites.length}
-              </span>
-              <span className="font-mono text-[10.5px] text-ink-secondary">
-                {overview.sites.filter((s) => s.enabled).length} aktif
-              </span>
-            </div>
-
-            <div className="flex flex-col gap-1 border-b border-hairline p-3.5 lg:border-r lg:border-b-0">
-              <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted">
-                VERİTABANLARI
-              </span>
-              <span className="tabular-mono text-[20px] font-bold text-ink">
-                {overview.databases.length}
-              </span>
-              <span className="font-mono text-[10.5px] text-ink-secondary">
-                {formatDbEngine(overview.dbEngine)}
-              </span>
-            </div>
-
-            <div className="flex flex-col gap-1 border-r border-hairline p-3.5">
-              <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted">
-                SSL &amp; FTP
-              </span>
-              <span className="tabular-mono text-[20px] font-bold text-ink">
-                {overview.sslCerts.length}
-                {overview.ftpAccounts.length > 0
-                  ? ` / ${overview.ftpAccounts.length}`
-                  : ""}
-              </span>
-              <span
-                className={`font-mono text-[10.5px] ${
-                  expiringSslCount > 0 ? "text-status-warn" : "text-ink-secondary"
-                }`}
-              >
-                {expiringSslCount > 0
-                  ? `${expiringSslCount} sertifika <= 14 gün`
-                  : "sertifika sağlıklı"}
-              </span>
-            </div>
-
-            <div className="flex flex-col gap-1 p-3.5">
-              <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted">
-                PM2 UYGULAMALARI
-              </span>
-              <span className="tabular-mono text-[20px] font-bold text-ink">
-                {overview.pm2Apps.length}
-              </span>
-              <span className="font-mono text-[10.5px] text-ink-secondary">
-                {overview.pm2Installed
-                  ? `${
-                      overview.pm2Apps.filter(
-                        (p) => p.status.toLowerCase() === "online"
-                      ).length
-                    } çevrimiçi`
-                  : "PM2 kurulu değil"}
-              </span>
-            </div>
-          </div>
+            </AlertStrip>
+          )}
 
           {/* Sekme Çubuğu */}
           <div
             role="tablist"
             aria-label="Web ve Veritabanı Sekmeleri"
-            className="flex flex-wrap gap-1.5 border-b border-hairline pb-2.5"
+            className="flex flex-wrap gap-1 border-b border-hairline"
           >
             {(
               [
@@ -416,20 +330,14 @@ export function WebStackPage() {
                   role="tab"
                   aria-selected={selected}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex cursor-pointer items-center gap-2 rounded-[2px] border px-3 py-1.5 font-display text-[11.5px] font-bold uppercase tracking-[0.06em] transition-colors ${
+                  className={`inline-flex cursor-pointer items-center gap-2 -mb-px border-b-2 px-3 py-2 font-sans text-[12px] font-semibold transition-colors ${
                     selected
-                      ? "border-hard bg-ink text-card"
-                      : "border-hairline bg-card text-ink-secondary hover:border-hard hover:bg-hover hover:text-ink"
+                      ? "border-b-accent text-ink"
+                      : "border-b-transparent text-ink-secondary hover:text-ink"
                   }`}
                 >
                   <span>{tab.label}</span>
-                  <span
-                    className={`rounded-[2px] px-1.5 py-[1px] font-mono text-[10px] tabular-mono ${
-                      selected
-                        ? "bg-card text-ink"
-                        : "border border-hairline bg-surface text-ink-muted"
-                    }`}
-                  >
+                  <span className="tabular-mono text-[11px] text-ink-muted">
                     {tab.count}
                   </span>
                 </button>
@@ -517,8 +425,8 @@ export function WebStackPage() {
       {overview && overview.notes.length > 0 && (
         <AlertStrip variant="protected">
           <div className="flex flex-col gap-1">
-            <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-muted">
-              TEKNİK NOTLAR
+            <span className="font-sans text-[11.5px] font-semibold text-ink-muted">
+              Teknik notlar
             </span>
             <ul className="space-y-0.5 font-mono text-[11px] text-ink-secondary">
               {overview.notes.map((note, idx) => (

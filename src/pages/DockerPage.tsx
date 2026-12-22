@@ -1,3 +1,4 @@
+import { PageHeader } from "../components/layout/PageHeader";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertIcon,
@@ -127,14 +128,8 @@ function formatErrorMessage(err: unknown): string {
 
 export function DockerPage() {
   const activeServerId = useAppStore((s) => s.activeServerId);
-  const servers = useAppStore((s) => s.servers);
   const setActivePage = useAppStore((s) => s.setActivePage);
   const appendTerminalLog = useAppStore((s) => s.appendTerminalLog);
-
-  const activeServer = useMemo(
-    () => servers.find((srv) => srv.id === activeServerId) ?? null,
-    [servers, activeServerId]
-  );
 
   const [overview, setOverview] = useState<DockerOverview | null>(null);
   const [loading, setLoading] = useState(false);
@@ -334,11 +329,11 @@ export function DockerPage() {
     return (
       <div className="space-y-4">
         <Panel>
-          <PanelHeader title="07 / DOCKER KONTEYNER & İMAJ YÖNETİMİ" />
+          <PanelHeader title="Docker yönetimi" />
           <PanelBody className="flex flex-col items-start gap-3 py-6">
             <div className="flex items-center gap-2 text-ink">
               <ServerIcon size={16} className="text-ink-secondary" />
-              <span className="font-display text-[14px] font-bold uppercase tracking-[0.04em]">
+              <span className="font-sans text-[14px] font-semibold">
                 Aktif Sunucu Seçilmedi
               </span>
             </div>
@@ -358,78 +353,25 @@ export function DockerPage() {
 
   return (
     <div className="space-y-4">
-      {/* Üst 4'lü Endüstriyel Metrik Izgarası + Sağ Aksiyonlar */}
-      <div className="flex flex-col gap-3 xl:flex-row xl:items-stretch">
-        <div className="grid flex-1 grid-cols-2 gap-2.5 lg:grid-cols-4">
-          <div className="min-w-0 overflow-hidden rounded-[2px] border border-hairline bg-card px-3.5 py-3">
-            <div className="font-display text-[10.5px] font-bold uppercase tracking-[0.08em] text-ink-muted">
-              Toplam Konteyner
-            </div>
-            <div className="mt-1.5 flex items-baseline justify-between gap-2">
-              <span className="tabular-mono text-[22px] font-bold leading-none text-ink">
-                {loading && !overview ? "—" : containers.length}
+      <PageHeader
+        pageId="docker"
+        meta={
+          overview ? (
+            <>
+              <span>
+                {runningCount} çalışan, {stoppedCount} durdurulmuş konteyner
               </span>
-              {overview?.dockerVersion && (
-                <Tag
-                  variant="default"
-                  title={overview.dockerVersion}
-                  className="max-w-[96px] truncate"
-                >
-                  {(() => {
-                    const match = overview.dockerVersion.match(/\d+\.\d+\.\d+/);
-                    return match ? `v${match[0]}` : overview.dockerVersion;
-                  })()}
-                </Tag>
+              {overview.dockerVersion && (
+                <span title={overview.dockerVersion}>
+                  Docker{" "}
+                  {overview.dockerVersion.match(/\d+\.\d+\.\d+/)?.[0] ??
+                    overview.dockerVersion}
+                </span>
               )}
-            </div>
-          </div>
-
-          <div className="rounded-[2px] border border-hairline bg-card px-3.5 py-3">
-            <div className="flex items-center gap-1.5 font-display text-[10.5px] font-bold uppercase tracking-[0.08em] text-ink-muted">
-              <Led variant="ok" />
-              <span>Çalışan</span>
-            </div>
-            <div className="mt-1.5 flex items-baseline justify-between gap-2">
-              <span className="tabular-mono text-[22px] font-bold leading-none text-status-ok">
-                {loading && !overview ? "—" : runningCount}
-              </span>
-              <span className="tabular-mono text-[11px] text-ink-muted">
-                AKTİF
-              </span>
-            </div>
-          </div>
-
-          <div className="rounded-[2px] border border-hairline bg-card px-3.5 py-3">
-            <div className="flex items-center gap-1.5 font-display text-[10.5px] font-bold uppercase tracking-[0.08em] text-ink-muted">
-              <Led variant="warn" />
-              <span>Durdurulmuş</span>
-            </div>
-            <div className="mt-1.5 flex items-baseline justify-between gap-2">
-              <span className="tabular-mono text-[22px] font-bold leading-none text-status-warn">
-                {loading && !overview ? "—" : stoppedCount}
-              </span>
-              <span className="tabular-mono text-[11px] text-ink-muted">
-                PASİF
-              </span>
-            </div>
-          </div>
-
-          <div className="min-w-0 overflow-hidden rounded-[2px] border border-hairline bg-card px-3.5 py-3">
-            <div className="font-display text-[10.5px] font-bold uppercase tracking-[0.08em] text-ink-muted">
-              Yerel İmaj Sayısı
-            </div>
-            <div className="mt-1.5 flex items-baseline justify-between gap-2">
-              <span className="tabular-mono text-[22px] font-bold leading-none text-ink">
-                {loading && !overview ? "—" : images.length}
-              </span>
-              <span className="tabular-mono truncate text-[11px] text-ink-muted">
-                {activeServer?.name ?? activeServerId}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex shrink-0 flex-wrap items-center gap-2 xl:flex-col xl:items-stretch xl:justify-center">
+            </>
+          ) : undefined
+        }
+      >
           <Button
             variant="default"
             onClick={() => void fetchDockerOverview(activeServerId)}
@@ -448,8 +390,7 @@ export function DockerPage() {
               {runPanelOpen ? "Formu Kapat" : "Yeni Konteyner Çalıştır"}
             </span>
           </Button>
-        </div>
-      </div>
+      </PageHeader>
 
       {/* Hata veya İşlem Bildirimi */}
       {error && (
@@ -520,9 +461,9 @@ export function DockerPage() {
       {/* Yeni Konteyner Çalıştır Paneli */}
       {runPanelOpen && overview?.dockerInstalled !== false && (
         <div ref={runPanelRef}>
-          <Panel className="border-hard">
+          <Panel>
             <PanelHeader
-              title="YENİ KONTEYNER ÇALIŞTIR"
+              title="Yeni konteyner çalıştır"
               right={
                 <Button
                   size="sm"
@@ -537,7 +478,7 @@ export function DockerPage() {
               <form onSubmit={handleRunContainer} className="space-y-3.5">
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
                   <label className="block space-y-1">
-                    <span className="font-display text-[11px] font-bold uppercase tracking-[0.06em] text-ink-secondary">
+                    <span className="font-sans text-[11.5px] font-semibold text-ink-secondary">
                       İmaj *
                     </span>
                     <input
@@ -553,7 +494,7 @@ export function DockerPage() {
                   </label>
 
                   <label className="block space-y-1">
-                    <span className="font-display text-[11px] font-bold uppercase tracking-[0.06em] text-ink-secondary">
+                    <span className="font-sans text-[11.5px] font-semibold text-ink-secondary">
                       Konteyner Adı (Opsiyonel)
                     </span>
                     <input
@@ -568,7 +509,7 @@ export function DockerPage() {
                   </label>
 
                   <label className="block space-y-1">
-                    <span className="font-display text-[11px] font-bold uppercase tracking-[0.06em] text-ink-secondary">
+                    <span className="font-sans text-[11.5px] font-semibold text-ink-secondary">
                       Port Yönlendirmeleri
                     </span>
                     <input
@@ -583,7 +524,7 @@ export function DockerPage() {
                   </label>
 
                   <label className="block space-y-1">
-                    <span className="font-display text-[11px] font-bold uppercase tracking-[0.06em] text-ink-secondary">
+                    <span className="font-sans text-[11.5px] font-semibold text-ink-secondary">
                       Yeniden Başlatma Politikası
                     </span>
                     <select
@@ -607,7 +548,7 @@ export function DockerPage() {
 
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                   <label className="block space-y-1">
-                    <span className="font-display text-[11px] font-bold uppercase tracking-[0.06em] text-ink-secondary">
+                    <span className="font-sans text-[11.5px] font-semibold text-ink-secondary">
                       Ortam Değişkenleri (Satır başına KEY=VALUE)
                     </span>
                     <textarea
@@ -622,7 +563,7 @@ export function DockerPage() {
                   </label>
 
                   <label className="block space-y-1">
-                    <span className="font-display text-[11px] font-bold uppercase tracking-[0.06em] text-ink-secondary">
+                    <span className="font-sans text-[11.5px] font-semibold text-ink-secondary">
                       Hacimler (Satır başına /host:/container)
                     </span>
                     <textarea
@@ -639,8 +580,8 @@ export function DockerPage() {
 
                 {/* Dry-Run Komut Önizlemesi */}
                 <div className="space-y-1">
-                  <div className="font-display text-[10.5px] font-bold uppercase tracking-[0.08em] text-ink-muted">
-                    DRY-RUN DOCKER RUN KOMUTU ÖNİZLEMESİ
+                  <div className="font-sans text-[11.5px] font-semibold text-ink-muted">
+                    Dry-run Docker run komutu önizlemesi
                   </div>
                   <div className="overflow-x-auto rounded-[2px] border border-term-border bg-term-bg px-3 py-2.5 font-mono text-[12px] text-term-ink">
                     <code>{dryRunCommand}</code>
@@ -681,10 +622,10 @@ export function DockerPage() {
           <button
             type="button"
             onClick={() => setActiveTab("containers")}
-            className={`cursor-pointer rounded-t-[2px] border border-b-0 px-3.5 py-2 font-display text-[12px] font-bold uppercase tracking-[0.06em] transition-colors ${
+            className={`cursor-pointer -mb-px border-b-2 px-3 py-2 font-sans text-[12px] font-semibold transition-colors ${
               activeTab === "containers"
-                ? "border-hairline border-t-2 border-t-accent bg-card text-ink"
-                : "border-transparent bg-transparent text-ink-secondary hover:bg-hover hover:text-ink"
+                ? "border-b-accent text-ink"
+                : "border-b-transparent text-ink-secondary hover:text-ink"
             }`}
           >
             Konteynerler ({containers.length})
@@ -692,10 +633,10 @@ export function DockerPage() {
           <button
             type="button"
             onClick={() => setActiveTab("images")}
-            className={`cursor-pointer rounded-t-[2px] border border-b-0 px-3.5 py-2 font-display text-[12px] font-bold uppercase tracking-[0.06em] transition-colors ${
+            className={`cursor-pointer -mb-px border-b-2 px-3 py-2 font-sans text-[12px] font-semibold transition-colors ${
               activeTab === "images"
-                ? "border-hairline border-t-2 border-t-accent bg-card text-ink"
-                : "border-transparent bg-transparent text-ink-secondary hover:bg-hover hover:text-ink"
+                ? "border-b-accent text-ink"
+                : "border-b-transparent text-ink-secondary hover:text-ink"
             }`}
           >
             Yerel İmajlar ({images.length})
@@ -704,7 +645,8 @@ export function DockerPage() {
 
         {overview?.fetchedAtIso && (
           <span className="tabular-mono pb-1 text-[11px] text-ink-muted">
-            Son tarama: {overview.fetchedAtIso}
+            Son tarama:{" "}
+            {new Date(overview.fetchedAtIso).toLocaleTimeString("tr-TR")}
           </span>
         )}
       </div>
@@ -713,7 +655,7 @@ export function DockerPage() {
       {activeTab === "containers" && (
         <Panel>
           <PanelHeader
-            title="KONTEYNER ENVANTERİ"
+            title="Konteyner envanteri"
             right={
               <div className="flex flex-wrap items-center gap-2">
                 <input
@@ -751,7 +693,7 @@ export function DockerPage() {
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left">
               <thead>
-                <tr className="border-b border-hairline bg-surface font-display text-[10.5px] font-bold uppercase tracking-[0.07em] text-ink-secondary">
+                <tr className="border-b border-hairline font-sans text-[11.5px] font-semibold text-ink-secondary">
                   <th className="px-3.5 py-2.5">Durum</th>
                   <th className="px-3.5 py-2.5">Konteyner / ID</th>
                   <th className="px-3.5 py-2.5">İmaj</th>
@@ -794,7 +736,7 @@ export function DockerPage() {
                         <td className="px-3.5 py-2.5 align-middle">
                           <div className="flex items-center gap-2">
                             <Led variant={getContainerLedVariant(container.state)} />
-                            <span className="font-mono text-[11.5px] uppercase text-ink-secondary">
+                            <span className="font-sans text-[11.5px] text-ink-secondary">
                               {container.state}
                             </span>
                           </div>
@@ -817,11 +759,11 @@ export function DockerPage() {
                           {container.ports?.trim() || "—"}
                         </td>
                         <td className="px-3.5 py-2.5 align-middle">
-                          <div className="flex flex-wrap items-center justify-end gap-1.5">
+                          <div className="flex flex-wrap items-center justify-end gap-0.5 xl:flex-nowrap">
                             {running ? (
                               <Button
                                 size="sm"
-                                variant="default"
+                                variant="quiet"
                                 disabled={isBusy}
                                 onClick={() =>
                                   void handleContainerAction(container, "stop")
@@ -832,7 +774,7 @@ export function DockerPage() {
                             ) : (
                               <Button
                                 size="sm"
-                                variant="primary"
+                                variant="default"
                                 disabled={isBusy}
                                 onClick={() =>
                                   void handleContainerAction(container, "start")
@@ -844,7 +786,7 @@ export function DockerPage() {
 
                             <Button
                               size="sm"
-                              variant="default"
+                              variant="quiet"
                               disabled={isBusy}
                               onClick={() =>
                                 void handleContainerAction(container, "restart")
@@ -855,7 +797,7 @@ export function DockerPage() {
 
                             <Button
                               size="sm"
-                              variant="default"
+                              variant="quiet"
                               disabled={isBusy}
                               onClick={() => void handleOpenLogs(container)}
                             >
@@ -879,7 +821,7 @@ export function DockerPage() {
                                 </Button>
                                 <Button
                                   size="sm"
-                                  variant="default"
+                                  variant="quiet"
                                   disabled={isBusy}
                                   onClick={() => setConfirmRemoveId(null)}
                                 >
@@ -889,7 +831,7 @@ export function DockerPage() {
                             ) : (
                               <Button
                                 size="sm"
-                                variant="default"
+                                variant="quiet"
                                 disabled={isBusy}
                                 onClick={() => setConfirmRemoveId(container.id)}
                                 className="text-status-err hover:border-status-err"
@@ -912,11 +854,11 @@ export function DockerPage() {
       {/* Yerel İmajlar Sekmesi */}
       {activeTab === "images" && (
         <Panel>
-          <PanelHeader title="YEREL DOCKER İMAJLARI" />
+          <PanelHeader title="Yerel Docker imajları" />
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left">
               <thead>
-                <tr className="border-b border-hairline bg-surface font-display text-[10.5px] font-bold uppercase tracking-[0.07em] text-ink-secondary">
+                <tr className="border-b border-hairline font-sans text-[11.5px] font-semibold text-ink-secondary">
                   <th className="px-3.5 py-2.5">Repository</th>
                   <th className="px-3.5 py-2.5">Tag</th>
                   <th className="px-3.5 py-2.5">İmaj ID</th>
@@ -990,8 +932,8 @@ export function DockerPage() {
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-term-border px-3.5 py-2.5">
             <div className="flex items-center gap-2">
               <TerminalIcon size={14} className="text-term-ok" />
-              <span className="font-display text-[11.5px] font-bold uppercase tracking-[0.08em] text-term-ink">
-                CANLI KONTEYNER LOG KUYUSU — {logContainer.name}
+              <span className="font-sans text-[11.5px] font-semibold text-term-ink">
+                Canlı konteyner log kuyusu — {logContainer.name}
               </span>
               <span className="tabular-mono text-[11px] text-term-muted">
                 ({shortId(logContainer.id)} · son 120 satır)

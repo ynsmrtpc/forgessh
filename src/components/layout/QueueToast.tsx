@@ -30,7 +30,7 @@ export function QueueToast() {
       <div className="flex min-w-0 items-center gap-2">
         <Led variant="accent" />
         <div className="flex min-w-0 flex-col">
-          <span className="font-display text-[9.5px] font-bold uppercase tracking-[0.09em] text-accent">
+          <span className="font-display text-[11.5px] font-semibold opacity-70">
             {t("toast.queueUpdated")}
           </span>
           <span className="truncate font-sans font-medium">{displayMessage}</span>

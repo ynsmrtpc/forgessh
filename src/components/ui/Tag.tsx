@@ -13,12 +13,12 @@ export interface TagProps extends HTMLAttributes<HTMLSpanElement> {
 }
 
 const VARIANT_CLASSES: Record<TagVariant, string> = {
-  default: "border-hairline bg-surface text-ink-secondary",
-  ok: "border-status-ok bg-status-ok-soft text-status-ok",
-  warn: "border-status-warn bg-status-warn-soft text-status-warn",
-  err: "border-status-err bg-status-err-soft text-status-err",
-  accent: "border-accent bg-accent-soft text-accent",
-  protected: "hatch-protected border-hairline bg-surface text-ink-secondary",
+  default: "bg-hover text-ink-secondary",
+  ok: "bg-status-ok-soft text-status-ok",
+  warn: "bg-status-warn-soft text-status-warn",
+  err: "bg-status-err-soft text-status-err",
+  accent: "bg-accent-soft text-accent",
+  protected: "bg-hover text-ink-secondary",
 };
 
 export function Tag({
@@ -29,7 +29,7 @@ export function Tag({
 }: TagProps) {
   return (
     <span
-      className={`inline-flex items-center gap-[5px] rounded-[2px] border px-[7px] py-[2px] font-mono text-[10.5px] font-semibold leading-[1.35] whitespace-nowrap ${VARIANT_CLASSES[variant]} ${className}`.trim()}
+      className={`inline-flex items-center gap-[5px] rounded-[2px] px-[6px] py-[2px] font-sans text-[11.5px] font-medium leading-[1.35] whitespace-nowrap ${VARIANT_CLASSES[variant]} ${className}`.trim()}
       {...props}
     >
       {children}

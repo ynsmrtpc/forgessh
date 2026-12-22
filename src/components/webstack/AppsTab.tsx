@@ -143,12 +143,12 @@ export function AppsTab({
           title={
             <span className="inline-flex items-center gap-2">
               <TerminalIcon size={14} className="text-ink-secondary" />
-              <span>PM2 UYGULAMA SÜREÇLERİ</span>
+              <span>PM2 uygulama süreçleri</span>
             </span>
           }
           right={
             <Tag variant={pm2Installed ? "ok" : "default"} className="tabular-mono">
-              {pm2Apps.length} UYGULAMA
+              {pm2Apps.length} uygulama
             </Tag>
           }
         />
@@ -163,17 +163,17 @@ export function AppsTab({
           ) : (
             <table className="w-full border-collapse text-left">
               <thead>
-                <tr className="border-b border-hairline bg-surface font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted">
+                <tr className="border-b border-hairline font-sans text-[11.5px] text-ink-muted">
                   <th className="px-3 py-2 font-semibold">ID</th>
-                  <th className="px-3 py-2 font-semibold">UYGULAMA</th>
-                  <th className="px-3 py-2 font-semibold">DURUM</th>
+                  <th className="px-3 py-2 font-semibold">Uygulama</th>
+                  <th className="px-3 py-2 font-semibold">Durum</th>
                   <th className="px-3 py-2 font-semibold">PID</th>
                   <th className="px-3 py-2 font-semibold">RAM</th>
                   <th className="px-3 py-2 font-semibold">CPU</th>
-                  <th className="px-3 py-2 font-semibold">SÜRE</th>
-                  <th className="px-3 py-2 font-semibold">RESTART</th>
+                  <th className="px-3 py-2 font-semibold">Süre</th>
+                  <th className="px-3 py-2 font-semibold">Restart</th>
                   <th className="px-3 py-2 text-right font-semibold">
-                    AKSİYON
+                    Aksiyon
                   </th>
                 </tr>
               </thead>
@@ -222,6 +222,7 @@ export function AppsTab({
                               {isRunning ? (
                                 <Button
                                   size="sm"
+                                  variant="quiet"
                                   disabled={busyKey !== null}
                                   onClick={() => void handleAction(app, "stop")}
                                 >
@@ -230,7 +231,7 @@ export function AppsTab({
                               ) : (
                                 <Button
                                   size="sm"
-                                  variant="primary"
+                                  variant="default"
                                   disabled={busyKey !== null}
                                   onClick={() => void handleAction(app, "start")}
                                 >
@@ -240,6 +241,7 @@ export function AppsTab({
 
                               <Button
                                 size="sm"
+                                variant="quiet"
                                 disabled={busyKey !== null}
                                 onClick={() => void handleAction(app, "restart")}
                               >
@@ -249,6 +251,7 @@ export function AppsTab({
                               {!isConfirming ? (
                                 <Button
                                   size="sm"
+                                  variant="quiet"
                                   disabled={busyKey !== null}
                                   onClick={() => setConfirmDeleteName(app.name)}
                                 >
@@ -266,6 +269,7 @@ export function AppsTab({
                                   </Button>
                                   <Button
                                     size="sm"
+                                    variant="quiet"
                                     disabled={busyKey !== null}
                                     onClick={() => setConfirmDeleteName(null)}
                                   >
@@ -295,12 +299,12 @@ export function AppsTab({
       </Panel>
 
       {logApp && (
-        <Panel className="border-hard">
+        <Panel>
           <PanelHeader
             title={
               <span className="inline-flex items-center gap-2">
                 <TerminalIcon size={14} />
-                <span>PM2 LOG ÇIKTISI</span>
+                <span>PM2 log çıktısı</span>
                 <Tag variant="accent">{logApp}</Tag>
               </span>
             }

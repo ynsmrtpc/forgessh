@@ -1,3 +1,4 @@
+import { PageHeader } from "../layout/PageHeader";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertIcon,
@@ -18,7 +19,7 @@ import {
   ipcTermuxServiceAction,
   ipcTermuxServiceLogs,
 } from "../../lib/ipc";
-import { formatDurationSeconds, getVisibleNavItems } from "../../lib/platform";
+import { formatDurationSeconds } from "../../lib/platform";
 import type {
   TermuxServiceAction,
   TermuxServiceInfo,
@@ -35,42 +36,27 @@ function getStateLedVariant(
   return "warn";
 }
 
-function getStateTagVariant(
-  state: TermuxServiceState
-): "ok" | "warn" | "err" | "accent" | "default" {
-  if (state === "run") return "ok";
-  if (state === "fail") return "err";
-  if (state === "warning") return "warn";
-  if (state === "down" || state === "finish") return "default";
-  return "default";
-}
-
 function getStateLabel(state: TermuxServiceState): string {
   switch (state) {
     case "run":
-      return "ÇALIŞIYOR";
+      return "Çalışıyor";
     case "down":
-      return "DURDU";
+      return "Durdu";
     case "fail":
-      return "HATA";
+      return "Hata";
     case "finish":
-      return "TAMAMLANDI";
+      return "Tamamlandı";
     case "warning":
-      return "UYARI";
+      return "Uyarı";
     default:
-      return "BİLİNMİYOR";
+      return "Bilinmiyor";
   }
 }
 
 export function TermuxServicesPage() {
   const activeServerId = useAppStore((s) => s.activeServerId);
-  const servers = useAppStore((s) => s.servers);
   const setActivePage = useAppStore((s) => s.setActivePage);
   const appendTerminalLog = useAppStore((s) => s.appendTerminalLog);
-
-  const activeServer = servers.find((s) => s.id === activeServerId);
-  const serviceIndex =
-    getVisibleNavItems(true).find((item) => item.id === "systemd")?.index ?? "09";
 
   const [data, setData] = useState<TermuxServicesResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -258,8 +244,8 @@ export function TermuxServicesPage() {
     return (
       <Panel>
         <PanelHeader
-          title={`${serviceIndex} / TERMUX SERVİSLER (runit / sv)`}
-          right={<Tag variant="warn">SUNUCU SEÇİLİ DEĞİL</Tag>}
+          title="Termux servisler"
+          right={<Tag variant="warn">Sunucu seçili değil</Tag>}
         />
         <PanelBody className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-ink-secondary">
@@ -280,26 +266,20 @@ export function TermuxServicesPage() {
   return (
     <div className="space-y-4">
       {/* Başlık */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0 space-y-0.5">
-          <div className="font-mono text-[10.5px] uppercase tracking-[0.1em] text-ink-muted">
-            {serviceIndex} / RUNIT SERVİS YÖNETİMİ
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="font-display text-[15px] font-bold uppercase tracking-[0.05em] text-ink">
-              Termux Servisler (runit / sv)
-            </h2>
-            {activeServer && (
-              <Tag variant="accent">
-                TERMUX · {activeServer.name}
-              </Tag>
-            )}
-          </div>
-          <p className="font-mono text-[11px] text-ink-secondary">
-            SVDIR: {data?.svDir || "$PREFIX/var/service"}
-          </p>
-        </div>
-
+      <PageHeader
+        pageId="systemd"
+        meta={
+          <>
+            <span>
+              {counts.run} çalışıyor, {counts.down} durdurulmuş,{" "}
+              {counts.autostart} otomatik başlatmada
+            </span>
+            <span className="font-mono text-[12px] text-ink-muted">
+              {data?.svDir || "$PREFIX/var/service"}
+            </span>
+          </>
+        }
+      >
         <Button
           variant="default"
           disabled={loading}
@@ -308,7 +288,7 @@ export function TermuxServicesPage() {
           <RefreshIcon size={14} className={loading ? "animate-spin" : ""} />
           <span>{loading ? "Yenileniyor..." : "Yenile"}</span>
         </Button>
-      </div>
+      </PageHeader>
 
       {/* Kurulu değil uyarısı */}
       {data && !data.installed && (
@@ -356,76 +336,13 @@ export function TermuxServicesPage() {
         </AlertStrip>
       )}
 
-      {/* 4'lü Metrik Izgarası */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="rounded-[2px] border border-hairline bg-card p-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-display text-[10.5px] font-bold uppercase tracking-[0.08em] text-ink-secondary">
-              Toplam Servis
-            </span>
-            <Led variant="accent" />
-          </div>
-          <div className="mt-2 font-mono text-[22px] font-bold leading-none text-ink tabular-nums">
-            {counts.total}
-          </div>
-          <div className="mt-1.5 font-mono text-[10.5px] text-ink-muted">
-            RUNIT / SV
-          </div>
-        </div>
-
-        <div className="rounded-[2px] border border-hairline bg-card p-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-display text-[10.5px] font-bold uppercase tracking-[0.08em] text-ink-secondary">
-              Çalışıyor
-            </span>
-            <Led variant="ok" />
-          </div>
-          <div className="mt-2 font-mono text-[22px] font-bold leading-none text-status-ok tabular-nums">
-            {counts.run}
-          </div>
-          <div className="mt-1.5 font-mono text-[10.5px] text-ink-muted">
-            RUN
-          </div>
-        </div>
-
-        <div className="rounded-[2px] border border-hairline bg-card p-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-display text-[10.5px] font-bold uppercase tracking-[0.08em] text-ink-secondary">
-              Durdurulmuş
-            </span>
-            <Led variant="warn" />
-          </div>
-          <div className="mt-2 font-mono text-[22px] font-bold leading-none text-ink-secondary tabular-nums">
-            {counts.down}
-          </div>
-          <div className="mt-1.5 font-mono text-[10.5px] text-ink-muted">
-            DOWN / FINISH
-          </div>
-        </div>
-
-        <div className="rounded-[2px] border border-hairline bg-card p-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-display text-[10.5px] font-bold uppercase tracking-[0.08em] text-ink-secondary">
-              Otomatik Başlatma
-            </span>
-            <Led variant={counts.issue > 0 ? "accent" : "ok"} />
-          </div>
-          <div className="mt-2 font-mono text-[22px] font-bold leading-none text-ink tabular-nums">
-            {counts.autostart}
-          </div>
-          <div className="mt-1.5 font-mono text-[10.5px] text-ink-muted">
-            down DOSYASI YOK
-          </div>
-        </div>
-      </div>
-
       {/* Servis Tablosu */}
       <Panel>
         <PanelHeader
-          title="RUNIT SERVİS ENVANTERİ"
+          title="Runit servis envanteri"
           right={
             <Tag variant="default" className="tabular-mono">
-              {filteredServices.length} / {counts.total} SERVİS
+              {filteredServices.length} / {counts.total} servis
             </Tag>
           }
         />
@@ -447,8 +364,7 @@ export function TermuxServicesPage() {
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left">
             <thead>
-              <tr className="border-b border-hairline bg-surface font-display text-[10.5px] font-bold uppercase tracking-[0.08em] text-ink-secondary">
-                <th className="w-10 px-3 py-2.5 text-center">LED</th>
+              <tr className="border-b border-hairline font-sans text-[11.5px] font-semibold text-ink-secondary">
                 <th className="px-3 py-2.5">Servis</th>
                 <th className="px-3 py-2.5">Durum</th>
                 <th className="px-3 py-2.5">PID</th>
@@ -461,7 +377,7 @@ export function TermuxServicesPage() {
               {loading && !data ? (
                 <tr>
                   <td
-                    colSpan={7}
+                    colSpan={6}
                     className="px-4 py-8 text-center font-mono text-[12px] text-ink-secondary"
                   >
                     Termux servisleri sorgulanıyor...
@@ -470,7 +386,7 @@ export function TermuxServicesPage() {
               ) : filteredServices.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={7}
+                    colSpan={6}
                     className="px-4 py-8 text-center font-mono text-[12px] text-ink-secondary"
                   >
                     {data?.installed === false
@@ -489,16 +405,14 @@ export function TermuxServicesPage() {
                         isSelectedForLog ? "bg-surface" : ""
                       }`}
                     >
-                      <td className="px-3 py-2.5 text-center">
-                        <Led variant={getStateLedVariant(svc.state)} />
-                      </td>
                       <td className="px-3 py-2.5 font-mono text-[12px] font-semibold text-ink">
                         {svc.name}
                       </td>
                       <td className="px-3 py-2.5">
-                        <Tag variant={getStateTagVariant(svc.state)}>
+                        <span className="inline-flex items-center gap-2 whitespace-nowrap text-[12px] text-ink-secondary">
+                          <Led variant={getStateLedVariant(svc.state)} />
                           {getStateLabel(svc.state)}
-                        </Tag>
+                        </span>
                       </td>
                       <td className="px-3 py-2.5 tabular-mono text-[12px] text-ink-secondary">
                         {svc.pid ?? "—"}
@@ -518,14 +432,15 @@ export function TermuxServicesPage() {
                             )
                           }
                         >
-                          {svc.autostart ? "AÇIK" : "KAPALI"}
+                          {svc.autostart ? "Açık" : "Kapalı"}
                         </Button>
                       </td>
                       <td className="px-3 py-2.5">
-                        <div className="flex flex-wrap items-center justify-end gap-1.5">
+                        <div className="flex flex-wrap items-center justify-end gap-0.5 xl:flex-nowrap">
                           {isRunning ? (
                             <Button
                               size="sm"
+                              variant="quiet"
                               disabled={busyKey !== null}
                               onClick={() => void handleAction(svc, "stop")}
                             >
@@ -536,7 +451,7 @@ export function TermuxServicesPage() {
                           ) : (
                             <Button
                               size="sm"
-                              variant="primary"
+                              variant="default"
                               disabled={busyKey !== null}
                               onClick={() => void handleAction(svc, "start")}
                             >
@@ -548,6 +463,7 @@ export function TermuxServicesPage() {
 
                           <Button
                             size="sm"
+                            variant="quiet"
                             disabled={busyKey !== null}
                             onClick={() => void handleAction(svc, "restart")}
                           >
@@ -557,6 +473,7 @@ export function TermuxServicesPage() {
                           {svc.name === "nginx" && (
                             <Button
                               size="sm"
+                              variant="quiet"
                               disabled={busyKey !== null}
                               onClick={() => void handleAction(svc, "reload")}
                             >
@@ -566,7 +483,7 @@ export function TermuxServicesPage() {
 
                           <Button
                             size="sm"
-                            variant={isSelectedForLog ? "hard" : "default"}
+                            variant={isSelectedForLog ? "hard" : "quiet"}
                             onClick={() => void fetchLogs(svc.name)}
                           >
                             Log
@@ -584,12 +501,12 @@ export function TermuxServicesPage() {
 
       {/* runit Log Kuyusu */}
       {logName && (
-        <Panel className="border-hard">
+        <Panel>
           <PanelHeader
             title={
               <span className="flex items-center gap-2">
                 <TerminalIcon size={14} />
-                <span>SV LOG KUYUSU</span>
+                <span>SV log kuyusu</span>
                 <Tag variant="accent">{logName}</Tag>
               </span>
             }

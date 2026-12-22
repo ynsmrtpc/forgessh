@@ -36,12 +36,12 @@ function formatVoltage(voltage?: number | null): string {
 }
 
 function formatBatteryStatus(status?: string | null): string {
-  if (!status) return "BİLİNMİYOR";
+  if (!status) return "Bilinmiyor";
   const upper = status.toUpperCase();
-  if (upper === "CHARGING") return "ŞARJ OLUYOR";
-  if (upper === "DISCHARGING") return "DEŞARJ";
-  if (upper === "FULL") return "DOLU";
-  if (upper === "NOT_CHARGING") return "ŞARJ OLMUYOR";
+  if (upper === "CHARGING") return "Şarj oluyor";
+  if (upper === "DISCHARGING") return "Deşarj";
+  if (upper === "FULL") return "Dolu";
+  if (upper === "NOT_CHARGING") return "Şarj olmuyor";
   return upper;
 }
 
@@ -166,7 +166,7 @@ export function TermuxDevicePanel({ serverId, serverName }: TermuxDevicePanelPro
         title={
           <span className="inline-flex items-center gap-2">
             <SmartphoneIcon size={14} className="text-accent" />
-            <span>TERMUX CİHAZ, BATARYA & WAKE-LOCK</span>
+            <span>Termux cihaz, batarya & wake-lock</span>
           </span>
         }
         right={
@@ -174,7 +174,7 @@ export function TermuxDevicePanel({ serverId, serverName }: TermuxDevicePanelPro
             {status?.panelDetected && (
               <Tag variant="ok">
                 <Led variant="ok" />
-                <span>TERMUX-PANEL (:8090)</span>
+                <span>termux-panel (:8090)</span>
               </Tag>
             )}
             <Button
@@ -243,11 +243,11 @@ export function TermuxDevicePanel({ serverId, serverName }: TermuxDevicePanelPro
           {/* Cihaz Kimliği */}
           <div className="flex flex-col gap-2 rounded-[2px] border border-hairline bg-surface p-3">
             <div className="flex items-center justify-between gap-2 border-b border-hairline pb-1.5">
-              <span className="inline-flex items-center gap-1.5 font-display text-[10.5px] font-bold uppercase tracking-[0.08em] text-ink-secondary">
+              <span className="inline-flex items-center gap-1.5 font-sans text-[11.5px] font-semibold text-ink-secondary">
                 <SmartphoneIcon size={13} />
-                <span>CİHAZ BİLGİSİ</span>
+                <span>Cihaz bilgisi</span>
               </span>
-              <Tag variant="accent">ANDROID</Tag>
+              <Tag variant="accent">Android</Tag>
             </div>
             <div className="flex flex-col gap-1.5 font-mono text-[11.5px]">
               <div className="flex justify-between gap-2">
@@ -283,9 +283,9 @@ export function TermuxDevicePanel({ serverId, serverName }: TermuxDevicePanelPro
           {/* Batarya */}
           <div className="flex flex-col gap-2 rounded-[2px] border border-hairline bg-surface p-3">
             <div className="flex items-center justify-between gap-2 border-b border-hairline pb-1.5">
-              <span className="inline-flex items-center gap-1.5 font-display text-[10.5px] font-bold uppercase tracking-[0.08em] text-ink-secondary">
+              <span className="inline-flex items-center gap-1.5 font-sans text-[11.5px] font-semibold text-ink-secondary">
                 <BatteryIcon size={13} />
-                <span>BATARYA</span>
+                <span>Batarya</span>
               </span>
               <Tag
                 variant={
@@ -296,7 +296,7 @@ export function TermuxDevicePanel({ serverId, serverName }: TermuxDevicePanelPro
                       : "default"
                 }
               >
-                {battery ? formatBatteryStatus(battery.status) : "VERİ YOK"}
+                {battery ? formatBatteryStatus(battery.status) : "Veri yok"}
               </Tag>
             </div>
 
@@ -339,12 +339,12 @@ export function TermuxDevicePanel({ serverId, serverName }: TermuxDevicePanelPro
           {/* Wi-Fi */}
           <div className="flex flex-col gap-2 rounded-[2px] border border-hairline bg-surface p-3">
             <div className="flex items-center justify-between gap-2 border-b border-hairline pb-1.5">
-              <span className="inline-flex items-center gap-1.5 font-display text-[10.5px] font-bold uppercase tracking-[0.08em] text-ink-secondary">
+              <span className="inline-flex items-center gap-1.5 font-sans text-[11.5px] font-semibold text-ink-secondary">
                 <WifiIcon size={13} />
-                <span>WI-FI & AĞ</span>
+                <span>Wi-Fi & ağ</span>
               </span>
               <Tag variant={wifi?.ip ? "ok" : "default"}>
-                {wifi?.ip ? "BAĞLI" : "VERİ YOK"}
+                {wifi?.ip ? "Bağlı" : "Veri yok"}
               </Tag>
             </div>
 
@@ -401,12 +401,12 @@ export function TermuxDevicePanel({ serverId, serverName }: TermuxDevicePanelPro
             <Tag variant={status?.termuxServicesAvailable ? "ok" : "warn"}>
               <Led variant={status?.termuxServicesAvailable ? "ok" : "warn"} />
               <span>
-                runit: {status?.termuxServicesAvailable ? "HAZIR" : "YOK"}
+                runit: {status?.termuxServicesAvailable ? "Hazır" : "Yok"}
               </span>
             </Tag>
             <Tag variant={status?.storageLinked ? "ok" : "default"}>
               <span>
-                ~/storage: {status?.storageLinked ? "BAĞLI" : "BAĞLI DEĞİL"}
+                ~/storage: {status?.storageLinked ? "Bağlı" : "Bağlı değil"}
               </span>
             </Tag>
             <Tag
@@ -422,10 +422,10 @@ export function TermuxDevicePanel({ serverId, serverName }: TermuxDevicePanelPro
               <span>
                 Wake-Lock:{" "}
                 {status?.wakeLockLikelyActive === true
-                  ? "AKTİF (TAHMİN)"
+                  ? "Aktif (tahmin)"
                   : status?.wakeLockLikelyActive === false
-                    ? "KAPALI"
-                    : "BİLİNMİYOR"}
+                    ? "Kapalı"
+                    : "Bilinmiyor"}
               </span>
             </Tag>
             {status?.panelDetected && (

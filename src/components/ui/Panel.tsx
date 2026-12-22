@@ -28,12 +28,12 @@ export function PanelHeader({
 }: PanelHeaderProps) {
   return (
     <div
-      className={`flex items-center justify-between gap-[10px] border-b border-hairline bg-surface px-[14px] py-[11px] ${className}`.trim()}
+      className={`flex items-center justify-between gap-[10px] border-b border-hairline px-[14px] py-[10px] ${className}`.trim()}
       {...props}
     >
       <div className="flex min-w-0 items-center gap-2">
         {title !== undefined && (
-          <span className="font-display text-[11.5px] font-bold uppercase tracking-[0.08em] text-ink">
+          <span className="font-display text-[13px] font-semibold text-ink">
             {title}
           </span>
         )}

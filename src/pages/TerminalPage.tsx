@@ -1,3 +1,4 @@
+import { PageHeader } from "../components/layout/PageHeader";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
@@ -872,39 +873,27 @@ export function TerminalPage() {
 
   const statusLabel =
     connectionStatus === "connected"
-      ? "PTY BAĞLI"
+      ? "PTY bağlı"
       : connectionStatus === "connecting"
-        ? "BAĞLANIYOR"
+        ? "Bağlanıyor"
         : connectionStatus === "error"
-          ? "BAĞLANTI HATASI"
-          : "BAĞLI DEĞİL";
+          ? "Bağlantı hatası"
+          : "Bağlı değil";
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-hairline pb-3">
-        <div>
-          <div className="font-mono text-[10.5px] uppercase tracking-[0.1em] text-ink-muted">
-            05 / CANLI TERMİNAL & HATA DOKTORU
-          </div>
-          <h1 className="mt-0.5 font-display text-[20px] font-bold tracking-[-0.01em] text-ink">
-            SSH PTY Akışı & Tanılama
-          </h1>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+      <PageHeader pageId="terminal">
           <Tag variant={statusTagVariant}>{statusLabel}</Tag>
-          <Tag variant="default">
-            {tauriMode ? "TAURI PTY" : "WEB KABUK SİMÜLATÖRÜ"}
-          </Tag>
+          {!tauriMode && <Tag variant="default">Web kabuk simülatörü</Tag>}
           <Button
             size="sm"
-            variant={doctorOpen ? "default" : "primary"}
+            variant="default"
             onClick={() => setDoctorOpen((prev) => !prev)}
           >
             <ShieldIcon size={13} />
             {doctorOpen ? "Hata Doktorunu Gizle" : "Hata Doktorunu Aç"}
           </Button>
-        </div>
-      </div>
+      </PageHeader>
 
       {connectionError ? (
         <AlertStrip variant="conflict">
@@ -924,7 +913,7 @@ export function TerminalPage() {
             title={
               <span className="inline-flex items-center gap-2">
                 <TerminalIcon size={14} className="text-ink-secondary" />
-                <span>CANLI PTY OTURUMU</span>
+                <span>Oturum</span>
               </span>
             }
             right={
@@ -973,7 +962,7 @@ export function TerminalPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="mr-1 font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted">
+              <span className="mr-1 font-sans text-[11.5px] text-ink-muted">
                 Hızlı Teşhis:
               </span>
               {quickCommands.map((item) => (
@@ -1015,16 +1004,20 @@ export function TerminalPage() {
               title={
                 <span className="inline-flex items-center gap-2">
                   <ShieldIcon size={14} className="text-accent" />
-                  <span>HATA DOKTORU</span>
+                  <span>Hata doktoru</span>
                 </span>
               }
-              right={<Tag variant="accent">SALT-ONAYLI</Tag>}
+              right={
+                <span className="text-[12px] text-ink-secondary">
+                  Komutlar onayınız olmadan çalışmaz
+                </span>
+              }
             />
             <PanelBody className="flex flex-col gap-3">
               {/* Sağlayıcı Seçimi */}
               <div className="flex flex-col gap-2">
                 <label className="flex flex-col gap-1">
-                  <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted">
+                  <span className="font-sans text-[11.5px] text-ink-muted">
                     Tanılama Sağlayıcısı
                   </span>
                   <select
@@ -1045,7 +1038,7 @@ export function TerminalPage() {
                 {activePreset.requiresRemoteFields ? (
                   <div className="grid grid-cols-1 gap-2">
                     <label className="flex flex-col gap-1">
-                      <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted">
+                      <span className="font-sans text-[11.5px] text-ink-muted">
                         Endpoint
                       </span>
                       <input
@@ -1058,7 +1051,7 @@ export function TerminalPage() {
                     </label>
                     <div className="grid grid-cols-2 gap-2">
                       <label className="flex flex-col gap-1">
-                        <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted">
+                        <span className="font-sans text-[11.5px] text-ink-muted">
                           Model
                         </span>
                         <input
@@ -1070,7 +1063,7 @@ export function TerminalPage() {
                         />
                       </label>
                       <label className="flex flex-col gap-1">
-                        <span className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted">
+                        <span className="inline-flex items-center gap-1 font-sans text-[11.5px] text-ink-muted">
                           <LockIcon size={10} />
                           <span>API Anahtarı (Ops.)</span>
                         </span>
@@ -1095,7 +1088,7 @@ export function TerminalPage() {
               {/* Son 50 Satır Düzenlenebilir Önizleme */}
               <div className="flex flex-col gap-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted">
+                  <span className="font-sans text-[11.5px] text-ink-muted">
                     Son 50 Satır Günlük (Düzenlenebilir)
                   </span>
                   <button
@@ -1152,14 +1145,14 @@ export function TerminalPage() {
                   </AlertStrip>
 
                   <div className="rounded-[2px] border border-hairline bg-surface p-2.5">
-                    <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted">
+                    <div className="font-sans text-[11.5px] text-ink-muted">
                       Özet
                     </div>
                     <div className="mt-1 text-[12px] font-medium text-ink">
                       {diagnosis.summary}
                     </div>
 
-                    <div className="mt-2.5 font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted">
+                    <div className="mt-2.5 font-sans text-[11.5px] text-ink-muted">
                       Kök Neden
                     </div>
                     <div className="mt-1 text-[11.5px] leading-relaxed text-ink-secondary">
@@ -1168,7 +1161,7 @@ export function TerminalPage() {
 
                     {diagnosis.suggestedCommand ? (
                       <>
-                        <div className="mt-2.5 font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted">
+                        <div className="mt-2.5 font-sans text-[11.5px] text-ink-muted">
                           Önerilen Komut
                         </div>
                         <pre className="mt-1 overflow-x-auto rounded-[2px] border border-term-border bg-term-bg px-2.5 py-2 font-mono text-[11.5px] text-term-ok">

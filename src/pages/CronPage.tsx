@@ -1,3 +1,4 @@
+import { PageHeader } from "../components/layout/PageHeader";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertIcon,
@@ -21,7 +22,7 @@ import {
   ipcCronSave,
   ipcCronToggle,
 } from "../lib/ipc";
-import { getVisibleNavItems, isTermuxServer } from "../lib/platform";
+import { isTermuxServer } from "../lib/platform";
 import type { CronJob, CronJobInput, CronOverview } from "../lib/types";
 import { useAppStore } from "../store/useAppStore";
 
@@ -203,8 +204,6 @@ export function CronPage() {
   );
   const activeInventory = activeServer ? inventories[activeServer.id] : undefined;
   const isTermux = isTermuxServer(activeServer, activeInventory);
-  const cronIndex =
-    getVisibleNavItems(isTermux).find((item) => item.id === "cron")?.index ?? "09";
 
   const [overview, setOverview] = useState<CronOverview | null>(null);
   const [loading, setLoading] = useState(false);
@@ -367,12 +366,12 @@ export function CronPage() {
     return (
       <div className="mx-auto max-w-[920px] space-y-4">
         <Panel>
-          <PanelHeader title={`${cronIndex} / CRON GÖREVLERİ & ZAMANLAYICI`} />
+          <PanelHeader title="Cron görevleri" />
           <PanelBody>
             <div className="flex flex-col items-start gap-4 py-4">
               <div className="flex items-center gap-2.5 text-ink">
                 <ServerIcon size={18} className="text-accent" />
-                <span className="font-display text-[15px] font-bold uppercase tracking-[0.04em]">
+                <span className="font-sans text-[15px] font-semibold">
                   Seçili Sunucu Bulunamadı
                 </span>
               </div>
@@ -403,28 +402,16 @@ export function CronPage() {
   return (
     <div className="space-y-4">
       {/* Üst Başlık ve Eylem Çubuğu */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <div className="font-mono text-[10.5px] uppercase tracking-[0.1em] text-ink-muted">
-            {cronIndex} / ZAMANLANMIŞ GÖREV YÖNETİMİ
-          </div>
-          <div className="mt-0.5 flex flex-wrap items-center gap-2.5">
-            <h1 className="font-display text-[20px] font-bold tracking-[-0.01em] text-ink">
-              Cron Görevleri & Zamanlayıcı
-            </h1>
-            {isTermux && <Tag variant="accent">TERMUX</Tag>}
-            {activeServer && (
-              <Tag variant="default">
-                <Led variant={activeServer.connected ? "ok" : "warn"} />
-                <span className="tabular-mono">
-                  {activeServer.username}@{activeServer.host}
-                </span>
-              </Tag>
-            )}
-          </div>
-        </div>
-
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
+      <PageHeader
+        pageId="cron"
+        meta={
+          overview ? (
+            <span>
+              {activeCount} aktif, {pausedCount} duraklatılmış görev
+            </span>
+          ) : undefined
+        }
+      >
           <Button
             variant="default"
             onClick={() => void loadCronOverview(activeServerId)}
@@ -440,8 +427,7 @@ export function CronPage() {
             <PlusIcon size={14} />
             Yeni Cron Görevi
           </Button>
-        </div>
-      </div>
+      </PageHeader>
 
       {/* Termux cronie bilgilendirmesi */}
       {isTermux && (
@@ -475,79 +461,14 @@ export function CronPage() {
         </AlertStrip>
       )}
 
-      {/* 4'lü Endüstriyel Metrik Izgarası */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Panel className="min-w-0 overflow-hidden">
-          <PanelBody className="flex flex-col gap-1.5">
-            <span className="truncate font-display text-[10.5px] font-bold uppercase tracking-[0.08em] text-ink-muted">
-              Toplam Kullanıcı Görevi
-            </span>
-            <span className="tabular-mono text-[24px] font-bold leading-none text-ink">
-              {userJobs.length}
-            </span>
-            <span className="truncate font-mono text-[11px] text-ink-secondary">
-              crontab -l
-            </span>
-          </PanelBody>
-        </Panel>
-
-        <Panel className="min-w-0 overflow-hidden">
-          <PanelBody className="flex flex-col gap-1.5">
-            <div className="flex items-center gap-1.5">
-              <Led variant="ok" />
-              <span className="truncate font-display text-[10.5px] font-bold uppercase tracking-[0.08em] text-ink-muted">
-                Aktif
-              </span>
-            </div>
-            <span className="tabular-mono text-[24px] font-bold leading-none text-status-ok">
-              {activeCount}
-            </span>
-            <span className="truncate font-mono text-[11px] text-ink-secondary">
-              Zamanlamada çalışıyor
-            </span>
-          </PanelBody>
-        </Panel>
-
-        <Panel className="min-w-0 overflow-hidden">
-          <PanelBody className="flex flex-col gap-1.5">
-            <div className="flex items-center gap-1.5">
-              <Led variant="warn" />
-              <span className="truncate font-display text-[10.5px] font-bold uppercase tracking-[0.08em] text-ink-muted">
-                Duraklatılmış
-              </span>
-            </div>
-            <span className="tabular-mono text-[24px] font-bold leading-none text-status-warn">
-              {pausedCount}
-            </span>
-            <span className="truncate font-mono text-[11px] text-ink-secondary">
-              Yorum satırı (#) ile pasif
-            </span>
-          </PanelBody>
-        </Panel>
-
-        <Panel className="min-w-0 overflow-hidden">
-          <PanelBody className="flex flex-col gap-1.5">
-            <span className="truncate font-display text-[10.5px] font-bold uppercase tracking-[0.08em] text-ink-muted">
-              Sistem Cron (/etc/cron.d)
-            </span>
-            <span className="tabular-mono text-[24px] font-bold leading-none text-ink">
-              {systemJobs.length}
-            </span>
-            <span className="truncate font-mono text-[11px] text-ink-secondary">
-              Salt-okunur denetim
-            </span>
-          </PanelBody>
-        </Panel>
-      </div>
-
       {/* Yeni / Düzenle Cron Görevi Paneli */}
       {formOpen && (
-        <Panel className="border-hard">
+        <Panel>
           <PanelHeader
             title={
               editingLineIndex !== null
-                ? `CRON GÖREVİNİ DÜZENLE · SATIR #${editingLineIndex + 1}`
-                : "YENİ CRON GÖREVİ OLUŞTUR"
+                ? `Cron görevini düzenle · satır #${editingLineIndex + 1}`
+                : "Yeni cron görevi oluştur"
             }
             right={
               <Button size="sm" onClick={closeForm} disabled={saving}>
@@ -559,7 +480,7 @@ export function CronPage() {
             <form onSubmit={handleSave} className="space-y-4">
               {/* Hızlı Zamanlama Şablonları */}
               <div className="space-y-1.5">
-                <span className="block font-display text-[10.5px] font-bold uppercase tracking-[0.08em] text-ink-muted">
+                <span className="block font-sans text-[11.5px] font-semibold text-ink-muted">
                   Hızlı Zamanlama Şablonları
                 </span>
                 <div className="flex flex-wrap gap-1.5">
@@ -587,7 +508,7 @@ export function CronPage() {
                 <div className="space-y-1.5">
                   <label
                     htmlFor="cron-schedule-input"
-                    className="block font-display text-[10.5px] font-bold uppercase tracking-[0.08em] text-ink-muted"
+                    className="block font-sans text-[11.5px] font-semibold text-ink-muted"
                   >
                     Zamanlama (Cron İfadesi)
                   </label>
@@ -602,7 +523,7 @@ export function CronPage() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <span className="block font-display text-[10.5px] font-bold uppercase tracking-[0.08em] text-ink-muted">
+                  <span className="block font-sans text-[11.5px] font-semibold text-ink-muted">
                     Türkçe Zamanlama Önizlemesi
                   </span>
                   <div className="flex min-h-[38px] items-center gap-2 rounded-[2px] border border-hairline bg-surface px-3 py-2">
@@ -622,7 +543,7 @@ export function CronPage() {
               <div className="space-y-1.5">
                 <label
                   htmlFor="cron-command-input"
-                  className="block font-display text-[10.5px] font-bold uppercase tracking-[0.08em] text-ink-muted"
+                  className="block font-sans text-[11.5px] font-semibold text-ink-muted"
                 >
                   Çalıştırılacak Komut
                 </label>
@@ -641,7 +562,7 @@ export function CronPage() {
                 <div className="space-y-1.5 lg:col-span-2">
                   <label
                     htmlFor="cron-comment-input"
-                    className="block font-display text-[10.5px] font-bold uppercase tracking-[0.08em] text-ink-muted"
+                    className="block font-sans text-[11.5px] font-semibold text-ink-muted"
                   >
                     Açıklama / Not (Opsiyonel)
                   </label>
@@ -670,7 +591,7 @@ export function CronPage() {
 
               {/* Canlı Crontab Satırı Önizlemesi */}
               <div className="space-y-1.5">
-                <span className="block font-display text-[10.5px] font-bold uppercase tracking-[0.08em] text-ink-muted">
+                <span className="block font-sans text-[11.5px] font-semibold text-ink-muted">
                   Canlı Crontab Satırı Önizlemesi
                 </span>
                 <div className="overflow-x-auto rounded-[2px] border border-term-border bg-term-bg px-3 py-2.5 font-mono text-[12px] leading-relaxed text-term-ink">
@@ -708,10 +629,10 @@ export function CronPage() {
           <button
             type="button"
             onClick={() => setActiveTab("user")}
-            className={`cursor-pointer rounded-t-[2px] border border-b-0 px-3.5 py-2 font-display text-[11.5px] font-bold uppercase tracking-[0.06em] transition-colors ${
+            className={`cursor-pointer -mb-px border-b-2 px-3 py-2 font-sans text-[11.5px] font-semibold transition-colors ${
               activeTab === "user"
-                ? "border-hard bg-card text-accent"
-                : "border-transparent bg-transparent text-ink-secondary hover:text-ink"
+                ? "border-b-accent text-ink"
+                : "border-b-transparent text-ink-secondary hover:text-ink"
             }`}
           >
             Kullanıcı Crontab{" "}
@@ -722,10 +643,10 @@ export function CronPage() {
             <button
               type="button"
               onClick={() => setActiveTab("system")}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-t-[2px] border border-b-0 px-3.5 py-2 font-display text-[11.5px] font-bold uppercase tracking-[0.06em] transition-colors ${
+              className={`inline-flex cursor-pointer items-center gap-1.5 -mb-px border-b-2 px-3 py-2 font-sans text-[11.5px] font-semibold transition-colors ${
                 activeTab === "system"
-                  ? "border-hard bg-card text-accent"
-                  : "border-transparent bg-transparent text-ink-secondary hover:text-ink"
+                  ? "border-b-accent text-ink"
+                  : "border-b-transparent text-ink-secondary hover:text-ink"
               }`}
             >
               <LockIcon size={12} />
@@ -746,12 +667,7 @@ export function CronPage() {
       {activeTab === "user" && (
         <Panel>
           <PanelHeader
-            title="KULLANICI CRONTAB GÖREVLERİ"
-            right={
-              <Tag variant="default">
-                <span className="tabular-mono">{userJobs.length} kayıt</span>
-              </Tag>
-            }
+            title="Kullanıcı crontab görevleri"
           />
           {loading && !overview ? (
             <PanelBody>
@@ -775,7 +691,7 @@ export function CronPage() {
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left">
                 <thead>
-                  <tr className="border-b border-hairline bg-surface font-display text-[10.5px] font-bold uppercase tracking-[0.08em] text-ink-muted">
+                  <tr className="border-b border-hairline font-sans text-[11.5px] font-semibold text-ink-muted">
                     <th className="px-3.5 py-2.5">Durum</th>
                     <th className="px-3.5 py-2.5">Zamanlama</th>
                     <th className="px-3.5 py-2.5">Komut</th>
@@ -846,6 +762,7 @@ export function CronPage() {
                           <div className="inline-flex items-center justify-end gap-1.5">
                             <Button
                               size="sm"
+                              variant="quiet"
                               disabled={isBusy}
                               onClick={() => void handleToggle(job)}
                             >
@@ -854,6 +771,7 @@ export function CronPage() {
 
                             <Button
                               size="sm"
+                              variant="quiet"
                               disabled={isBusy}
                               onClick={() => openEditForm(job)}
                             >
@@ -872,6 +790,7 @@ export function CronPage() {
                                 </Button>
                                 <Button
                                   size="sm"
+                                  variant="quiet"
                                   disabled={isBusy}
                                   onClick={() => setConfirmDeleteLine(null)}
                                 >
@@ -881,6 +800,7 @@ export function CronPage() {
                             ) : (
                               <Button
                                 size="sm"
+                                variant="quiet"
                                 disabled={isBusy}
                                 onClick={() => setConfirmDeleteLine(job.lineIndex)}
                               >
@@ -912,7 +832,7 @@ export function CronPage() {
 
           <Panel>
             <PanelHeader
-              title="SİSTEM ZAMANLAYICILARI (/etc/cron.d & /etc/crontab)"
+              title="Sistem zamanlayıcıları (/etc/cron.d & /etc/crontab)"
               right={
                 <Tag variant="protected">
                   <LockIcon size={11} />
@@ -930,7 +850,7 @@ export function CronPage() {
               <div className="overflow-x-auto">
                 <table className="w-full border-collapse text-left">
                   <thead>
-                    <tr className="border-b border-hairline bg-surface font-display text-[10.5px] font-bold uppercase tracking-[0.08em] text-ink-muted">
+                    <tr className="border-b border-hairline font-sans text-[11.5px] font-semibold text-ink-muted">
                       <th className="px-3.5 py-2.5">Dosya</th>
                       <th className="px-3.5 py-2.5">Zamanlama</th>
                       <th className="px-3.5 py-2.5">Komut</th>

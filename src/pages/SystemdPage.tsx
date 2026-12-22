@@ -1,3 +1,4 @@
+import { PageHeader } from "../components/layout/PageHeader";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { TermuxServicesPage } from "../components/termux/TermuxServicesPage";
 import {
@@ -15,7 +16,7 @@ import {
   TerminalIcon,
 } from "../components/ui";
 import { ipcSystemdAction, ipcSystemdList, ipcSystemdLogs } from "../lib/ipc";
-import { getVisibleNavItems, isTermuxServer } from "../lib/platform";
+import { isTermuxServer } from "../lib/platform";
 import type { SystemdAction, SystemdOverview, SystemdService } from "../lib/types";
 import { useAppStore } from "../store/useAppStore";
 
@@ -33,18 +34,12 @@ function getLedVariant(activeState: string): "ok" | "err" | "warn" {
   return "warn";
 }
 
-function getStatusTagVariant(activeState: string): "ok" | "err" | "warn" {
-  if (activeState === "active") return "ok";
-  if (activeState === "failed") return "err";
-  return "warn";
-}
-
 export function SystemdPage() {
   const activeServerId = useAppStore((s) => s.activeServerId);
   const servers = useAppStore((s) => s.servers);
   const inventories = useAppStore((s) => s.inventories);
   const activeServer =
-    servers.find((s) => s.id === activeServerId) ?? servers[0];
+    servers.find((srv) => srv.id === activeServerId) ?? servers[0];
   const activeInventory = activeServer ? inventories[activeServer.id] : undefined;
   const isTermux = isTermuxServer(activeServer, activeInventory);
 
@@ -57,13 +52,8 @@ export function SystemdPage() {
 
 function LinuxSystemdPage() {
   const activeServerId = useAppStore((s) => s.activeServerId);
-  const servers = useAppStore((s) => s.servers);
   const setActivePage = useAppStore((s) => s.setActivePage);
   const appendTerminalLog = useAppStore((s) => s.appendTerminalLog);
-
-  const activeServer = servers.find((s) => s.id === activeServerId);
-  const systemdIndex =
-    getVisibleNavItems(false).find((item) => item.id === "systemd")?.index ?? "10";
 
   const [overview, setOverview] = useState<SystemdOverview | null>(null);
   const [loading, setLoading] = useState(false);
@@ -243,8 +233,8 @@ function LinuxSystemdPage() {
       <div className="space-y-4">
         <Panel>
           <PanelHeader
-            title={`${systemdIndex} / SYSTEMD SERVİS & JOURNALD LOG YÖNETİCİSİ`}
-            right={<Tag variant="warn">SUNUCU SEÇİLİ DEĞİL</Tag>}
+            title="Systemd servisleri"
+            right={<Tag variant="warn">Sunucu seçili değil</Tag>}
           />
           <PanelBody className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
             <div className="flex items-start gap-3">
@@ -252,7 +242,7 @@ function LinuxSystemdPage() {
                 <ServerIcon size={18} />
               </div>
               <div className="space-y-1">
-                <p className="font-display text-[13px] font-bold uppercase tracking-[0.04em] text-ink">
+                <p className="font-sans text-[13px] font-semibold text-ink">
                   Aktif Sunucu Bağlantısı Gerekli
                 </p>
                 <p className="text-[12.5px] text-ink-secondary">
@@ -279,28 +269,17 @@ function LinuxSystemdPage() {
   return (
     <div className="space-y-4">
       {/* Üst Başlık & Yenile Aksiyonu */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0 space-y-0.5">
-          <div className="font-mono text-[10.5px] uppercase tracking-[0.1em] text-ink-muted">
-            {systemdIndex} / SYSTEMD &amp; JOURNALD
-          </div>
-          <div className="flex items-center gap-2">
-            <h2 className="font-display text-[15px] font-bold uppercase tracking-[0.05em] text-ink">
-              Systemd Servis Denetimi
-            </h2>
-            {activeServer && (
-              <Tag variant="default" className="tabular-mono">
-                {activeServer.name} ({activeServer.host})
-              </Tag>
-            )}
-          </div>
-          <p className="font-mono text-[11px] text-ink-secondary tabular-nums">
-            {overview?.fetchedAtIso
-              ? `SON TARAMA: ${new Date(overview.fetchedAtIso).toLocaleString("tr-TR")}`
-              : "SERVİS DURUMU VE JOURNALD KAYITLARI"}
-          </p>
-        </div>
-
+      <PageHeader
+        pageId="systemd"
+        meta={
+          overview?.fetchedAtIso ? (
+            <span>
+              Son tarama:{" "}
+              {new Date(overview.fetchedAtIso).toLocaleTimeString("tr-TR")}
+            </span>
+          ) : undefined
+        }
+      >
         <Button
           variant="default"
           size="md"
@@ -310,70 +289,7 @@ function LinuxSystemdPage() {
           <RefreshIcon size={14} className={loading ? "animate-spin" : ""} />
           <span>{loading ? "Yenileniyor..." : "Yenile"}</span>
         </Button>
-      </div>
-
-      {/* 4'lü Endüstriyel Metrik Izgarası */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="min-w-0 overflow-hidden rounded-[2px] border border-hairline bg-card p-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="truncate font-display text-[10.5px] font-bold uppercase tracking-[0.08em] text-ink-secondary">
-              Toplam Servis
-            </span>
-            <Led variant="accent" />
-          </div>
-          <div className="mt-2 font-mono text-[22px] font-bold leading-none text-ink tabular-nums">
-            {counts.total}
-          </div>
-          <div className="mt-1.5 truncate font-mono text-[10.5px] text-ink-secondary">
-            UNIT / SYSTEMCTL
-          </div>
-        </div>
-
-        <div className="min-w-0 overflow-hidden rounded-[2px] border border-hairline bg-card p-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="truncate font-display text-[10.5px] font-bold uppercase tracking-[0.08em] text-ink-secondary">
-              Çalışan
-            </span>
-            <Led variant="ok" />
-          </div>
-          <div className="mt-2 font-mono text-[22px] font-bold leading-none text-status-ok tabular-nums">
-            {counts.active}
-          </div>
-          <div className="mt-1.5 truncate font-mono text-[10.5px] text-ink-secondary">
-            ACTIVE STATE
-          </div>
-        </div>
-
-        <div className="min-w-0 overflow-hidden rounded-[2px] border border-hairline bg-card p-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="truncate font-display text-[10.5px] font-bold uppercase tracking-[0.08em] text-ink-secondary">
-              Hatalı
-            </span>
-            <Led variant="err" />
-          </div>
-          <div className="mt-2 font-mono text-[22px] font-bold leading-none text-status-err tabular-nums">
-            {counts.failed}
-          </div>
-          <div className="mt-1.5 truncate font-mono text-[10.5px] text-ink-secondary">
-            FAILED STATE
-          </div>
-        </div>
-
-        <div className="min-w-0 overflow-hidden rounded-[2px] border border-hairline bg-card p-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="truncate font-display text-[10.5px] font-bold uppercase tracking-[0.08em] text-ink-secondary">
-              Durdurulmuş
-            </span>
-            <Led variant="warn" />
-          </div>
-          <div className="mt-2 font-mono text-[22px] font-bold leading-none text-status-warn tabular-nums">
-            {counts.stopped}
-          </div>
-          <div className="mt-1.5 truncate font-mono text-[10.5px] text-ink-secondary">
-            INACTIVE / DİĞER
-          </div>
-        </div>
-      </div>
+      </PageHeader>
 
       {/* Hatalı Servis Uyarı Şeridi */}
       {counts.failed > 0 && (
@@ -430,10 +346,10 @@ function LinuxSystemdPage() {
       {/* Servis Tablosu Paneli */}
       <Panel>
         <PanelHeader
-          title="SERVİS ENVANTERİ"
+          title="Servis envanteri"
           right={
             <Tag variant="default" className="tabular-mono">
-              {filteredServices.length} / {counts.total} BİRİM
+              {filteredServices.length} / {counts.total} birim
             </Tag>
           }
         />
@@ -465,12 +381,12 @@ function LinuxSystemdPage() {
                 <Button
                   key={item.id}
                   size="sm"
-                  variant={selected ? "hard" : "default"}
+                  variant={selected ? "hard" : "quiet"}
                   onClick={() => setStatusFilter(item.id)}
                 >
                   <span>{item.label}</span>
                   <span className="font-mono text-[10.5px] opacity-80 tabular-nums">
-                    [{item.count}]
+                    {item.count}
                   </span>
                 </Button>
               );
@@ -482,8 +398,7 @@ function LinuxSystemdPage() {
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left">
             <thead>
-              <tr className="border-b border-hairline bg-surface font-display text-[10.5px] font-bold uppercase tracking-[0.08em] text-ink-secondary">
-                <th className="w-10 px-3 py-2.5 text-center">LED</th>
+              <tr className="border-b border-hairline font-sans text-[11.5px] font-semibold text-ink-secondary">
                 <th className="px-3 py-2.5">Servis Adı</th>
                 <th className="px-3 py-2.5">Durum</th>
                 <th className="px-3 py-2.5">Açıklama</th>
@@ -494,7 +409,7 @@ function LinuxSystemdPage() {
               {loading && services.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={5}
+                    colSpan={4}
                     className="px-4 py-8 text-center font-mono text-[12px] text-ink-secondary"
                   >
                     Systemd birimleri sorgulanıyor...
@@ -503,7 +418,7 @@ function LinuxSystemdPage() {
               ) : filteredServices.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={5}
+                    colSpan={4}
                     className="px-4 py-8 text-center font-mono text-[12px] text-ink-secondary"
                   >
                     Filtre kriterlerine uyan systemd servisi bulunamadı.
@@ -523,19 +438,14 @@ function LinuxSystemdPage() {
                         isSelectedForLogs ? "bg-surface" : ""
                       }`}
                     >
-                      <td className="px-3 py-2.5 text-center">
-                        <Led variant={getLedVariant(svc.activeState)} />
-                      </td>
                       <td className="px-3 py-2.5 font-mono text-[12px] font-semibold text-ink tabular-mono">
                         {svc.unit}
                       </td>
                       <td className="px-3 py-2.5">
-                        <Tag
-                          variant={getStatusTagVariant(svc.activeState)}
-                          className="tabular-mono"
-                        >
+                        <span className="inline-flex items-center gap-2 whitespace-nowrap font-mono text-[12px] text-ink-secondary">
+                          <Led variant={getLedVariant(svc.activeState)} />
                           {svc.activeState}/{svc.subState}
-                        </Tag>
+                        </span>
                       </td>
                       <td className="max-w-md px-3 py-2.5 text-[12px] text-ink-secondary">
                         <span className="line-clamp-2">
@@ -543,10 +453,11 @@ function LinuxSystemdPage() {
                         </span>
                       </td>
                       <td className="px-3 py-2.5">
-                        <div className="flex flex-wrap items-center justify-end gap-1.5">
+                        <div className="flex flex-wrap items-center justify-end gap-0.5 xl:flex-nowrap">
                           {isRunning ? (
                             <Button
                               size="sm"
+                              variant="quiet"
                               disabled={busyKey !== null}
                               onClick={() => void handleAction(svc.unit, "stop")}
                             >
@@ -557,7 +468,7 @@ function LinuxSystemdPage() {
                           ) : (
                             <Button
                               size="sm"
-                              variant="primary"
+                              variant="default"
                               disabled={busyKey !== null}
                               onClick={() =>
                                 void handleAction(svc.unit, "start")
@@ -571,6 +482,7 @@ function LinuxSystemdPage() {
 
                           <Button
                             size="sm"
+                            variant="quiet"
                             disabled={busyKey !== null}
                             onClick={() =>
                               void handleAction(svc.unit, "restart")
@@ -583,6 +495,7 @@ function LinuxSystemdPage() {
 
                           <Button
                             size="sm"
+                            variant="quiet"
                             disabled={busyKey !== null}
                             onClick={() =>
                               void handleAction(svc.unit, "reload")
@@ -595,7 +508,7 @@ function LinuxSystemdPage() {
 
                           <Button
                             size="sm"
-                            variant={isSelectedForLogs ? "hard" : "default"}
+                            variant={isSelectedForLogs ? "hard" : "quiet"}
                             disabled={isUnitBusy}
                             onClick={() => void fetchLogs(svc.unit)}
                           >
@@ -614,12 +527,12 @@ function LinuxSystemdPage() {
 
       {/* Journald Log Kuyusu */}
       {logUnit && (
-        <Panel className="border-hard">
+        <Panel>
           <PanelHeader
             title={
               <span className="flex items-center gap-2">
                 <TerminalIcon size={14} />
-                <span>JOURNALD LOG KUYUSU</span>
+                <span>Journald log kuyusu</span>
                 <Tag variant="accent" className="tabular-mono">
                   {logUnit}
                 </Tag>

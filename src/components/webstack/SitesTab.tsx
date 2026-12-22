@@ -251,12 +251,12 @@ export function SitesTab({
 
       <Panel>
         <PanelHeader
-          title="WEB SİTELERİ & REVERSE PROXY"
+          title="Web siteleri & reverse proxy"
           right={
             <div className="flex flex-wrap items-center gap-2">
-              {isReadOnly && <Tag variant="warn">SALT-OKUNUR</Tag>}
+              {isReadOnly && <Tag variant="warn">Salt-okunur</Tag>}
               <Tag variant="default" className="tabular-mono">
-                {sites.length} SİTE
+                {sites.length} site
               </Tag>
               {capabilities.canCreateSite && (
                 <Button
@@ -281,7 +281,7 @@ export function SitesTab({
               <div className="flex flex-col gap-1">
                 <label
                   htmlFor="ws-site-name"
-                  className="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-secondary"
+                  className="font-sans text-[11.5px] text-ink-secondary"
                 >
                   Site Adı
                 </label>
@@ -299,7 +299,7 @@ export function SitesTab({
                 <div className="flex flex-col gap-1">
                   <label
                     htmlFor="ws-site-domain"
-                    className="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-secondary"
+                    className="font-sans text-[11.5px] text-ink-secondary"
                   >
                     Alan Adı (Domain)
                   </label>
@@ -317,7 +317,7 @@ export function SitesTab({
               <div className="flex flex-col gap-1">
                 <label
                   htmlFor="ws-site-port"
-                  className="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-secondary"
+                  className="font-sans text-[11.5px] text-ink-secondary"
                 >
                   {isTermux ? "Port (Öneri: 8081+)" : "Port"}
                 </label>
@@ -333,7 +333,7 @@ export function SitesTab({
               </div>
 
               <div className="flex flex-col gap-1">
-                <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-secondary">
+                <span className="font-sans text-[11.5px] text-ink-secondary">
                   Site Tipi
                 </span>
                 <div className="grid grid-cols-3 gap-1">
@@ -361,7 +361,7 @@ export function SitesTab({
                 <div className="flex flex-col gap-1 lg:col-span-2">
                   <label
                     htmlFor="ws-proxy-target"
-                    className="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-secondary"
+                    className="font-sans text-[11.5px] text-ink-secondary"
                   >
                     Proxy Hedefi
                   </label>
@@ -378,7 +378,7 @@ export function SitesTab({
                 <div className="flex flex-col gap-1 lg:col-span-2">
                   <label
                     htmlFor="ws-root-path"
-                    className="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-secondary"
+                    className="font-sans text-[11.5px] text-ink-secondary"
                   >
                     Kök Dizin (opsiyonel)
                   </label>
@@ -403,7 +403,7 @@ export function SitesTab({
                 <div className="flex flex-col gap-1">
                   <label
                     htmlFor="ws-php-version"
-                    className="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-secondary"
+                    className="font-sans text-[11.5px] text-ink-secondary"
                   >
                     PHP Sürümü
                   </label>
@@ -453,15 +453,15 @@ export function SitesTab({
           ) : (
             <table className="w-full border-collapse text-left">
               <thead>
-                <tr className="border-b border-hairline bg-surface font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted">
-                  <th className="px-3.5 py-2 font-semibold">DURUM</th>
-                  <th className="px-3.5 py-2 font-semibold">SİTE / ALAN ADI</th>
-                  <th className="px-3.5 py-2 font-semibold">PORT</th>
+                <tr className="border-b border-hairline font-sans text-[11.5px] text-ink-muted">
+                  <th className="px-3.5 py-2 font-semibold">Durum</th>
+                  <th className="px-3.5 py-2 font-semibold">Site / Alan adı</th>
+                  <th className="px-3.5 py-2 font-semibold">Port</th>
                   <th className="px-3.5 py-2 font-semibold">TİP</th>
-                  <th className="px-3.5 py-2 font-semibold">HEDEF / DİZİN</th>
+                  <th className="px-3.5 py-2 font-semibold">Hedef / Dizin</th>
                   <th className="px-3.5 py-2 font-semibold">SSL</th>
                   <th className="px-3.5 py-2 text-right font-semibold">
-                    AKSİYON
+                    Aksiyon
                   </th>
                 </tr>
               </thead>
@@ -475,7 +475,7 @@ export function SitesTab({
                         <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] font-semibold">
                           <Led variant={site.enabled ? "ok" : "warn"} />
                           <span className={site.enabled ? "text-status-ok" : "text-ink-muted"}>
-                            {site.enabled ? "AÇIK" : "PASİF"}
+                            {site.enabled ? "Açık" : "Pasif"}
                           </span>
                         </span>
                       </td>
@@ -515,7 +515,7 @@ export function SitesTab({
                             {site.sslDaysLeft !== null &&
                             site.sslDaysLeft !== undefined
                               ? `SSL · ${site.sslDaysLeft}g`
-                              : "SSL AKTİF"}
+                              : "SSL aktif"}
                           </Tag>
                         ) : (
                           <span className="font-mono text-[10.5px] text-ink-muted">
@@ -540,6 +540,7 @@ export function SitesTab({
                           {capabilities.canToggleSite && (
                             <Button
                               size="sm"
+                              variant="quiet"
                               disabled={busyKey !== null}
                               onClick={() => void handleToggle(site)}
                             >
@@ -554,6 +555,7 @@ export function SitesTab({
                           {capabilities.canDeleteSite && !isDeleting && (
                             <Button
                               size="sm"
+                              variant="quiet"
                               disabled={busyKey !== null}
                               onClick={() => {
                                 setPendingDeleteId(site.id);
@@ -596,6 +598,7 @@ export function SitesTab({
                               </Button>
                               <Button
                                 size="sm"
+                                variant="quiet"
                                 disabled={busyKey !== null}
                                 onClick={() => {
                                   setPendingDeleteId(null);
@@ -627,11 +630,11 @@ export function SitesTab({
 
       {/* Salt-okunur Site Konfigürasyon Çekmecesi */}
       {configSiteName && (
-        <Panel className="border-hard">
+        <Panel>
           <PanelHeader
             title={
               <span className="inline-flex items-center gap-2">
-                <span>SİTE KONFİGÜRASYONU (SALT-OKUNUR)</span>
+                <span>Site konfigürasyonu (Salt-okunur)</span>
                 <Tag variant="accent">{configSiteName}</Tag>
               </span>
             }
@@ -653,7 +656,7 @@ export function SitesTab({
               {!configData?.ok && !configLoading && (
                 <span className="inline-flex items-center gap-1 text-term-warn">
                   <AlertIcon size={12} />
-                  KISITLI
+                  Kısıtlı
                 </span>
               )}
             </div>

@@ -195,16 +195,16 @@ export function SslFtpTab({
           title={
             <span className="inline-flex items-center gap-2">
               <ShieldIcon size={14} className="text-ink-secondary" />
-              <span>SSL / TLS SERTİFİKALARI</span>
+              <span>SSL / TLS sertifikaları</span>
             </span>
           }
           right={
             <div className="flex items-center gap-2">
               {!capabilities.canRenewSsl && sslCerts.length > 0 && (
-                <Tag variant="warn">YENİLEME KAPALI</Tag>
+                <Tag variant="warn">Yenileme kapalı</Tag>
               )}
               <Tag variant="default" className="tabular-mono">
-                {sslCerts.length} SERTİFİKA
+                {sslCerts.length} sertifika
               </Tag>
             </div>
           }
@@ -220,14 +220,14 @@ export function SslFtpTab({
           ) : (
             <table className="w-full border-collapse text-left">
               <thead>
-                <tr className="border-b border-hairline bg-surface font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted">
-                  <th className="px-3.5 py-2 font-semibold">ALAN ADI</th>
-                  <th className="px-3.5 py-2 font-semibold">SAĞLAYICI</th>
-                  <th className="px-3.5 py-2 font-semibold">BİTİŞ TARİHİ</th>
-                  <th className="px-3.5 py-2 font-semibold">KALAN SÜRE</th>
-                  <th className="px-3.5 py-2 font-semibold">DOSYA YOLU</th>
+                <tr className="border-b border-hairline font-sans text-[11.5px] text-ink-muted">
+                  <th className="px-3.5 py-2 font-semibold">Alan adı</th>
+                  <th className="px-3.5 py-2 font-semibold">Sağlayıcı</th>
+                  <th className="px-3.5 py-2 font-semibold">Bitiş tarihi</th>
+                  <th className="px-3.5 py-2 font-semibold">Kalan süre</th>
+                  <th className="px-3.5 py-2 font-semibold">Dosya yolu</th>
                   <th className="px-3.5 py-2 text-right font-semibold">
-                    AKSİYON
+                    Aksiyon
                   </th>
                 </tr>
               </thead>
@@ -247,9 +247,9 @@ export function SslFtpTab({
                       key={cert.certPath}
                       className={
                         isCritical
-                          ? "hatch-conflict hover:bg-hover"
+                          ? "bg-status-err-soft hover:bg-hover"
                           : isExpiring
-                            ? "hatch-warn hover:bg-hover"
+                            ? "bg-status-warn-soft hover:bg-hover"
                             : "hover:bg-hover"
                       }
                     >
@@ -266,7 +266,7 @@ export function SslFtpTab({
                         <Tag variant={tone}>
                           {cert.daysLeft !== null && cert.daysLeft !== undefined
                             ? cert.daysLeft < 0
-                              ? `SÜRESİ DOLDU (${cert.daysLeft}g)`
+                              ? `Süresi doldu (${cert.daysLeft}g)`
                               : `${cert.daysLeft} gün`
                             : "—"}
                         </Tag>
@@ -350,14 +350,14 @@ export function SslFtpTab({
 
           <Panel>
             <PanelHeader
-              title="FTP HESAPLARI"
+              title="FTP hesapları"
               right={
                 <div className="flex items-center gap-2">
                   {!capabilities.canManageFtp && (
-                    <Tag variant="warn">SALT-OKUNUR</Tag>
+                    <Tag variant="warn">Salt-okunur</Tag>
                   )}
                   <Tag variant="default" className="tabular-mono">
-                    {ftpAccounts.length} HESAP
+                    {ftpAccounts.length} hesap
                   </Tag>
                   {capabilities.canManageFtp && (
                     <Button
@@ -382,7 +382,7 @@ export function SslFtpTab({
                   <div className="flex flex-col gap-1">
                     <label
                       htmlFor="ws-ftp-user"
-                      className="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-secondary"
+                      className="font-sans text-[11.5px] text-ink-secondary"
                     >
                       FTP Kullanıcı Adı
                     </label>
@@ -398,7 +398,7 @@ export function SslFtpTab({
                   <div className="flex flex-col gap-1">
                     <label
                       htmlFor="ws-ftp-pass"
-                      className="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-secondary"
+                      className="font-sans text-[11.5px] text-ink-secondary"
                     >
                       Parola (opsiyonel)
                     </label>
@@ -414,7 +414,7 @@ export function SslFtpTab({
                   <div className="flex flex-col gap-1">
                     <label
                       htmlFor="ws-ftp-path"
-                      className="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-secondary"
+                      className="font-sans text-[11.5px] text-ink-secondary"
                     >
                       Kök Dizin (opsiyonel)
                     </label>
@@ -457,12 +457,12 @@ export function SslFtpTab({
               ) : (
                 <table className="w-full border-collapse text-left">
                   <thead>
-                    <tr className="border-b border-hairline bg-surface font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted">
-                      <th className="px-3.5 py-2 font-semibold">KULLANICI</th>
-                      <th className="px-3.5 py-2 font-semibold">KÖK DİZİN</th>
-                      <th className="px-3.5 py-2 font-semibold">DURUM</th>
+                    <tr className="border-b border-hairline font-sans text-[11.5px] text-ink-muted">
+                      <th className="px-3.5 py-2 font-semibold">Kullanıcı</th>
+                      <th className="px-3.5 py-2 font-semibold">Kök dizin</th>
+                      <th className="px-3.5 py-2 font-semibold">Durum</th>
                       <th className="px-3.5 py-2 text-right font-semibold">
-                        AKSİYON
+                        Aksiyon
                       </th>
                     </tr>
                   </thead>
@@ -483,7 +483,7 @@ export function SslFtpTab({
                           </td>
                           <td className="px-3.5 py-2.5">
                             <Tag variant={isActive ? "ok" : "default"}>
-                              {isActive ? "AKTİF" : ftp.status.toUpperCase()}
+                              {isActive ? "Aktif" : ftp.status.toUpperCase()}
                             </Tag>
                           </td>
                           <td className="px-3.5 py-2.5 text-right">
