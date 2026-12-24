@@ -21,6 +21,10 @@ import type {
   ServerInventory,
 } from "../lib/types";
 import { useAppStore } from "../store/useAppStore";
+import { localeTag, tr, trBackend } from "../lib/tr";
+
+/** Hiçbir reçetenin kategorisi olamayacak bir değer; görünen adı dile göre yazılır. */
+const ALL_CATEGORIES = "";
 
 interface RecipePortConflict {
   port: number;
@@ -47,14 +51,14 @@ function findRecipePortConflicts(
     if (inventory) {
       for (const lp of inventory.listeningPorts) {
         if (lp.port === port) {
-          sources.push(`Sunucu (${lp.process})`);
+          sources.push(tr("Sunucu ({0})", lp.process));
         }
       }
     }
 
     for (const qItem of otherQueueItems) {
       if (getEffectiveQueuePorts(qItem).includes(port)) {
-        sources.push(`Kuyruk (${qItem.name})`);
+        sources.push(tr("Kuyruk ({0})", qItem.name));
       }
     }
 
@@ -96,7 +100,7 @@ export function CatalogPage() {
     }
   }, [recipes.length, recipesLoading, recipesError, loadRecipes]);
 
-  const [selectedCategory, setSelectedCategory] = useState<string>("Tümü");
+  const [selectedCategory, setSelectedCategory] = useState<string>(ALL_CATEGORIES);
   const [searchQuery, setSearchQuery] = useState<string>("");
 
   const activeServer =
@@ -113,11 +117,11 @@ export function CatalogPage() {
         unique.push(recipe.category);
       }
     }
-    return ["Tümü", ...unique];
+    return [ALL_CATEGORIES, ...unique];
   }, [recipes]);
 
   const categoryCounts = useMemo(() => {
-    const counts: Record<string, number> = { Tümü: recipes.length };
+    const counts: Record<string, number> = { [ALL_CATEGORIES]: recipes.length };
     for (const recipe of recipes) {
       counts[recipe.category] = (counts[recipe.category] ?? 0) + 1;
     }
@@ -125,11 +129,11 @@ export function CatalogPage() {
   }, [recipes]);
 
   const filteredRecipes = useMemo(() => {
-    const normalizedQuery = searchQuery.trim().toLocaleLowerCase("tr-TR");
+    const normalizedQuery = searchQuery.trim().toLocaleLowerCase(localeTag());
 
     return recipes.filter((recipe) => {
       if (
-        selectedCategory !== "Tümü" &&
+        selectedCategory !== ALL_CATEGORIES &&
         recipe.category !== selectedCategory
       ) {
         return false;
@@ -140,13 +144,14 @@ export function CatalogPage() {
       const haystack = [
         recipe.id,
         recipe.name,
-        recipe.category,
-        recipe.description,
+        tr(recipe.name),
+        tr(recipe.category),
+        tr(recipe.description),
         recipe.ports.join(" "),
         recipe.supported_os.join(" "),
       ]
         .join(" ")
-        .toLocaleLowerCase("tr-TR");
+        .toLocaleLowerCase(localeTag());
 
       return haystack.includes(normalizedQuery);
     });
@@ -156,7 +161,7 @@ export function CatalogPage() {
     addToQueue({
       id: `q-${recipe.id}`,
       recipeId: recipe.id,
-      name: recipe.name,
+      name: tr(recipe.name),
       ports: recipe.ports,
     });
   };
@@ -166,7 +171,7 @@ export function CatalogPage() {
       <PageHeader pageId="catalog">
           <Button size="sm" onClick={() => setActivePage("queue")}>
             <QueueIcon size={13} />
-            Kuyruğu Gör ({queue.length})
+            {tr("Kuyruğu Gör ({0})", queue.length)}
           </Button>
       </PageHeader>
 
@@ -174,13 +179,12 @@ export function CatalogPage() {
         <AlertStrip variant="warn">
           <AlertIcon size={15} className="shrink-0 text-status-warn" />
           <div className="text-[12.5px] text-ink">
-            <span className="font-semibold">Termux Paket Modu (pkg):</span>{" "}
+            <span className="font-semibold">{tr("Termux Paket Modu (pkg):")}</span>{" "}
             <span className="text-ink-secondary">
-              Ubuntu/Debian <span className="font-mono">apt</span> ve{" "}
-              <span className="font-mono">systemd</span> gerektiren reçeteler{" "}
-              <span className="font-mono">Sadece Linux</span> olarak kilitlenir.
-              Termux paketlerini Canlı Terminal üzerinden{" "}
-              <span className="font-mono">pkg install</span> ile kurabilirsiniz.
+              Ubuntu/Debian <span className="font-mono">apt</span>{" "}{tr("ve")}{" "}
+              <span className="font-mono">systemd</span>{" "}{tr("gerektiren reçeteler")}{" "}
+              <span className="font-mono">{tr("Sadece Linux")}</span>{" "}{tr("olarak kilitlenir. Termux paketlerini Canlı Terminal üzerinden")}{" "}
+              <span className="font-mono">pkg install</span>{" "}{tr("ile kurabilirsiniz.")}
             </span>
           </div>
         </AlertStrip>
@@ -196,17 +200,17 @@ export function CatalogPage() {
               disabled={recipesLoading}
               onClick={() => void loadRecipes()}
             >
-              Tekrar Dene
+              {tr("Tekrar Dene")}
             </Button>
           }
         >
           <AlertIcon size={15} className="shrink-0 text-status-err" />
           <div className="min-w-0 text-[12.5px] text-ink">
             <span className="font-semibold text-status-err">
-              Paket Reçeteleri Yüklenemedi:
+              {tr("Paket Reçeteleri Yüklenemedi:")}
             </span>{" "}
             <span className="font-mono text-[12px] text-ink-secondary">
-              {recipesError}
+              {trBackend(recipesError)}
             </span>
           </div>
         </AlertStrip>
@@ -217,30 +221,30 @@ export function CatalogPage() {
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
             <div className="relative flex-1">
               <label htmlFor="catalog-search" className="sr-only">
-                Paket ara
+                {tr("Paket ara")}
               </label>
               <input
                 id="catalog-search"
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Paket, kategori veya port ara"
+                placeholder={tr("Paket, kategori veya port ara")}
                 className="w-full rounded-[2px] border border-hairline bg-surface px-3 py-1.5 font-sans text-[13px] text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
               />
             </div>
             <div className="flex items-center gap-2">
               <span className="font-sans tabular-nums text-[11.5px] text-ink-muted">
-                {filteredRecipes.length} / {recipes.length} reçete
+                {tr("{0} / {1} reçete", filteredRecipes.length, recipes.length)}
               </span>
-              {(searchQuery.trim() !== "" || selectedCategory !== "Tümü") && (
+              {(searchQuery.trim() !== "" || selectedCategory !== ALL_CATEGORIES) && (
                 <Button
                   size="sm"
                   onClick={() => {
                     setSearchQuery("");
-                    setSelectedCategory("Tümü");
+                    setSelectedCategory(ALL_CATEGORIES);
                   }}
                 >
-                  Sıfırla
+                  {tr("Sıfırla")}
                 </Button>
               )}
             </div>
@@ -249,7 +253,7 @@ export function CatalogPage() {
           <div
             className="flex flex-wrap items-center gap-1.5 border-t border-hairline pt-3"
             role="tablist"
-            aria-label="Paket kategorileri"
+            aria-label={tr("Paket kategorileri")}
           >
             {categories.map((category) => {
               const isSelected = selectedCategory === category;
@@ -262,7 +266,7 @@ export function CatalogPage() {
                   variant={isSelected ? "hard" : "quiet"}
                   onClick={() => setSelectedCategory(category)}
                 >
-                  <span>{category}</span>
+                  <span>{category === ALL_CATEGORIES ? tr("Tümü") : tr(category)}</span>
                   <span className="font-mono tabular-nums text-[11px] opacity-70">
                     {count}
                   </span>
@@ -276,27 +280,26 @@ export function CatalogPage() {
       {recipesLoading && recipes.length === 0 ? (
         <Panel>
           <PanelBody className="py-8 text-center font-mono text-[12px] text-ink-muted">
-            YAML reçeteleri yükleniyor...
+            {tr("YAML reçeteleri yükleniyor...")}
           </PanelBody>
         </Panel>
       ) : filteredRecipes.length === 0 ? (
         <Panel>
           <PanelBody className="flex flex-col items-start gap-3 py-6">
             <div className="font-sans text-[11.5px] text-ink-muted">
-              Sonuç bulunamadı
+              {tr("Sonuç bulunamadı")}
             </div>
             <p className="text-[13px] text-ink-secondary">
-              Seçili kategori veya arama terimiyle eşleşen bir YAML reçetesi
-              yok.
+              {tr("Seçili kategori veya arama terimiyle eşleşen bir YAML reçetesi yok.")}
             </p>
             <Button
               size="sm"
               onClick={() => {
                 setSearchQuery("");
-                setSelectedCategory("Tümü");
+                setSelectedCategory(ALL_CATEGORIES);
               }}
             >
-              Tüm Reçeteleri Göster
+              {tr("Tüm Reçeteleri Göster")}
             </Button>
           </PanelBody>
         </Panel>
@@ -306,8 +309,8 @@ export function CatalogPage() {
             const installedMatch = activeInventory?.installedSoftware.find(
               (sw) =>
                 sw.recipeId === recipe.id ||
-                sw.name.toLocaleLowerCase("tr-TR") ===
-                  recipe.name.toLocaleLowerCase("tr-TR")
+                sw.name.toLocaleLowerCase(localeTag()) ===
+                  recipe.name.toLocaleLowerCase(localeTag())
             );
             const queuedItem = queue.find(
               (item) => item.recipeId === recipe.id
@@ -334,33 +337,33 @@ export function CatalogPage() {
                           size={14}
                           className="shrink-0 text-ink-secondary"
                         />
-                        <span>{recipe.name}</span>
+                        <span>{tr(recipe.name)}</span>
                       </span>
                     }
                     right={
                       installedMatch ? (
-                        <Tag variant="ok">Kurulu</Tag>
+                        <Tag variant="ok">{tr("Kurulu")}</Tag>
                       ) : linuxOnlyLocked ? (
-                        <Tag variant="default">Sadece Linux</Tag>
+                        <Tag variant="default">{tr("Sadece Linux")}</Tag>
                       ) : isQueued ? (
-                        <Tag variant="accent">Kuyrukta</Tag>
+                        <Tag variant="accent">{tr("Kuyrukta")}</Tag>
                       ) : hasConflict ? (
-                        <Tag variant="warn">Port çakışması</Tag>
+                        <Tag variant="warn">{tr("Port çakışması")}</Tag>
                       ) : undefined
                     }
                   />
                   <PanelBody className="flex flex-col gap-3">
                     <p className="text-[13px] leading-relaxed text-ink-secondary">
-                      {recipe.description}
+                      {tr(recipe.description)}
                     </p>
 
                     <div
-                      title={`Desteklenen sistemler: ${recipe.supported_os.join(", ")}`}
+                      title={tr("Desteklenen sistemler: {0}", recipe.supported_os.join(", "))}
                       className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-ink-muted"
                     >
-                      <span>{recipe.category}</span>
+                      <span>{tr(recipe.category)}</span>
                       <span className="tabular-nums">
-                        En az {recipe.min_ram_mb} MB RAM
+                        {tr("En az {0} MB RAM", recipe.min_ram_mb)}
                       </span>
                       {recipe.ports.length > 0 && (
                         <span className="tabular-nums">
@@ -381,19 +384,19 @@ export function CatalogPage() {
                 <div className="flex items-center justify-between gap-3 px-[14px] pb-[14px]">
                   <span className="font-mono tabular-nums text-[11px] text-ink-muted">
                     {installedMatch
-                      ? `Sürüm: ${installedMatch.version}`
-                      : `${recipe.install_steps.length} kurulum adımı`}
+                      ? tr("Sürüm: {0}", installedMatch.version)
+                      : tr("{0} kurulum adımı", recipe.install_steps.length)}
                   </span>
 
                   {installedMatch ? (
                     <Button variant="default" size="sm" disabled>
                       <LockIcon size={13} />
-                      Kurulu
+                      {tr("Kurulu")}
                     </Button>
                   ) : linuxOnlyLocked ? (
                     <Button variant="default" size="sm" disabled>
                       <LockIcon size={13} />
-                      Sadece Linux
+                      {tr("Sadece Linux")}
                     </Button>
                   ) : isQueued && queuedItem ? (
                     <Button
@@ -401,7 +404,7 @@ export function CatalogPage() {
                       size="sm"
                       onClick={() => removeFromQueue(queuedItem.id)}
                     >
-                      Çıkar
+                      {tr("Çıkar")}
                     </Button>
                   ) : (
                     <Button
@@ -410,7 +413,7 @@ export function CatalogPage() {
                       onClick={() => handleEnqueue(recipe)}
                     >
                       <PlusIcon size={13} className="text-accent" />
-                      Kuyruğa Ekle
+                      {tr("Kuyruğa Ekle")}
                     </Button>
                   )}
                 </div>

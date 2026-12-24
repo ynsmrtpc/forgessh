@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { useI18n } from "../../lib/i18n";
 import { useAppStore } from "../../store/useAppStore";
+import { HostKeyChangePanel } from "../HostKeyChangePanel";
 import { AlertStrip, Button, DownloadIcon, Tag } from "../ui";
 import { QueueToast } from "./QueueToast";
 import { Sidebar } from "./Sidebar";
@@ -73,6 +74,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </span>
               </AlertStrip>
             )}
+            <HostKeyChangePanel />
             {children}
           </div>
         </main>

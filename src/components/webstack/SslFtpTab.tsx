@@ -24,6 +24,7 @@ import type {
   WebSslCertItem,
 } from "../../lib/types";
 import { extractErrorMessage, getSslExpiryTone } from "./format";
+import { tr } from "../../lib/tr";
 
 export interface SslFtpTabProps {
   serverId: string;
@@ -80,14 +81,14 @@ export function SslFtpTab({
       const res = await ipcWebSslRenew(targetId, domain);
       if (activeServerRef.current !== targetId) return;
       if (!res.ok) {
-        onError(res.message || `${domain} SSL yenilemesi başarısız.`);
+        onError(res.message || tr("{0} SSL yenilemesi başarısız.", domain));
         return;
       }
-      onNotice(res.message || `${domain} SSL sertifikası yenilendi.`);
+      onNotice(res.message || tr("{0} SSL sertifikası yenilendi.", domain));
       await onRefresh();
     } catch (err) {
       if (activeServerRef.current !== targetId) return;
-      onError(extractErrorMessage(err, "SSL sertifikası yenilenemedi."));
+      onError(extractErrorMessage(err, tr("SSL sertifikası yenilenemedi.")));
     } finally {
       if (activeServerRef.current === targetId) {
         setBusyKey(null);
@@ -100,7 +101,7 @@ export function SslFtpTab({
     const targetId = serverId;
     const trimmedUser = ftpUser.trim();
     if (!trimmedUser) {
-      onError("FTP kullanıcı adı zorunludur.");
+      onError(tr("FTP kullanıcı adı zorunludur."));
       return;
     }
     setBusyKey("ftp:create");
@@ -113,7 +114,7 @@ export function SslFtpTab({
       );
       if (activeServerRef.current !== targetId) return;
       if (!res.ok) {
-        onError(res.message || "FTP hesabı oluşturulamadı.");
+        onError(res.message || tr("FTP hesabı oluşturulamadı."));
         return;
       }
       if (res.generatedPassword) {
@@ -127,11 +128,11 @@ export function SslFtpTab({
       setFtpPass("");
       setFtpPath("");
       setFtpFormOpen(false);
-      onNotice(res.message || `${trimmedUser} FTP hesabı oluşturuldu.`);
+      onNotice(res.message || tr("{0} FTP hesabı oluşturuldu.", trimmedUser));
       await onRefresh();
     } catch (err) {
       if (activeServerRef.current !== targetId) return;
-      onError(extractErrorMessage(err, "FTP hesabı oluşturma hatası."));
+      onError(extractErrorMessage(err, tr("FTP hesabı oluşturma hatası.")));
     } finally {
       if (activeServerRef.current === targetId) {
         setBusyKey(null);
@@ -146,15 +147,15 @@ export function SslFtpTab({
       const res = await ipcWebFtpDelete(targetId, name);
       if (activeServerRef.current !== targetId) return;
       if (!res.ok) {
-        onError(res.message || `${name} FTP hesabı silinemedi.`);
+        onError(res.message || tr("{0} FTP hesabı silinemedi.", name));
         return;
       }
       setConfirmDeleteFtp(null);
-      onNotice(res.message || `${name} FTP hesabı silindi.`);
+      onNotice(res.message || tr("{0} FTP hesabı silindi.", name));
       await onRefresh();
     } catch (err) {
       if (activeServerRef.current !== targetId) return;
-      onError(extractErrorMessage(err, "FTP hesabı silme hatası."));
+      onError(extractErrorMessage(err, tr("FTP hesabı silme hatası.")));
     } finally {
       if (activeServerRef.current === targetId) {
         setBusyKey(null);
@@ -168,7 +169,7 @@ export function SslFtpTab({
       await navigator.clipboard.writeText(generatedFtpSecret.password);
       setCopiedFtp(true);
     } catch {
-      onError("Pano erişimi engellendi; parolayı elle kopyalayın.");
+      onError(tr("Pano erişimi engellendi; parolayı elle kopyalayın."));
     }
   };
 
@@ -181,10 +182,8 @@ export function SslFtpTab({
         <AlertStrip variant="warn">
           <AlertIcon size={15} className="shrink-0 text-status-warn" />
           <div className="text-[12px] text-ink">
-            <span className="font-semibold">SSL Süre Uyarısı:</span>{" "}
-            <span className="tabular-mono font-semibold">{expiringCount}</span>{" "}
-            sertifikanın bitimine <span className="font-mono">14 gün</span> veya
-            daha az kaldı.
+            <span className="font-semibold">{tr("SSL Süre Uyarısı:")}</span>{" "}
+            <span className="tabular-mono font-semibold">{expiringCount}</span>{" "}{tr("sertifikanın bitimine")}{" "}<span className="font-mono">{tr("14 gün")}</span>{" "}{tr("veya daha az kaldı.")}
           </div>
         </AlertStrip>
       )}
@@ -195,16 +194,16 @@ export function SslFtpTab({
           title={
             <span className="inline-flex items-center gap-2">
               <ShieldIcon size={14} className="text-ink-secondary" />
-              <span>SSL / TLS sertifikaları</span>
+              <span>{tr("SSL / TLS sertifikaları")}</span>
             </span>
           }
           right={
             <div className="flex items-center gap-2">
               {!capabilities.canRenewSsl && sslCerts.length > 0 && (
-                <Tag variant="warn">Yenileme kapalı</Tag>
+                <Tag variant="warn">{tr("Yenileme kapalı")}</Tag>
               )}
               <Tag variant="default" className="tabular-mono">
-                {sslCerts.length} sertifika
+                {tr("{0} sertifika", sslCerts.length)}
               </Tag>
             </div>
           }
@@ -214,20 +213,20 @@ export function SslFtpTab({
           {sslCerts.length === 0 ? (
             <div className="px-4 py-8 text-center font-mono text-[12px] text-ink-muted">
               {provider === "termux"
-                ? "Termux ortamında yerel SSL sertifikası taranmadı; harici tünel/reverse-proxy önerilir."
-                : "Tespit edilen SSL sertifikası bulunmuyor."}
+                ? tr("Termux ortamında yerel SSL sertifikası taranmadı; harici tünel/reverse-proxy önerilir.")
+                : tr("Tespit edilen SSL sertifikası bulunmuyor.")}
             </div>
           ) : (
             <table className="w-full border-collapse text-left">
               <thead>
                 <tr className="border-b border-hairline font-sans text-[11.5px] text-ink-muted">
-                  <th className="px-3.5 py-2 font-semibold">Alan adı</th>
-                  <th className="px-3.5 py-2 font-semibold">Sağlayıcı</th>
-                  <th className="px-3.5 py-2 font-semibold">Bitiş tarihi</th>
-                  <th className="px-3.5 py-2 font-semibold">Kalan süre</th>
-                  <th className="px-3.5 py-2 font-semibold">Dosya yolu</th>
+                  <th className="px-3.5 py-2 font-semibold">{tr("Alan adı")}</th>
+                  <th className="px-3.5 py-2 font-semibold">{tr("Sağlayıcı")}</th>
+                  <th className="px-3.5 py-2 font-semibold">{tr("Bitiş tarihi")}</th>
+                  <th className="px-3.5 py-2 font-semibold">{tr("Kalan süre")}</th>
+                  <th className="px-3.5 py-2 font-semibold">{tr("Dosya yolu")}</th>
                   <th className="px-3.5 py-2 text-right font-semibold">
-                    Aksiyon
+                    {tr("Aksiyon")}
                   </th>
                 </tr>
               </thead>
@@ -266,8 +265,8 @@ export function SslFtpTab({
                         <Tag variant={tone}>
                           {cert.daysLeft !== null && cert.daysLeft !== undefined
                             ? cert.daysLeft < 0
-                              ? `Süresi doldu (${cert.daysLeft}g)`
-                              : `${cert.daysLeft} gün`
+                              ? tr("Süresi doldu ({0}g)", cert.daysLeft)
+                              : tr("{0} gün", cert.daysLeft)
                             : "—"}
                         </Tag>
                       </td>
@@ -295,13 +294,13 @@ export function SslFtpTab({
                             />
                             <span>
                               {busyKey === `ssl:${cert.domain}`
-                                ? "Yenileniyor..."
-                                : "Yenile"}
+                                ? tr("Yenileniyor...")
+                                : tr("Yenile")}
                             </span>
                           </Button>
                         ) : (
                           <span className="font-mono text-[10.5px] text-ink-muted">
-                            salt-okunur
+                            {tr("salt-okunur")}
                           </span>
                         )}
                       </td>
@@ -328,10 +327,10 @@ export function SslFtpTab({
                     onClick={() => void handleCopyFtpSecret()}
                   >
                     {copiedFtp ? <CheckIcon size={12} /> : null}
-                    <span>{copiedFtp ? "Kopyalandı" : "Kopyala"}</span>
+                    <span>{copiedFtp ? tr("Kopyalandı") : tr("Kopyala")}</span>
                   </Button>
                   <Button size="sm" onClick={() => setGeneratedFtpSecret(null)}>
-                    Gizle
+                    {tr("Gizle")}
                   </Button>
                 </div>
               }
@@ -339,7 +338,7 @@ export function SslFtpTab({
               <LockIcon size={14} className="shrink-0 text-status-warn" />
               <div className="flex flex-wrap items-center gap-2 font-mono text-[11.5px] text-ink">
                 <span className="font-semibold">
-                  FTP Parolası ({generatedFtpSecret.username}):
+                  {tr("FTP Parolası ({0}):", generatedFtpSecret.username)}
                 </span>
                 <code className="select-all rounded-[2px] border border-hard bg-card px-2 py-0.5 font-semibold">
                   {generatedFtpSecret.password}
@@ -350,14 +349,14 @@ export function SslFtpTab({
 
           <Panel>
             <PanelHeader
-              title="FTP hesapları"
+              title={tr("FTP hesapları")}
               right={
                 <div className="flex items-center gap-2">
                   {!capabilities.canManageFtp && (
-                    <Tag variant="warn">Salt-okunur</Tag>
+                    <Tag variant="warn">{tr("Salt-okunur")}</Tag>
                   )}
                   <Tag variant="default" className="tabular-mono">
-                    {ftpAccounts.length} hesap
+                    {tr("{0} hesap", ftpAccounts.length)}
                   </Tag>
                   {capabilities.canManageFtp && (
                     <Button
@@ -366,7 +365,7 @@ export function SslFtpTab({
                       onClick={() => setFtpFormOpen((prev) => !prev)}
                     >
                       <PlusIcon size={12} />
-                      <span>{ftpFormOpen ? "Formu Kapat" : "Yeni FTP"}</span>
+                      <span>{ftpFormOpen ? tr("Formu Kapat") : tr("Yeni FTP")}</span>
                     </Button>
                   )}
                 </div>
@@ -384,7 +383,7 @@ export function SslFtpTab({
                       htmlFor="ws-ftp-user"
                       className="font-sans text-[11.5px] text-ink-secondary"
                     >
-                      FTP Kullanıcı Adı
+                      {tr("FTP Kullanıcı Adı")}
                     </label>
                     <input
                       id="ws-ftp-user"
@@ -400,14 +399,14 @@ export function SslFtpTab({
                       htmlFor="ws-ftp-pass"
                       className="font-sans text-[11.5px] text-ink-secondary"
                     >
-                      Parola (opsiyonel)
+                      {tr("Parola (opsiyonel)")}
                     </label>
                     <input
                       id="ws-ftp-pass"
                       type="password"
                       value={ftpPass}
                       onChange={(e) => setFtpPass(e.target.value)}
-                      placeholder="Boş bırakılırsa otomatik üretilir"
+                      placeholder={tr("Boş bırakılırsa otomatik üretilir")}
                       className={inputCls}
                     />
                   </div>
@@ -416,7 +415,7 @@ export function SslFtpTab({
                       htmlFor="ws-ftp-path"
                       className="font-sans text-[11.5px] text-ink-secondary"
                     >
-                      Kök Dizin (opsiyonel)
+                      {tr("Kök Dizin (opsiyonel)")}
                     </label>
                     <input
                       id="ws-ftp-path"
@@ -435,7 +434,7 @@ export function SslFtpTab({
                     variant="primary"
                     disabled={busyKey !== null}
                   >
-                    {busyKey === "ftp:create" ? "Oluşturuluyor..." : "FTP Hesabı Oluştur"}
+                    {busyKey === "ftp:create" ? tr("Oluşturuluyor...") : tr("FTP Hesabı Oluştur")}
                   </Button>
                   <Button
                     type="button"
@@ -443,7 +442,7 @@ export function SslFtpTab({
                     disabled={busyKey !== null}
                     onClick={() => setFtpFormOpen(false)}
                   >
-                    İptal
+                    {tr("İptal")}
                   </Button>
                 </div>
               </form>
@@ -452,17 +451,17 @@ export function SslFtpTab({
             <div className="overflow-x-auto">
               {ftpAccounts.length === 0 ? (
                 <div className="px-4 py-6 text-center font-mono text-[12px] text-ink-muted">
-                  Kayıtlı FTP hesabı bulunmuyor.
+                  {tr("Kayıtlı FTP hesabı bulunmuyor.")}
                 </div>
               ) : (
                 <table className="w-full border-collapse text-left">
                   <thead>
                     <tr className="border-b border-hairline font-sans text-[11.5px] text-ink-muted">
-                      <th className="px-3.5 py-2 font-semibold">Kullanıcı</th>
-                      <th className="px-3.5 py-2 font-semibold">Kök dizin</th>
-                      <th className="px-3.5 py-2 font-semibold">Durum</th>
+                      <th className="px-3.5 py-2 font-semibold">{tr("Kullanıcı")}</th>
+                      <th className="px-3.5 py-2 font-semibold">{tr("Kök dizin")}</th>
+                      <th className="px-3.5 py-2 font-semibold">{tr("Durum")}</th>
                       <th className="px-3.5 py-2 text-right font-semibold">
-                        Aksiyon
+                        {tr("Aksiyon")}
                       </th>
                     </tr>
                   </thead>
@@ -483,7 +482,7 @@ export function SslFtpTab({
                           </td>
                           <td className="px-3.5 py-2.5">
                             <Tag variant={isActive ? "ok" : "default"}>
-                              {isActive ? "Aktif" : ftp.status.toUpperCase()}
+                              {isActive ? tr("Aktif") : ftp.status.toUpperCase()}
                             </Tag>
                           </td>
                           <td className="px-3.5 py-2.5 text-right">
@@ -493,7 +492,7 @@ export function SslFtpTab({
                                 disabled={busyKey !== null}
                                 onClick={() => setConfirmDeleteFtp(ftp.name)}
                               >
-                                Sil
+                                {tr("Sil")}
                               </Button>
                             )}
                             {capabilities.canManageFtp && isConfirming && (
@@ -504,20 +503,20 @@ export function SslFtpTab({
                                   disabled={busyKey !== null}
                                   onClick={() => void handleFtpDelete(ftp.name)}
                                 >
-                                  Onayla
+                                  {tr("Onayla")}
                                 </Button>
                                 <Button
                                   size="sm"
                                   disabled={busyKey !== null}
                                   onClick={() => setConfirmDeleteFtp(null)}
                                 >
-                                  İptal
+                                  {tr("İptal")}
                                 </Button>
                               </div>
                             )}
                             {!capabilities.canManageFtp && (
                               <span className="font-mono text-[10.5px] text-ink-muted">
-                                salt-okunur
+                                {tr("salt-okunur")}
                               </span>
                             )}
                           </td>

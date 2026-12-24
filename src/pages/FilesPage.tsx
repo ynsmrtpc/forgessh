@@ -1,10 +1,18 @@
 import { PageHeader } from "../components/layout/PageHeader";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  CodeEditor,
+  detectLineSeparator,
+  type CursorInfo,
+} from "../components/editor/CodeEditor";
+import { EDITOR_LANGUAGES, detectLanguage } from "../components/editor/languages";
+import {
   AlertIcon,
   AlertStrip,
   Button,
   CheckIcon,
+  FileIcon,
+  FolderIcon,
   Panel,
   PanelBody,
   PanelHeader,
@@ -30,6 +38,7 @@ import type {
   RemoteFileEntry,
 } from "../lib/types";
 import { useAppStore } from "../store/useAppStore";
+import { localeTag, tr } from "../lib/tr";
 
 const QUICK_BOOKMARKS = [
   "/etc/nginx",
@@ -77,7 +86,7 @@ function formatBytes(bytes: number): string {
 function sortEntries(entries: RemoteFileEntry[]): RemoteFileEntry[] {
   return [...entries].sort((a, b) => {
     if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
-    return a.name.localeCompare(b.name, "tr");
+    return a.name.localeCompare(b.name, localeTag());
   });
 }
 
@@ -86,6 +95,7 @@ export function FilesPage() {
   const servers = useAppStore((s) => s.servers);
   const inventories = useAppStore((s) => s.inventories);
   const setActivePage = useAppStore((s) => s.setActivePage);
+  const connectionEpoch = useAppStore((s) => s.connectionEpoch);
 
   const activeServer = useMemo(
     () => servers.find((s) => s.id === activeServerId) ?? null,
@@ -129,6 +139,14 @@ export function FilesPage() {
   const [savingFile, setSavingFile] = useState<boolean>(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
+  /** Kaydedilmemiş değişiklik varken seçilen dosya; kullanıcı onaylayınca açılır. */
+  const [pendingOpenPath, setPendingOpenPath] = useState<string | null>(null);
+  const [languageId, setLanguageId] = useState("text");
+  const [wrapLines, setWrapLines] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [cursor, setCursor] = useState<CursorInfo>({ line: 1, column: 1, lines: 1 });
+  const [documentKey, setDocumentKey] = useState("");
+
   const isDirty = selectedFile !== null && editorContent !== originalContent;
 
   const sortedEntries = useMemo(
@@ -153,7 +171,7 @@ export function FilesPage() {
         const msg =
           err instanceof Error
             ? err.message
-            : "Uzak dizin listesi alınamadı.";
+            : tr("Uzak dizin listesi alınamadı.");
         setDirError(msg);
       } finally {
         setLoadingDir(false);
@@ -168,14 +186,17 @@ export function FilesPage() {
       setLoadingFile(true);
       setFileError(null);
       setStatusMessage(null);
+      setPendingOpenPath(null);
       try {
         const res = await ipcFilesRead(activeServerId, filePath);
         setSelectedFile(res);
         setOriginalContent(res.content);
         setEditorContent(res.content);
+        setLanguageId(detectLanguage(res.path, res.content));
+        setDocumentKey(`${res.path}@${Date.now()}`);
       } catch (err) {
         const msg =
-          err instanceof Error ? err.message : "Dosya içeriği okunamadı.";
+          err instanceof Error ? err.message : tr("Dosya içeriği okunamadı.");
         setFileError(msg);
       } finally {
         setLoadingFile(false);
@@ -194,6 +215,7 @@ export function FilesPage() {
     setFileError(null);
     setStatusMessage(null);
     setPendingDeletePath(null);
+    setPendingOpenPath(null);
     setShowMkdirBar(false);
     setNewDirName("");
 
@@ -203,6 +225,14 @@ export function FilesPage() {
       setListing(null);
     }
   }, [activeServerId, isTermux, loadDirectory]);
+
+  // Sunucu kimliği onaylandıktan sonra liste yeniden denenir; açık dosyaya dokunulmaz.
+  const handledEpochRef = useRef(connectionEpoch);
+  useEffect(() => {
+    if (handledEpochRef.current === connectionEpoch) return;
+    handledEpochRef.current = connectionEpoch;
+    void loadDirectory(currentPath);
+  }, [connectionEpoch, currentPath, loadDirectory]);
 
   const handlePathSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -230,11 +260,11 @@ export function FilesPage() {
       await ipcFilesMkdir(activeServerId, fullPath);
       setNewDirName("");
       setShowMkdirBar(false);
-      setStatusMessage(`Klasör oluşturuldu: ${fullPath}`);
+      setStatusMessage(tr("Klasör oluşturuldu: {0}", fullPath));
       await loadDirectory(currentPath);
     } catch (err) {
       const msg =
-        err instanceof Error ? err.message : "Yeni klasör oluşturulamadı.";
+        err instanceof Error ? err.message : tr("Yeni klasör oluşturulamadı.");
       setDirError(msg);
     } finally {
       setCreatingDir(false);
@@ -253,11 +283,11 @@ export function FilesPage() {
         setOriginalContent("");
         setEditorContent("");
       }
-      setStatusMessage(`Silindi: ${entry.path}`);
+      setStatusMessage(tr("Silindi: {0}", entry.path));
       await loadDirectory(currentPath);
     } catch (err) {
       const msg =
-        err instanceof Error ? err.message : "Öğe silinirken hata oluştu.";
+        err instanceof Error ? err.message : tr("Öğe silinirken hata oluştu.");
       setDirError(msg);
     } finally {
       setDeletingPath(null);
@@ -267,11 +297,11 @@ export function FilesPage() {
   const handleRevert = () => {
     if (!selectedFile) return;
     setEditorContent(originalContent);
-    setStatusMessage("Değişiklikler geri alındı.");
+    setStatusMessage(tr("Değişiklikler geri alındı."));
   };
 
   const handleSaveFile = async () => {
-    if (!activeServerId || !selectedFile) return;
+    if (!activeServerId || !selectedFile || savingFile || !isDirty) return;
     setSavingFile(true);
     setFileError(null);
     setStatusMessage(null);
@@ -291,14 +321,12 @@ export function FilesPage() {
       });
       setStatusMessage(
         resultMsg ||
-          `Kaydedildi: ${selectedFile.path}${
-            createBackup ? " (.forgessh.bak oluşturuldu)" : ""
-          }`
+          tr("Kaydedildi: {0}{1}", selectedFile.path, createBackup ? tr(" (.forgessh.bak oluşturuldu)") : "")
       );
       await loadDirectory(currentPath);
     } catch (err) {
       const msg =
-        err instanceof Error ? err.message : "Dosya sunucuya yazılamadı.";
+        err instanceof Error ? err.message : tr("Dosya sunucuya yazılamadı.");
       setFileError(msg);
     } finally {
       setSavingFile(false);
@@ -309,9 +337,9 @@ export function FilesPage() {
     return (
       <div className="space-y-4">
         <Panel>
-          <PanelHeader title="Uzak dosyalar">
+          <PanelHeader title={tr("Uzak dosyalar")}>
             <span className="font-mono text-[11px] text-ink-secondary">
-              Sunucu seçili değil
+              {tr("Sunucu seçili değil")}
             </span>
           </PanelHeader>
           <PanelBody>
@@ -320,16 +348,15 @@ export function FilesPage() {
                 <ServerIcon className="w-5 h-5 text-accent" />
                 <div>
                   <p className="font-display text-sm font-semibold text-ink">
-                    Aktif SSH sunucusu seçilmedi
+                    {tr("Aktif SSH sunucusu seçilmedi")}
                   </p>
                   <p className="text-xs text-ink-secondary mt-0.5">
-                    Uzak dosya sistemine bağlanmak ve konfigürasyon dosyalarını
-                    düzenlemek için önce bir sunucu seçin veya ekleyin.
+                    {tr("Uzak dosya sistemine bağlanmak ve konfigürasyon dosyalarını düzenlemek için önce bir sunucu seçin veya ekleyin.")}
                   </p>
                 </div>
               </div>
               <Button variant="primary" onClick={() => setActivePage("vault")}>
-                06 / Kasa &amp; Zırhlama Sayfasına Git
+                {tr("06 / Kasa & Zırhlama Sayfasına Git")}
               </Button>
             </div>
           </PanelBody>
@@ -341,7 +368,7 @@ export function FilesPage() {
   return (
     <div className="space-y-4">
       <PageHeader pageId="files">
-        {isDirty && <Tag variant="warn">Kaydedilmemiş değişiklik</Tag>}
+        {isDirty && <Tag variant="warn">{tr("Kaydedilmemiş değişiklik")}</Tag>}
       </PageHeader>
 
       <Panel>
@@ -349,7 +376,7 @@ export function FilesPage() {
           {/* Hızlı Konfigürasyon Yer İmleri */}
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="font-sans text-[11.5px] text-ink-secondary mr-1">
-              Yer imleri:
+              {tr("Yer imleri:")}
             </span>
             {quickBookmarks.map((bookmark) => {
               const active = normalizeRemotePath(currentPath) === bookmark;
@@ -381,11 +408,11 @@ export function FilesPage() {
               onChange={(e) => setPathInput(e.target.value)}
               placeholder="/etc/nginx"
               spellCheck={false}
-              aria-label="Uzak dizin yolu"
+              aria-label={tr("Uzak dizin yolu")}
               className="flex-1 min-w-[220px] px-2.5 py-1.5 font-mono text-[12px] bg-surface text-ink border border-hairline focus:border-accent focus:outline-none rounded-[2px]"
             />
             <Button type="submit" variant="default" size="sm">
-              Git
+              {tr("Git")}
             </Button>
             <Button
               type="button"
@@ -394,7 +421,7 @@ export function FilesPage() {
               onClick={handleGoParent}
               disabled={normalizeRemotePath(currentPath) === "/" || loadingDir}
             >
-              Üst Dizin (..)
+              {tr("Üst Dizin (..)")}
             </Button>
             <Button
               type="button"
@@ -404,7 +431,7 @@ export function FilesPage() {
               disabled={loadingDir}
             >
               <RefreshIcon className="w-3.5 h-3.5" />
-              Yenile
+              {tr("Yenile")}
             </Button>
             <Button
               type="button"
@@ -415,7 +442,7 @@ export function FilesPage() {
                 setNewDirName("");
               }}
             >
-              Yeni Klasör
+              {tr("Yeni Klasör")}
             </Button>
           </form>
 
@@ -432,7 +459,7 @@ export function FilesPage() {
                 type="text"
                 value={newDirName}
                 onChange={(e) => setNewDirName(e.target.value)}
-                placeholder="yeni-klasor-adi"
+                placeholder={tr("yeni-klasor-adi")}
                 spellCheck={false}
                 autoFocus
                 className="flex-1 min-w-[180px] px-2 py-1 font-mono text-[12px] bg-card text-ink border border-hairline focus:border-accent focus:outline-none rounded-[2px]"
@@ -443,7 +470,7 @@ export function FilesPage() {
                 size="sm"
                 disabled={creatingDir || !newDirName.trim()}
               >
-                {creatingDir ? "Oluşturuluyor..." : "Oluştur"}
+                {creatingDir ? tr("Oluşturuluyor...") : tr("Oluştur")}
               </Button>
               <Button
                 type="button"
@@ -454,7 +481,7 @@ export function FilesPage() {
                   setNewDirName("");
                 }}
               >
-                İptal
+                {tr("İptal")}
               </Button>
             </form>
           )}
@@ -477,14 +504,14 @@ export function FilesPage() {
 
       {/* 2 Kolonlu Çalışma Alanı */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* Sol Kolon (5 birim) — Dizin Listesi */}
-        <div className="lg:col-span-5">
+        {/* Sol Kolon (4 birim) — Dizin Listesi */}
+        <div className="lg:col-span-4">
           <Panel className="h-full flex flex-col">
             <PanelHeader
-              title="Dizin İçeriği"
+              title={tr("Dizin İçeriği")}
               right={
                 <span className="font-mono text-[11px] text-ink-secondary tabular-nums">
-                  {sortedEntries.length} öğe
+                  {tr("{0} öğe", sortedEntries.length)}
                 </span>
               }
             >
@@ -495,14 +522,14 @@ export function FilesPage() {
             <PanelBody className="p-0 flex-1 overflow-hidden">
               {loadingDir ? (
                 <div className="p-4 font-mono text-[12px] text-ink-secondary">
-                  Dizin okunuyor: {currentPath}...
+                  {tr("Dizin okunuyor: {0}...", currentPath)}
                 </div>
               ) : sortedEntries.length === 0 ? (
                 <div className="p-4 font-mono text-[12px] text-ink-secondary">
-                  Bu dizin boş.
+                  {tr("Bu dizin boş.")}
                 </div>
               ) : (
-                <div className="divide-y divide-hairline max-h-[560px] overflow-y-auto">
+                <div className="divide-y divide-hairline max-h-[max(560px,calc(100vh-320px))] overflow-y-auto">
                   {sortedEntries.map((entry) => {
                     const isSelected =
                       !entry.isDir && selectedFile?.path === entry.path;
@@ -515,6 +542,8 @@ export function FilesPage() {
                         onClick={() => {
                           if (entry.isDir) {
                             void loadDirectory(entry.path);
+                          } else if (isDirty) {
+                            if (!isSelected) setPendingOpenPath(entry.path);
                           } else {
                             void openFile(entry.path);
                           }
@@ -527,16 +556,25 @@ export function FilesPage() {
                       >
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2 min-w-0">
-                            <span className="font-mono text-[12.5px] text-ink truncate">
+                            {entry.isDir ? (
+                              <FolderIcon size={14} className="text-status-warn" />
+                            ) : (
+                              <FileIcon size={14} className="text-ink-muted" />
+                            )}
+                            <span
+                              className={`font-mono text-[12.5px] text-ink truncate ${
+                                entry.isDir ? "font-semibold" : ""
+                              }`}
+                            >
                               {entry.name}
                               {entry.isDir ? "/" : ""}
                             </span>
                           </div>
-                          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-[11px] text-ink-muted tabular-nums">
+                          <div className="mt-1 pl-[22px] flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-[11px] text-ink-muted tabular-nums">
                             <span>{entry.permissions || "---"}</span>
                             <span>
                               {entry.isDir
-                                ? "Dizin"
+                                ? tr("Dizin")
                                 : formatBytes(entry.sizeBytes)}
                             </span>
                             <span>{entry.modified || "-"}</span>
@@ -555,7 +593,7 @@ export function FilesPage() {
                                 onClick={() => void handleConfirmDelete(entry)}
                                 className="px-2 py-1 font-mono text-[10px] bg-accent text-accent-ink border border-accent rounded-[2px] cursor-pointer disabled:opacity-50"
                               >
-                                {isDeleting ? "..." : "Sil Onayla"}
+                                {isDeleting ? "..." : tr("Sil Onayla")}
                               </button>
                               <button
                                 type="button"
@@ -563,7 +601,7 @@ export function FilesPage() {
                                 onClick={() => setPendingDeletePath(null)}
                                 className="px-1.5 py-1 font-mono text-[10px] bg-surface text-ink border border-hairline rounded-[2px] cursor-pointer"
                               >
-                                İptal
+                                {tr("İptal")}
                               </button>
                             </>
                           ) : (
@@ -572,7 +610,7 @@ export function FilesPage() {
                               onClick={() => setPendingDeletePath(entry.path)}
                               className="px-2 py-1 text-[11.5px] text-ink-muted hover:text-accent border border-transparent hover:border-accent rounded-[2px] cursor-pointer transition-colors"
                             >
-                              Sil
+                              {tr("Sil")}
                             </button>
                           )}
                         </div>
@@ -585,11 +623,17 @@ export function FilesPage() {
           </Panel>
         </div>
 
-        {/* Sağ Kolon (7 birim) — Konfigürasyon Editörü */}
-        <div className="lg:col-span-7">
-          <Panel className="h-full flex flex-col">
+        {/* Sağ Kolon (8 birim) — Konfigürasyon Editörü */}
+        <div className="lg:col-span-8 min-w-0">
+          <Panel
+            className={
+              expanded && selectedFile
+                ? "fixed inset-0 z-40 flex flex-col"
+                : "h-full flex flex-col"
+            }
+          >
             <PanelHeader
-              title="Konfigürasyon Editörü"
+              title={tr("Konfigürasyon Editörü")}
               right={
                 selectedFile ? (
                   <div className="flex items-center gap-2">
@@ -597,9 +641,9 @@ export function FilesPage() {
                       {formatBytes(selectedFile.sizeBytes)}
                     </span>
                     {isDirty ? (
-                      <Tag variant="warn">Değiştirildi</Tag>
+                      <Tag variant="warn">{tr("Değiştirildi")}</Tag>
                     ) : (
-                      <Tag variant="default">Değişmedi</Tag>
+                      <Tag variant="default">{tr("Değişmedi")}</Tag>
                     )}
                   </div>
                 ) : undefined
@@ -608,10 +652,10 @@ export function FilesPage() {
               <span className="font-mono text-[11px] text-ink-secondary truncate">
                 {selectedFile
                   ? selectedFile.path
-                  : "Düzenlemek için soldan bir dosya seçin"}
+                  : tr("Düzenlemek için soldan bir dosya seçin")}
               </span>
             </PanelHeader>
-            <PanelBody className="flex-1 flex flex-col gap-3">
+            <PanelBody className="flex-1 min-h-0 flex flex-col gap-3">
               {fileError && (
                 <AlertStrip variant="conflict">
                   <AlertIcon className="w-4 h-4 shrink-0" />
@@ -619,19 +663,96 @@ export function FilesPage() {
                 </AlertStrip>
               )}
 
+              {pendingOpenPath && (
+                <AlertStrip
+                  variant="warn"
+                  right={
+                    <>
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        onClick={() => void openFile(pendingOpenPath)}
+                      >
+                        {tr("Kaydetmeden Aç")}
+                      </Button>
+                      <Button size="sm" onClick={() => setPendingOpenPath(null)}>
+                        {tr("Vazgeç")}
+                      </Button>
+                    </>
+                  }
+                >
+                  <AlertIcon className="w-4 h-4 shrink-0 text-status-warn" />
+                  <span className="text-[12.5px] text-ink">
+                    {tr("Bu dosyada kaydedilmemiş değişiklikler var. Başka dosya açarsanız kaybolur.")}
+                  </span>
+                </AlertStrip>
+              )}
+
               {loadingFile ? (
-                <div className="flex-1 min-h-[420px] flex items-center justify-center bg-term-bg border border-term-border rounded-[2px] font-mono text-[12px] text-term-ink">
-                  Dosya sunucudan okunuyor...
+                <div className="flex-1 min-h-[440px] flex items-center justify-center bg-surface border border-hairline rounded-[2px] font-mono text-[12px] text-ink-secondary">
+                  {tr("Dosya sunucudan okunuyor...")}
                 </div>
               ) : selectedFile ? (
                 <>
-                  <textarea
-                    value={editorContent}
-                    onChange={(e) => setEditorContent(e.target.value)}
-                    spellCheck={false}
-                    aria-label="Uzak dosya konfigürasyon editörü"
-                    className="w-full min-h-[440px] flex-1 p-3 bg-term-bg border border-term-border text-term-ink font-mono text-[12px] leading-relaxed rounded-[2px] focus:outline-none focus:border-accent resize-y"
-                  />
+                  <div
+                    className={`flex flex-col border border-hairline rounded-[2px] focus-within:border-hard ${
+                      expanded
+                        ? "flex-1 min-h-0"
+                        : "h-[max(440px,calc(100vh-400px))]"
+                    }`}
+                  >
+                    <div className="flex-1 min-h-0">
+                      <CodeEditor
+                        documentKey={documentKey}
+                        value={editorContent}
+                        languageId={languageId}
+                        wrap={wrapLines}
+                        ariaLabel={tr("Uzak dosya konfigürasyon editörü")}
+                        onChange={setEditorContent}
+                        onSave={() => void handleSaveFile()}
+                        onCursor={setCursor}
+                      />
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-hairline bg-surface px-3 py-1.5 text-[12px] text-ink-secondary">
+                      <div className="flex flex-wrap items-center gap-x-4 tabular-nums">
+                        <span>
+                          {tr("Satır {0}, sütun {1}", cursor.line, cursor.column)}
+                        </span>
+                        <span>{tr("{0} satır", cursor.lines)}</span>
+                        <span>
+                          {detectLineSeparator(originalContent) === "\r\n"
+                            ? "CRLF"
+                            : "LF"}
+                        </span>
+                        <span className="text-ink-muted">
+                          {tr("Kaydet Ctrl+S · Bul Ctrl+F")}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <label className="flex cursor-pointer items-center gap-1.5">
+                          <input
+                            type="checkbox"
+                            checked={wrapLines}
+                            onChange={(e) => setWrapLines(e.target.checked)}
+                            className="h-3.5 w-3.5 accent-accent"
+                          />
+                          {tr("Satırları kaydır")}
+                        </label>
+                        <select
+                          value={languageId}
+                          aria-label={tr("Renklendirme dili")}
+                          onChange={(e) => setLanguageId(e.target.value)}
+                          className="rounded-[2px] border border-hairline bg-card px-2 py-1 text-[12px] text-ink focus:border-hard focus:outline-none"
+                        >
+                          {EDITOR_LANGUAGES.map((lang) => (
+                            <option key={lang.id} value={lang.id}>
+                              {lang.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-hairline">
                     <label className="flex items-center gap-2 text-xs text-ink cursor-pointer select-none">
@@ -642,11 +763,10 @@ export function FilesPage() {
                         className="accent-accent w-3.5 h-3.5 rounded-[2px]"
                       />
                       <span>
-                        Kaydetmeden önce{" "}
+                        {tr("Kaydetmeden önce")}{" "}
                         <code className="font-mono text-[11px] px-1 py-0.5 bg-surface border border-hairline rounded-[2px]">
                           .forgessh.bak
-                        </code>{" "}
-                        yedeği al
+                        </code>{" "}{tr("yedeği al")}
                       </span>
                     </label>
 
@@ -655,19 +775,27 @@ export function FilesPage() {
                         type="button"
                         variant="default"
                         size="sm"
+                        onClick={() => setExpanded((prev) => !prev)}
+                      >
+                        {expanded ? tr("Küçült") : tr("Tam Ekran")}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="default"
+                        size="sm"
                         disabled={!isDirty || savingFile}
                         onClick={handleRevert}
                       >
-                        Geri Al
+                        {tr("Geri Al")}
                       </Button>
                       <Button
                         type="button"
                         variant="primary"
                         size="sm"
-                        disabled={savingFile}
+                        disabled={savingFile || !isDirty}
                         onClick={() => void handleSaveFile()}
                       >
-                        {savingFile ? "Kaydediliyor..." : "Sunucuda Kaydet"}
+                        {savingFile ? tr("Kaydediliyor...") : tr("Sunucuda Kaydet")}
                       </Button>
                     </div>
                   </div>
@@ -675,12 +803,10 @@ export function FilesPage() {
               ) : (
                 <div className="flex-1 min-h-[440px] flex flex-col items-center justify-center gap-2 bg-surface border border-hairline rounded-[2px] p-6 text-center">
                   <p className="font-mono text-[12px] text-ink">
-                    Henüz bir dosya açılmadı
+                    {tr("Henüz bir dosya açılmadı")}
                   </p>
                   <p className="text-xs text-ink-secondary max-w-md">
-                    Sol taraftaki dizin listesinden bir konfigürasyon dosyası
-                    seçerek içeriğini görüntüleyebilir ve güvenli yedekleme ile
-                    düzenleyebilirsiniz.
+                    {tr("Sol taraftaki dizin listesinden bir konfigürasyon dosyası seçerek içeriğini görüntüleyebilir ve güvenli yedekleme ile düzenleyebilirsiniz.")}
                   </p>
                 </div>
               )}

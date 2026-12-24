@@ -1,5 +1,6 @@
 import { PageHeader } from "../components/layout/PageHeader";
 import { FitAddon } from "@xterm/addon-fit";
+import { SearchAddon } from "@xterm/addon-search";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -32,12 +33,25 @@ import {
   TERMUX_QUICK_COMMANDS,
   isTermuxServer,
 } from "../lib/platform";
+import {
+  COLORIZE_SHELL_COMMAND,
+  TERMINAL_FONT_MAX,
+  TERMINAL_FONT_MIN,
+  TERMINAL_PALETTES,
+  clampFontSize,
+  getPalette,
+  loadTerminalPrefs,
+  saveTerminalPrefs,
+  type TerminalPrefs,
+  type TerminalThemeId,
+} from "../lib/terminalPrefs";
 import type {
   AiDoctorDiagnosis,
   ServerInventory,
   ServerProfile,
 } from "../lib/types";
 import { useAppStore } from "../store/useAppStore";
+import { tr, trBackend } from "../lib/tr";
 
 type ConnectionStatus = "disconnected" | "connecting" | "connected" | "error";
 type DoctorProviderId = "local" | "ollama" | "lmstudio" | "openai";
@@ -53,28 +67,28 @@ interface ProviderPreset {
 const PROVIDER_PRESETS: readonly ProviderPreset[] = [
   {
     id: "local",
-    label: "Yerel Kural Motoru (Çevrimdışı)",
+    get label() { return tr("Yerel Kural Motoru (Çevrimdışı)"); },
     defaultEndpoint: "yerel://kural-motoru",
     defaultModel: "forgessh-rules-v1",
     requiresRemoteFields: false,
   },
   {
     id: "ollama",
-    label: "Ollama (Yerel)",
+    get label() { return tr("Ollama (Yerel)"); },
     defaultEndpoint: "http://127.0.0.1:11434",
     defaultModel: "qwen2.5-coder:7b",
     requiresRemoteFields: true,
   },
   {
     id: "lmstudio",
-    label: "LM Studio (Yerel)",
+    get label() { return tr("LM Studio (Yerel)"); },
     defaultEndpoint: "http://127.0.0.1:1234/v1",
     defaultModel: "local-model",
     requiresRemoteFields: true,
   },
   {
     id: "openai",
-    label: "OpenAI Uyumlu API",
+    get label() { return tr("OpenAI Uyumlu API"); },
     defaultEndpoint: "https://api.openai.com/v1",
     defaultModel: "gpt-4o-mini",
     requiresRemoteFields: true,
@@ -83,6 +97,16 @@ const PROVIDER_PRESETS: readonly ProviderPreset[] = [
 
 const ANSI_ESCAPE_RE = /\x1b\[[0-9;?]*[ -/]*[@-~]/g;
 const MAX_CAPTURE_LINES = 50;
+const IS_MAC = /mac/i.test(navigator.platform);
+const TERMINAL_FONT = '"IBM Plex Mono", ui-monospace, SFMono-Regular, monospace';
+
+async function copySelection(term: Terminal): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(term.getSelection());
+  } catch {
+    // Pano erişimi kapalıysa seçim ekranda kalır.
+  }
+}
 
 function stripAnsi(raw: string): string {
   return raw.replace(ANSI_ESCAPE_RE, "").replace(/\r/g, "");
@@ -107,14 +131,14 @@ function formatSimulatorOutput(
   }
   if (trimmed === "exit" || trimmed === "logout") {
     return {
-      lines: ["[forgessh] Yerel kabuk simülatörü oturumu sonlandırıldı."],
+      lines: [tr("[forgessh] Yerel kabuk simülatörü oturumu sonlandırıldı.")],
       exit: true,
     };
   }
   if (trimmed === "help") {
     return {
       lines: [
-        "Kullanılabilir önizleme komutları:",
+        tr("Kullanılabilir önizleme komutları:"),
         "  uname -a   free -m   ss -tulpn   docker ps",
         "  uptime     df -h     whoami      hostname",
         "  journalctl -xe       clear       exit",
@@ -178,7 +202,7 @@ function formatSimulatorOutput(
       return {
         lines: [
           "permission denied while trying to connect to the Docker daemon socket at unix:///var/run/docker.sock",
-          "İpucu: Docker kurulu değil veya servis etkin değil (Paket Kataloğundan kurabilirsiniz).",
+          tr("İpucu: Docker kurulu değil veya servis etkin değil (Paket Kataloğundan kurabilirsiniz)."),
         ],
       };
     }
@@ -217,14 +241,14 @@ function formatSimulatorOutput(
   if (trimmed.startsWith("sudo ") || trimmed.startsWith("systemctl ")) {
     return {
       lines: [
-        `[önizleme] '${trimmed}' komutu yalnızca gerçek Tauri SSH PTY oturumunda çalıştırılır.`,
+        tr("[önizleme] '{0}' komutu yalnızca gerçek Tauri SSH PTY oturumunda çalıştırılır.", trimmed),
       ],
     };
   }
 
   return {
     lines: [
-      `bash: ${trimmed.split(/\s+/)[0]}: komut bulunamadı (önizleme kabuğu — yardım için 'help' yazın)`,
+      tr("bash: {0}: komut bulunamadı (önizleme kabuğu — yardım için 'help' yazın)", trimmed.split(/\s+/)[0]),
     ],
   };
 }
@@ -237,12 +261,12 @@ function runLocalLogDiagnosis(
   const lower = logTail.toLowerCase();
   const isTermuxOs = serverOs.toLowerCase().includes("termux") || serverOs.toLowerCase().includes("android");
   const safetyWarning =
-    "Önerilen komut asla otomatik çalıştırılmaz. Komutu terminale yazmak için açıkça onaylamanız gerekir.";
+    tr("Önerilen komut asla otomatik çalıştırılmaz. Komutu terminale yazmak için açıkça onaylamanız gerekir.");
 
   if (!logTail.trim()) {
     return {
-      summary: "Tanılanacak yeterli terminal veya kurulum satırı bulunamadı.",
-      rootCause: `${serverOs} oturumu henüz komut çıktısı üretmedi veya günlük tamponu boş.`,
+      summary: tr("Tanılanacak yeterli terminal veya kurulum satırı bulunamadı."),
+      rootCause: tr("{0} oturumu henüz komut çıktısı üretmedi veya günlük tamponu boş.", serverOs),
       suggestedCommand: isTermuxOs ? "uname -a && pkg list-installed | head -n 20" : "uname -a && free -m",
       warning: safetyWarning,
     };
@@ -254,9 +278,9 @@ function runLocalLogDiagnosis(
     lower.includes("bind() to")
   ) {
     return {
-      summary: "Port çakışması nedeniyle servis dinleme soketi açılamadı.",
+      summary: tr("Port çakışması nedeniyle servis dinleme soketi açılamadı."),
       rootCause:
-        "Hedef TCP/UDP portu başka bir aktif süreç tarafından tutuluyor. Aynı porta ikinci servis bağlanamıyor.",
+        tr("Hedef TCP/UDP portu başka bir aktif süreç tarafından tutuluyor. Aynı porta ikinci servis bağlanamıyor."),
       suggestedCommand: isTermuxOs
         ? "ps -e -o pid,args && sv status $PREFIX/var/service/*"
         : "ss -tulpn | grep -E ':(80|443|5432|6379|8080)'",
@@ -269,9 +293,9 @@ function runLocalLogDiagnosis(
     lower.includes("cannot connect to the docker daemon")
   ) {
     return {
-      summary: "Docker daemon soketine erişilemedi.",
+      summary: tr("Docker daemon soketine erişilemedi."),
       rootCause:
-        "Docker servisi çalışmıyor, henüz kurulmamış veya mevcut kullanıcı docker grubuna dahil değil.",
+        tr("Docker servisi çalışmıyor, henüz kurulmamış veya mevcut kullanıcı docker grubuna dahil değil."),
       suggestedCommand: isTermuxOs
         ? "sv status $PREFIX/var/service/*"
         : "sudo systemctl status docker --no-pager",
@@ -285,10 +309,10 @@ function runLocalLogDiagnosis(
     lower.includes("var/lib/apt/lists/lock")
   ) {
     return {
-      summary: "APT/DPKG paket yöneticisi kilit dosyası meşgul.",
+      summary: tr("APT/DPKG paket yöneticisi kilit dosyası meşgul."),
       rootCause: isTermuxOs
-        ? "Yarım kalan bir pkg/dpkg süreci kilidi tutuyor olabilir."
-        : "Arka planda çalışan unattended-upgrades veya yarım kalan bir apt süreci paket kilidini tutuyor.",
+        ? tr("Yarım kalan bir pkg/dpkg süreci kilidi tutuyor olabilir.")
+        : tr("Arka planda çalışan unattended-upgrades veya yarım kalan bir apt süreci paket kilidini tutuyor."),
       suggestedCommand: isTermuxOs
         ? "ps -e -o pid,args | grep -E 'apt|dpkg|pkg'"
         : "sudo fuser -v /var/lib/dpkg/lock-frontend /var/lib/apt/lists/lock",
@@ -302,10 +326,10 @@ function runLocalLogDiagnosis(
     lower.includes("are you root")
   ) {
     return {
-      summary: "Yetki yetersizliği nedeniyle işlem reddedildi.",
+      summary: tr("Yetki yetersizliği nedeniyle işlem reddedildi."),
       rootCause: isTermuxOs
-        ? "Android/Termux rootsuz alanda çalışır; /etc veya sistem dizinlerine erişim engellidir. $HOME ve $PREFIX kullanın."
-        : "Çalıştırılan komut root veya sudo yetkisi gerektiriyor ya da dosya izinleri kısıtlı.",
+        ? tr("Android/Termux rootsuz alanda çalışır; /etc veya sistem dizinlerine erişim engellidir. $HOME ve $PREFIX kullanın.")
+        : tr("Çalıştırılan komut root veya sudo yetkisi gerektiriyor ya da dosya izinleri kısıtlı."),
       suggestedCommand: isTermuxOs
         ? "whoami && ls -la $PREFIX/etc"
         : "id && sudo -n true && echo 'sudo-hazir'",
@@ -319,8 +343,8 @@ function runLocalLogDiagnosis(
     lower.includes("oom-killer")
   ) {
     return {
-      summary: "Bellek tükenmesi (OOM) belirtisi tespit edildi.",
-      rootCause: `${serverOs} üzerinde fiziksel RAM ve swap kapasitesi süreç talebini karşılayamadı.`,
+      summary: tr("Bellek tükenmesi (OOM) belirtisi tespit edildi."),
+      rootCause: tr("{0} üzerinde fiziksel RAM ve swap kapasitesi süreç talebini karşılayamadı.", serverOs),
       suggestedCommand: isTermuxOs
         ? "cat /proc/meminfo | head -n 8"
         : "free -m && dmesg -T | grep -i oom | tail -n 10",
@@ -330,9 +354,9 @@ function runLocalLogDiagnosis(
 
   if (lower.includes("no space left on device") || lower.includes("enospc")) {
     return {
-      summary: "Disk alanı dolduğu için yazma işlemi başarısız oldu.",
+      summary: tr("Disk alanı dolduğu için yazma işlemi başarısız oldu."),
       rootCause:
-        "Kök dosya sistemi veya /var bölümü %100 doluluğa ulaştı; loglar veya imajlar temizlenmeli.",
+        tr("Kök dosya sistemi veya /var bölümü %100 doluluğa ulaştı; loglar veya imajlar temizlenmeli."),
       suggestedCommand: isTermuxOs
         ? "df -h $PREFIX && du -sh $PREFIX/var/log/* 2>/dev/null"
         : "df -h && sudo du -sh /var/log/* | sort -hr | head -n 8",
@@ -346,9 +370,9 @@ function runLocalLogDiagnosis(
     lower.includes("err")
   ) {
     return {
-      summary: `${providerLabel} incelemesinde servis veya komut hata kaydı saptandı.`,
+      summary: tr("{0} incelemesinde servis veya komut hata kaydı saptandı.", providerLabel),
       rootCause:
-        "Son satırlarda başarısız çıkış kodu veya servis başlatma uyarısı görülüyor.",
+        tr("Son satırlarda başarısız çıkış kodu veya servis başlatma uyarısı görülüyor."),
       suggestedCommand: isTermuxOs
         ? "sv status $PREFIX/var/service/* && tail -n 30 $PREFIX/var/log/sv/*/current"
         : "sudo journalctl -xe --no-pager -n 30",
@@ -357,9 +381,9 @@ function runLocalLogDiagnosis(
   }
 
   return {
-    summary: `${serverOs} son 50 satır günlük incelemesinde kritik hata imzası bulunmadı.`,
+    summary: tr("{0} son 50 satır günlük incelemesinde kritik hata imzası bulunmadı.", serverOs),
     rootCause:
-      "Çıktılar olağan sistem akışı içinde görünüyor. İsteğe bağlı olarak kaynak ve port durumu doğrulanabilir.",
+      tr("Çıktılar olağan sistem akışı içinde görünüyor. İsteğe bağlı olarak kaynak ve port durumu doğrulanabilir."),
     suggestedCommand: isTermuxOs
       ? "uptime && sv status $PREFIX/var/service/*"
       : "uptime && ss -tulpn",
@@ -374,6 +398,7 @@ export function TerminalPage() {
   const installLogs = useAppStore((s) => s.installLogs);
   const terminalLogBuffer = useAppStore((s) => s.terminalLogBuffer);
   const appendTerminalLog = useAppStore((s) => s.appendTerminalLog);
+  const connectionEpoch = useAppStore((s) => s.connectionEpoch);
 
   const server = useMemo(
     () => servers.find((item) => item.id === activeServerId) ?? servers[0],
@@ -386,6 +411,8 @@ export function TerminalPage() {
   const terminalHostRef = useRef<HTMLDivElement | null>(null);
   const xtermRef = useRef<Terminal | null>(null);
   const fitAddonRef = useRef<FitAddon | null>(null);
+  const searchAddonRef = useRef<SearchAddon | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const sessionIdRef = useRef<string | null>(null);
   const unlistenPtyRef = useRef<(() => void) | null>(null);
   const connectionStatusRef = useRef<ConnectionStatus>("disconnected");
@@ -399,6 +426,15 @@ export function TerminalPage() {
 
   const [connectionStatus, setConnectionStatus] =
     useState<ConnectionStatus>("disconnected");
+  const [prefs, setPrefs] = useState<TerminalPrefs>(loadTerminalPrefs);
+  const prefsRef = useRef(prefs);
+  const [termSize, setTermSize] = useState({ cols: 0, rows: 0 });
+  const [fullscreen, setFullscreen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchText, setSearchText] = useState("");
+  const [searchMissed, setSearchMissed] = useState(false);
+  const palette = getPalette(prefs.themeId).theme;
+
   const [connectionError, setConnectionError] = useState<string | null>(null);
   const [doctorOpen, setDoctorOpen] = useState<boolean>(true);
   const [provider, setProvider] = useState<DoctorProviderId>("local");
@@ -426,10 +462,14 @@ export function TerminalPage() {
     const term = xtermRef.current;
     if (term) {
       const buf = term.buffer.active;
-      for (let i = 0; i < buf.length; i += 1) {
+      for (
+        let i = buf.length - 1;
+        i >= 0 && termLines.length < MAX_CAPTURE_LINES;
+        i -= 1
+      ) {
         const line = buf.getLine(i)?.translateToString(true) ?? "";
         if (line.trim().length > 0) {
-          termLines.push(line);
+          termLines.unshift(line);
         }
       }
     }
@@ -514,7 +554,7 @@ export function TerminalPage() {
         term.focus();
       } catch (err) {
         const message =
-          err instanceof Error ? err.message : "PTY oturumu açılamadı.";
+          err instanceof Error ? err.message : tr("PTY oturumu açılamadı.");
         setConnectionStatus("error");
         setConnectionError(message);
         term.writeln(`\r\n[hata] ${message}`);
@@ -527,10 +567,10 @@ export function TerminalPage() {
     setConnectionStatus("connected");
     simInputRef.current = "";
     term.writeln(
-      `[forgessh] Yerel kabuk simülatörü bağlandı -> ${targetServer.username}@${targetServer.host}:${targetServer.port} (${targetServer.osLabel})`
+      tr("[forgessh] Yerel kabuk simülatörü bağlandı -> {0}@{1}:{2} ({3})", targetServer.username, targetServer.host, targetServer.port, targetServer.osLabel)
     );
     term.writeln(
-      "[bilgi] Tauri masaüstü derlemesinde bu kanal gerçek SSH PTY oturumuna bağlanır. Yardım için 'help' yazın."
+      tr("[bilgi] Tauri masaüstü derlemesinde bu kanal gerçek SSH PTY oturumuna bağlanır. Yardım için 'help' yazın.")
     );
     term.write(getPromptText(targetServer));
     syncLogPreviewIfAuto();
@@ -541,7 +581,7 @@ export function TerminalPage() {
     const term = xtermRef.current;
     await closeActiveSession();
     if (term) {
-      term.writeln("\r\n[forgessh] Oturum bağlantısı kesildi.");
+      term.writeln(tr("\r\n[forgessh] Oturum bağlantısı kesildi."));
       syncLogPreviewIfAuto();
     }
   }, [closeActiveSession, syncLogPreviewIfAuto]);
@@ -633,42 +673,55 @@ export function TerminalPage() {
 
     const term = new Terminal({
       cursorBlink: true,
-      convertEol: true,
-      scrollback: 2000,
-      fontFamily: '"IBM Plex Mono", ui-monospace, SFMono-Regular, monospace',
-      fontSize: 12.5,
-      lineHeight: 1.4,
-      theme: {
-        background: "#151412",
-        foreground: "#EBE7DC",
-        cursor: "#D9411E",
-        cursorAccent: "#151412",
-        selectionBackground: "#3A362E",
-        black: "#151412",
-        red: "#E25A3B",
-        green: "#5E9E6E",
-        yellow: "#D99B26",
-        blue: "#8D887B",
-        magenta: "#C86D51",
-        cyan: "#B8A88A",
-        white: "#EBE7DC",
-        brightBlack: "#8D887B",
-        brightRed: "#E25A3B",
-        brightGreen: "#5E9E6E",
-        brightYellow: "#D99B26",
-        brightBlue: "#B8B2A4",
-        brightMagenta: "#D9411E",
-        brightCyan: "#D6D0C2",
-        brightWhite: "#F4F2EC",
-      },
+      scrollback: 5000,
+      fontFamily: TERMINAL_FONT,
+      fontSize: prefsRef.current.fontSize,
+      lineHeight: 1.25,
+      minimumContrastRatio: 3,
+      theme: getPalette(prefsRef.current.themeId).theme,
     });
     const fitAddon = new FitAddon();
+    const searchAddon = new SearchAddon();
     term.loadAddon(fitAddon);
+    term.loadAddon(searchAddon);
+    const sizeDisposable = term.onResize(setTermSize);
     term.open(hostEl);
     fitAddon.fit();
+    setTermSize({ cols: term.cols, rows: term.rows });
 
     xtermRef.current = term;
     fitAddonRef.current = fitAddon;
+    searchAddonRef.current = searchAddon;
+
+    // Yazı tipi sonradan yüklenirse hücre genişliği yedek yazı tipine göre kalır.
+    let disposed = false;
+    void document.fonts.load(`13px ${TERMINAL_FONT}`).then(() => {
+      if (disposed) return;
+      term.options.fontFamily = "monospace";
+      term.options.fontFamily = TERMINAL_FONT;
+      fitAddon.fit();
+    });
+
+    term.attachCustomKeyEventHandler((event) => {
+      if (event.type !== "keydown" || !event.ctrlKey || event.altKey) return true;
+      const key = event.key.toLowerCase();
+      // Seçim varken Ctrl+C kopyalar, yokken her zamanki gibi komutu keser.
+      if (key === "c" && (event.shiftKey || term.hasSelection())) {
+        event.preventDefault();
+        if (term.hasSelection()) {
+          void copySelection(term);
+          term.clearSelection();
+        }
+        return false;
+      }
+      if (event.shiftKey && key === "v") return false;
+      if (event.shiftKey && key === "f") {
+        event.preventDefault();
+        setSearchOpen(true);
+        return false;
+      }
+      return true;
+    });
 
     const dataDisposable = term.onData((data) => {
       if (connectionStatusRef.current !== "connected") return;
@@ -751,11 +804,14 @@ export function TerminalPage() {
     return () => {
       window.removeEventListener("resize", handleResize);
       resizeObserver.disconnect();
+      disposed = true;
       dataDisposable.dispose();
+      sizeDisposable.dispose();
       void closeActiveSession();
       term.dispose();
       xtermRef.current = null;
       fitAddonRef.current = null;
+      searchAddonRef.current = null;
     };
   }, [closeActiveSession, executeSimCommand]);
 
@@ -764,7 +820,48 @@ export function TerminalPage() {
     if (!server?.id || !xtermRef.current) return;
     xtermRef.current.clear();
     void connectSession();
-  }, [server?.id, connectSession]);
+  }, [server?.id, connectionEpoch, connectSession]);
+
+  useEffect(() => {
+    prefsRef.current = prefs;
+    saveTerminalPrefs(prefs);
+    const term = xtermRef.current;
+    if (!term) return;
+    term.options.theme = getPalette(prefs.themeId).theme;
+    term.options.fontSize = prefs.fontSize;
+    fitAddonRef.current?.fit();
+  }, [prefs]);
+
+  useEffect(() => {
+    if (searchOpen) searchInputRef.current?.focus();
+  }, [searchOpen]);
+
+  const changeFontSize = (delta: number) =>
+    setPrefs((prev) => ({
+      ...prev,
+      fontSize: clampFontSize(prev.fontSize + delta),
+    }));
+
+  const runSearch = (text: string, direction: "next" | "previous") => {
+    const addon = searchAddonRef.current;
+    if (!addon) return;
+    if (!text) {
+      addon.clearDecorations();
+      xtermRef.current?.clearSelection();
+      setSearchMissed(false);
+      return;
+    }
+    const found =
+      direction === "next" ? addon.findNext(text) : addon.findPrevious(text);
+    setSearchMissed(!found);
+  };
+
+  const closeSearch = () => {
+    setSearchOpen(false);
+    setSearchMissed(false);
+    searchAddonRef.current?.clearDecorations();
+    xtermRef.current?.focus();
+  };
 
   // Doctor panel açıldığında veya store logları güncellendiğinde otomatik önizlemeyi tazele
   useEffect(() => {
@@ -838,7 +935,7 @@ export function TerminalPage() {
       const msg =
         err instanceof Error
           ? err.message
-          : "Log analizi sırasında beklenmeyen bir hata oluştu.";
+          : tr("Log analizi sırasında beklenmeyen bir hata oluştu.");
       setDoctorError(msg);
     } finally {
       setIsAnalyzing(false);
@@ -849,13 +946,13 @@ export function TerminalPage() {
     if (!diagnosis?.suggestedCommand) return;
     if (connectionStatus !== "connected") {
       setDoctorError(
-        "Komutu yazmak için önce aktif bir terminal oturumu bağlayın."
+        tr("Komutu yazmak için önce aktif bir terminal oturumu bağlayın.")
       );
       return;
     }
     sendCommand(diagnosis.suggestedCommand, false);
     setCommandInjectedNotice(
-      "Önerilen komut aktif terminal satırına yazıldı. Çalıştırmak için terminalde Enter tuşuna basın."
+      tr("Önerilen komut aktif terminal satırına yazıldı. Çalıştırmak için terminalde Enter tuşuna basın.")
     );
   };
 
@@ -873,25 +970,25 @@ export function TerminalPage() {
 
   const statusLabel =
     connectionStatus === "connected"
-      ? "PTY bağlı"
+      ? tr("PTY bağlı")
       : connectionStatus === "connecting"
-        ? "Bağlanıyor"
+        ? tr("Bağlanıyor")
         : connectionStatus === "error"
-          ? "Bağlantı hatası"
-          : "Bağlı değil";
+          ? tr("Bağlantı hatası")
+          : tr("Bağlı değil");
 
   return (
     <div className="flex flex-col gap-4">
       <PageHeader pageId="terminal">
           <Tag variant={statusTagVariant}>{statusLabel}</Tag>
-          {!tauriMode && <Tag variant="default">Web kabuk simülatörü</Tag>}
+          {!tauriMode && <Tag variant="default">{tr("Web kabuk simülatörü")}</Tag>}
           <Button
             size="sm"
             variant="default"
             onClick={() => setDoctorOpen((prev) => !prev)}
           >
             <ShieldIcon size={13} />
-            {doctorOpen ? "Hata Doktorunu Gizle" : "Hata Doktorunu Aç"}
+            {doctorOpen ? tr("Hata Doktorunu Gizle") : tr("Hata Doktorunu Aç")}
           </Button>
       </PageHeader>
 
@@ -908,12 +1005,18 @@ export function TerminalPage() {
         }`}
       >
         {/* SOL PANEL: CANLI XTERM.JS PTY TERMİNALİ */}
-        <Panel className="min-w-0">
+        <Panel
+          className={
+            fullscreen
+              ? "fixed inset-0 z-40 flex flex-col"
+              : "flex min-w-0 flex-col"
+          }
+        >
           <PanelHeader
             title={
               <span className="inline-flex items-center gap-2">
                 <TerminalIcon size={14} className="text-ink-secondary" />
-                <span>Oturum</span>
+                <span>{tr("Oturum")}</span>
               </span>
             }
             right={
@@ -944,7 +1047,7 @@ export function TerminalPage() {
                   onClick={() => void disconnectSession()}
                   disabled={connectionStatus === "connecting"}
                 >
-                  Bağlantıyı Kes
+                  {tr("Bağlantıyı Kes")}
                 </Button>
               ) : (
                 <Button
@@ -953,18 +1056,39 @@ export function TerminalPage() {
                   onClick={() => void connectSession()}
                   disabled={!server}
                 >
-                  Bağlan
+                  {tr("Bağlan")}
                 </Button>
               )}
               <Button size="sm" onClick={handleClearTerminal}>
-                Temizle
+                {tr("Temizle")}
+              </Button>
+              <Button
+                size="sm"
+                title="Ctrl+Shift+F"
+                onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
+              >
+                {tr("Ara")}
+              </Button>
+              <Button size="sm" onClick={() => setFullscreen((prev) => !prev)}>
+                {fullscreen ? tr("Küçült") : tr("Tam Ekran")}
               </Button>
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="mr-1 font-sans text-[11.5px] text-ink-muted">
-                Hızlı Teşhis:
+                {tr("Hızlı Teşhis:")}
               </span>
+              {tauriMode && (
+                <button
+                  type="button"
+                  disabled={connectionStatus !== "connected"}
+                  title={tr("ls, grep ve komut satırını renklendirir. Yalnızca bu oturumda geçerlidir, sunucudaki dosyalar değişmez.")}
+                  onClick={() => sendCommand(COLORIZE_SHELL_COMMAND, true)}
+                  className="cursor-pointer rounded-[2px] border border-accent bg-card px-2 py-[3px] text-[11.5px] font-semibold text-accent transition-colors enabled:hover:bg-accent-soft disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  {tr("Kabuğu Renklendir")}
+                </button>
+              )}
               {quickCommands.map((item) => (
                 <button
                   key={item.cmd}
@@ -979,22 +1103,129 @@ export function TerminalPage() {
             </div>
           </div>
 
-          <PanelBody className="p-3">
-            <div className="rounded-[2px] border border-term-border bg-term-bg">
-              <div className="flex items-center justify-between border-b border-term-border px-3 py-1.5 font-mono text-[10.5px] text-term-muted">
-                <span>
-                  PTY // {server ? `${server.name} (${server.osLabel})` : "hedef-yok"}
-                </span>
-                <span className="tabular-mono">TERM=xterm-256color</span>
-              </div>
-              <div className="p-2.5">
-                <div
-                  ref={terminalHostRef}
-                  className="h-[440px] w-full"
-                />
-              </div>
+          {searchOpen && (
+            <form
+              className="flex flex-wrap items-center gap-2 border-b border-hairline bg-surface px-[14px] py-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                runSearch(searchText, "next");
+              }}
+            >
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={searchText}
+                aria-label={tr("Terminal çıktısında ara")}
+                placeholder={tr("Terminal çıktısında ara")}
+                spellCheck={false}
+                onChange={(e) => {
+                  setSearchText(e.target.value);
+                  runSearch(e.target.value, "next");
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") closeSearch();
+                }}
+                className="min-w-[200px] flex-1 rounded-[2px] border border-hairline bg-card px-2.5 py-1 font-mono text-[12px] text-ink focus:border-accent focus:outline-none"
+              />
+              {searchMissed && (
+                <span className="text-[12px] text-status-err">{tr("Bulunamadı")}</span>
+              )}
+              <Button size="sm" onClick={() => runSearch(searchText, "previous")}>
+                {tr("Önceki")}
+              </Button>
+              <Button size="sm" type="submit">
+                {tr("Sonraki")}
+              </Button>
+              <Button size="sm" variant="quiet" onClick={closeSearch}>
+                {tr("Kapat")}
+              </Button>
+            </form>
+          )}
+
+          <div
+            className="flex min-h-0 flex-1 flex-col"
+            style={{ backgroundColor: palette.background }}
+          >
+            <div
+              className={`min-h-0 px-3 pb-1 pt-3 ${
+                fullscreen ? "flex-1" : "h-[max(440px,calc(100vh-330px))]"
+              }`}
+            >
+              <div ref={terminalHostRef} className="h-full w-full" />
             </div>
-          </PanelBody>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-hairline bg-surface px-[14px] py-1.5 text-[12px] text-ink-secondary">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span>{server ? `${server.name} · ${trBackend(server.osLabel)}` : "—"}</span>
+              <span className="tabular-mono">
+                {termSize.cols}×{termSize.rows}
+              </span>
+              {!IS_MAC && (
+                <span className="text-ink-muted">
+                  {tr("Kopyala Ctrl+Shift+C · Yapıştır Ctrl+Shift+V")}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-3">
+              <div className="flex items-center gap-1">
+                <Button
+                  size="sm"
+                  variant="quiet"
+                  aria-label={tr("Yazıyı küçült")}
+                  disabled={prefs.fontSize <= TERMINAL_FONT_MIN}
+                  onClick={() => changeFontSize(-1)}
+                >
+                  A−
+                </Button>
+                <span className="tabular-mono w-6 text-center">
+                  {prefs.fontSize}
+                </span>
+                <Button
+                  size="sm"
+                  variant="quiet"
+                  aria-label={tr("Yazıyı büyüt")}
+                  disabled={prefs.fontSize >= TERMINAL_FONT_MAX}
+                  onClick={() => changeFontSize(1)}
+                >
+                  A+
+                </Button>
+              </div>
+              <span className="flex gap-[3px]" aria-hidden="true">
+                {[
+                  palette.red,
+                  palette.yellow,
+                  palette.green,
+                  palette.cyan,
+                  palette.blue,
+                  palette.magenta,
+                ].map((color) => (
+                  <span
+                    key={color}
+                    className="h-3 w-2 rounded-[1px]"
+                    style={{ backgroundColor: color }}
+                  />
+                ))}
+              </span>
+              <select
+                value={prefs.themeId}
+                aria-label={tr("Terminal renkleri")}
+                onChange={(e) =>
+                  setPrefs((prev) => ({
+                    ...prev,
+                    themeId: e.target.value as TerminalThemeId,
+                  }))
+                }
+                className="rounded-[2px] border border-hairline bg-card px-2 py-1 text-[12px] text-ink focus:border-hard focus:outline-none"
+              >
+                {TERMINAL_PALETTES.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
         </Panel>
 
         {/* SAĞ PANEL: HATA DOKTORU (OPSİYONEL LLM ENTEGRASYONU) */}
@@ -1004,12 +1235,12 @@ export function TerminalPage() {
               title={
                 <span className="inline-flex items-center gap-2">
                   <ShieldIcon size={14} className="text-accent" />
-                  <span>Hata doktoru</span>
+                  <span>{tr("Hata doktoru")}</span>
                 </span>
               }
               right={
                 <span className="text-[12px] text-ink-secondary">
-                  Komutlar onayınız olmadan çalışmaz
+                  {tr("Komutlar onayınız olmadan çalışmaz")}
                 </span>
               }
             />
@@ -1018,7 +1249,7 @@ export function TerminalPage() {
               <div className="flex flex-col gap-2">
                 <label className="flex flex-col gap-1">
                   <span className="font-sans text-[11.5px] text-ink-muted">
-                    Tanılama Sağlayıcısı
+                    {tr("Tanılama Sağlayıcısı")}
                   </span>
                   <select
                     value={provider}
@@ -1065,13 +1296,13 @@ export function TerminalPage() {
                       <label className="flex flex-col gap-1">
                         <span className="inline-flex items-center gap-1 font-sans text-[11.5px] text-ink-muted">
                           <LockIcon size={10} />
-                          <span>API Anahtarı (Ops.)</span>
+                          <span>{tr("API Anahtarı (Ops.)")}</span>
                         </span>
                         <input
                           type="password"
                           value={apiKey}
                           onChange={(e) => setApiKey(e.target.value)}
-                          placeholder="Yalnızca yerel oturum"
+                          placeholder={tr("Yalnızca yerel oturum")}
                           className="rounded-[2px] border border-hairline bg-surface px-2.5 py-1.5 font-mono text-[11.5px] text-ink focus:border-hard focus:outline-none"
                         />
                       </label>
@@ -1079,8 +1310,7 @@ export function TerminalPage() {
                   </div>
                 ) : (
                   <div className="rounded-[2px] border border-hairline bg-surface px-2.5 py-2 font-mono text-[11px] text-ink-secondary">
-                    Çevrimdışı kural motoru aktif. Harici API veya internet
-                    bağlantısı kullanılmaz.
+                    {tr("Çevrimdışı kural motoru aktif. Harici API veya internet bağlantısı kullanılmaz.")}
                   </div>
                 )}
               </div>
@@ -1089,7 +1319,7 @@ export function TerminalPage() {
               <div className="flex flex-col gap-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-sans text-[11.5px] text-ink-muted">
-                    Son 50 Satır Günlük (Düzenlenebilir)
+                    {tr("Son 50 Satır Günlük (Düzenlenebilir)")}
                   </span>
                   <button
                     type="button"
@@ -1097,7 +1327,7 @@ export function TerminalPage() {
                     className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-hairline bg-surface px-2 py-[2px] font-mono text-[10px] text-ink-secondary hover:border-hard hover:text-ink"
                   >
                     <RefreshIcon size={11} />
-                    <span>Yenile</span>
+                    <span>{tr("Yenile")}</span>
                   </button>
                 </div>
                 <textarea
@@ -1107,7 +1337,7 @@ export function TerminalPage() {
                     hasManualLogEditRef.current = true;
                     setLogPreview(e.target.value);
                   }}
-                  placeholder="Terminal çıktıları ve kurulum günlükleri burada otomatik yakalanır..."
+                  placeholder={tr("Terminal çıktıları ve kurulum günlükleri burada otomatik yakalanır...")}
                   className="w-full resize-y rounded-[2px] border border-term-border bg-term-bg p-2.5 font-mono text-[11px] leading-[1.45] text-term-ink placeholder:text-term-muted focus:border-accent focus:outline-none"
                 />
               </div>
@@ -1119,8 +1349,8 @@ export function TerminalPage() {
                 disabled={isAnalyzing}
               >
                 {isAnalyzing
-                  ? "Günlük Analiz Ediliyor..."
-                  : "Son 50 Satırı Teşhis Et"}
+                  ? tr("Günlük Analiz Ediliyor...")
+                  : tr("Son 50 Satırı Teşhis Et")}
               </Button>
 
               {doctorError ? (
@@ -1140,20 +1370,20 @@ export function TerminalPage() {
                     />
                     <span className="text-[11px] font-medium text-ink">
                       {diagnosis.warning ||
-                        "Önerilen komut asla otomatik çalıştırılmaz."}
+                        tr("Önerilen komut asla otomatik çalıştırılmaz.")}
                     </span>
                   </AlertStrip>
 
                   <div className="rounded-[2px] border border-hairline bg-surface p-2.5">
                     <div className="font-sans text-[11.5px] text-ink-muted">
-                      Özet
+                      {tr("Özet")}
                     </div>
                     <div className="mt-1 text-[12px] font-medium text-ink">
                       {diagnosis.summary}
                     </div>
 
                     <div className="mt-2.5 font-sans text-[11.5px] text-ink-muted">
-                      Kök Neden
+                      {tr("Kök Neden")}
                     </div>
                     <div className="mt-1 text-[11.5px] leading-relaxed text-ink-secondary">
                       {diagnosis.rootCause}
@@ -1162,7 +1392,7 @@ export function TerminalPage() {
                     {diagnosis.suggestedCommand ? (
                       <>
                         <div className="mt-2.5 font-sans text-[11.5px] text-ink-muted">
-                          Önerilen Komut
+                          {tr("Önerilen Komut")}
                         </div>
                         <pre className="mt-1 overflow-x-auto rounded-[2px] border border-term-border bg-term-bg px-2.5 py-2 font-mono text-[11.5px] text-term-ok">
                           {diagnosis.suggestedCommand}
@@ -1179,7 +1409,7 @@ export function TerminalPage() {
                       onClick={handleInjectApprovedCommand}
                     >
                       <CheckIcon size={13} />
-                      Komutu Terminale Yaz (Onaylı)
+                      {tr("Komutu Terminale Yaz (Onaylı)")}
                     </Button>
                   ) : null}
 

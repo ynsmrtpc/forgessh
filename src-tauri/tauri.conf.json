@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "ForgeSSH — Yerel SSH Sunucu Keşif & Orkestratör",
+        "title": "ForgeSSH",
         "width": 1360,
         "height": 860,
         "minWidth": 1024,

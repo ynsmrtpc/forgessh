@@ -230,3 +230,20 @@ export function CopyIcon(props: IconProps) {
     </TechnicalIcon>
   );
 }
+
+export function FolderIcon(props: IconProps) {
+  return (
+    <TechnicalIcon {...props}>
+      <path d="M2 3.5H6.5L8 5.25H14V12.75H2V3.5Z" />
+    </TechnicalIcon>
+  );
+}
+
+export function FileIcon(props: IconProps) {
+  return (
+    <TechnicalIcon {...props}>
+      <path d="M3.5 2H9.5L12.5 5V14H3.5V2Z" />
+      <path d="M9.5 2V5H12.5" />
+    </TechnicalIcon>
+  );
+}

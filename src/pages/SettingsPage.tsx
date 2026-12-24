@@ -16,6 +16,7 @@ import {
   Tag,
 } from "../components/ui";
 import { useI18n } from "../lib/i18n";
+import { trBackend } from "../lib/tr";
 import { ipcOpenReleaseUrl, isTauriRuntime } from "../lib/ipc";
 import { useAppStore } from "../store/useAppStore";
 
@@ -433,7 +434,7 @@ export function SettingsPage() {
                 >
                   <AlertIcon size={15} className="shrink-0 text-status-err" />
                   <span className="font-mono text-[12px] text-ink">
-                    {updateError}
+                    {trBackend(updateError)}
                   </span>
                 </AlertStrip>
               )}
@@ -441,7 +442,7 @@ export function SettingsPage() {
               {updateNotice && !updateError && (
                 <AlertStrip variant="protected">
                   <CheckIcon size={15} className="shrink-0 text-status-ok" />
-                  <span className="text-[12.5px] text-ink">{updateNotice}</span>
+                  <span className="text-[12.5px] text-ink">{trBackend(updateNotice)}</span>
                 </AlertStrip>
               )}
 

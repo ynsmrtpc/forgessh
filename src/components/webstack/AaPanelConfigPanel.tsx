@@ -19,6 +19,7 @@ import {
 } from "../../lib/ipc";
 import type { AaPanelInfo } from "../../lib/types";
 import { extractErrorMessage } from "./format";
+import { tr } from "../../lib/tr";
 
 export interface AaPanelConfigPanelProps {
   serverId: string;
@@ -61,7 +62,7 @@ export function AaPanelConfigPanel({
 
     const trimmedKey = apiKey.trim();
     if (!trimmedKey) {
-      setErrorMsg("aaPanel API anahtarı (api_sk) boş bırakılamaz.");
+      setErrorMsg(tr("aaPanel API anahtarı (api_sk) boş bırakılamaz."));
       return;
     }
 
@@ -70,7 +71,7 @@ export function AaPanelConfigPanel({
       parsedPort !== null &&
       (!Number.isInteger(parsedPort) || parsedPort < 1 || parsedPort > 65535)
     ) {
-      setErrorMsg("Panel portu 1 ile 65535 arasında geçerli bir tam sayı olmalıdır.");
+      setErrorMsg(tr("Panel portu 1 ile 65535 arasında geçerli bir tam sayı olmalıdır."));
       return;
     }
 
@@ -87,12 +88,12 @@ export function AaPanelConfigPanel({
       setExpanded(false);
       onUpdated(
         updated,
-        "aaPanel API anahtarı yerel kasaya şifrelenerek kaydedildi; SSH tünel modu etkin."
+        tr("aaPanel API anahtarı yerel kasaya şifrelenerek kaydedildi; SSH tünel modu etkin.")
       );
     } catch (err) {
       if (activeServerRef.current !== targetId) return;
       setErrorMsg(
-        extractErrorMessage(err, "aaPanel yapılandırması kaydedilemedi.")
+        extractErrorMessage(err, tr("aaPanel yapılandırması kaydedilemedi."))
       );
     } finally {
       if (activeServerRef.current === targetId) {
@@ -112,12 +113,12 @@ export function AaPanelConfigPanel({
       setConfirmClear(false);
       onUpdated(
         updated,
-        "aaPanel API anahtarı yerel kasadan silindi; salt-okunur SSH moduna dönüldü."
+        tr("aaPanel API anahtarı yerel kasadan silindi; salt-okunur SSH moduna dönüldü.")
       );
     } catch (err) {
       if (activeServerRef.current !== targetId) return;
       setErrorMsg(
-        extractErrorMessage(err, "aaPanel API anahtarı silinemedi.")
+        extractErrorMessage(err, tr("aaPanel API anahtarı silinemedi."))
       );
     } finally {
       if (activeServerRef.current === targetId) {
@@ -134,7 +135,7 @@ export function AaPanelConfigPanel({
         title={
           <span className="inline-flex items-center gap-2">
             <ShieldIcon size={14} className="text-accent" />
-            <span>aaPanel tünel &amp; open API durumu</span>
+            <span>{tr("aaPanel tünel & open API durumu")}</span>
           </span>
         }
         right={
@@ -143,8 +144,8 @@ export function AaPanelConfigPanel({
               <Led variant={info.apiKeyConfigured ? "ok" : "warn"} />
               <span>
                 {info.apiKeyConfigured
-                  ? "API: Kasada kayıtlı"
-                  : "API anahtarı yok"}
+                  ? tr("API: Kasada kayıtlı")
+                  : tr("API anahtarı yok")}
               </span>
             </Tag>
             <Button
@@ -152,7 +153,7 @@ export function AaPanelConfigPanel({
               variant={expanded ? "hard" : "default"}
               onClick={() => setExpanded((prev) => !prev)}
             >
-              {expanded ? "Formu Gizle" : "API Ayarla"}
+              {expanded ? tr("Formu Gizle") : tr("API Ayarla")}
             </Button>
           </div>
         }
@@ -172,7 +173,7 @@ export function AaPanelConfigPanel({
 
           <div className="rounded-[2px] border border-hairline bg-surface px-2.5 py-2">
             <div className="font-sans text-[11.5px] text-ink-muted">
-              Protokol / TLS
+              {tr("Protokol / TLS")}
             </div>
             <div className="mt-0.5 font-mono text-[12px] font-bold text-ink">
               {info.useTls ? "HTTPS (TLS)" : "HTTP"}
@@ -181,7 +182,7 @@ export function AaPanelConfigPanel({
 
           <div className="rounded-[2px] border border-hairline bg-surface px-2.5 py-2">
             <div className="font-sans text-[11.5px] text-ink-muted">
-              Sürüm
+              {tr("Sürüm")}
             </div>
             <div className="mt-0.5 tabular-mono text-[12px] font-bold text-ink">
               {info.version || "—"}
@@ -190,30 +191,30 @@ export function AaPanelConfigPanel({
 
           <div className="rounded-[2px] border border-hairline bg-surface px-2.5 py-2">
             <div className="font-sans text-[11.5px] text-ink-muted">
-              BT durumu
+              {tr("BT durumu")}
             </div>
             <div className="mt-0.5 inline-flex items-center gap-1.5 font-mono text-[11.5px] font-bold text-ink">
               <Led variant={panelRunning ? "ok" : "warn"} />
-              <span>{info.panelStatus ? info.panelStatus.toUpperCase() : "Bilinmiyor"}</span>
+              <span>{info.panelStatus ? info.panelStatus.toUpperCase() : tr("Bilinmiyor")}</span>
             </div>
           </div>
 
           <div className="rounded-[2px] border border-hairline bg-surface px-2.5 py-2">
             <div className="font-sans text-[11.5px] text-ink-muted">
-              API durumu
+              {tr("API durumu")}
             </div>
             <div className="mt-0.5 font-mono text-[11.5px] font-bold text-ink">
-              {info.apiEnabled ? "Açık" : "Kapalı"}
+              {info.apiEnabled ? tr("Açık") : tr("Kapalı")}
             </div>
           </div>
 
           <div className="rounded-[2px] border border-hairline bg-surface px-2.5 py-2">
             <div className="font-sans text-[11.5px] text-ink-muted">
-              Tünel / Giriş yolu
+              {tr("Tünel / Giriş yolu")}
             </div>
             <div className="mt-0.5 font-mono text-[11.5px] font-bold text-ink">
-              {info.tunnelReady ? "Tünel hazır" : "Kapalı"}
-              {info.hasEntrancePath ? " · Özel" : ""}
+              {info.tunnelReady ? tr("Tünel hazır") : tr("Kapalı")}
+              {info.hasEntrancePath ? tr(" · Özel") : ""}
             </div>
           </div>
         </div>
@@ -223,11 +224,10 @@ export function AaPanelConfigPanel({
           <AlertStrip variant="protected">
             <LockIcon size={14} className="shrink-0 text-status-ok" />
             <div className="text-[11.5px] leading-snug text-ink">
-              <span className="font-semibold">direct-tcpip SSH Tüneli:</span>{" "}
+              <span className="font-semibold">{tr("direct-tcpip SSH Tüneli:")}</span>{" "}
               <span className="text-ink-secondary">
-                aaPanel portu dış ağa açılmaz; istekler yalnızca{" "}
-                <span className="font-mono">127.0.0.1</span> üzerinden geçici
-                loopback tünel ile imzalanarak iletilir.
+                {tr("aaPanel portu dış ağa açılmaz; istekler yalnızca")}{" "}
+                <span className="font-mono">127.0.0.1</span>{" "}{tr("üzerinden geçici loopback tünel ile imzalanarak iletilir.")}
               </span>
             </div>
           </AlertStrip>
@@ -236,18 +236,16 @@ export function AaPanelConfigPanel({
             variant="warn"
             right={
               <Button size="sm" onClick={onOpenFiles}>
-                <span>Dosyalar</span>
+                <span>{tr("Dosyalar")}</span>
                 <ArrowRightIcon size={12} />
               </Button>
             }
           >
             <AlertIcon size={14} className="shrink-0 text-status-warn" />
             <div className="text-[11.5px] leading-snug text-ink">
-              <span className="font-semibold">CVE Güvenlik Kuralı:</span>{" "}
+              <span className="font-semibold">{tr("CVE Güvenlik Kuralı:")}</span>{" "}
               <span className="text-ink-secondary">
-                Dosya düzenleme için aaPanel dosya yöneticisi kullanılmaz;
-                ForgeSSH <span className="font-semibold">Dosya &amp; Konfigürasyon</span>{" "}
-                modülünü kullanın.
+                {tr("Dosya düzenleme için aaPanel dosya yöneticisi kullanılmaz; ForgeSSH")}{" "}<span className="font-semibold">{tr("Dosya & Konfigürasyon")}</span>{" "}{tr("modülünü kullanın.")}
               </span>
             </div>
           </AlertStrip>
@@ -267,10 +265,10 @@ export function AaPanelConfigPanel({
           >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-2">
               <span className="font-sans text-[11.5px] font-semibold text-ink">
-                Yerel Kasa · aaPanel Open API Kimlik Bilgisi
+                {tr("Yerel Kasa · aaPanel Open API Kimlik Bilgisi")}
               </span>
               <span className="font-mono text-[10.5px] text-ink-muted">
-                Anahtar kaydedildikten sonra bir daha ekranda gösterilmez
+                {tr("Anahtar kaydedildikten sonra bir daha ekranda gösterilmez")}
               </span>
             </div>
 
@@ -280,7 +278,7 @@ export function AaPanelConfigPanel({
                   htmlFor="aapanel-api-key"
                   className="font-sans text-[11.5px] text-ink-secondary"
                 >
-                  API Anahtarı (api_sk)
+                  {tr("API Anahtarı (api_sk)")}
                 </label>
                 <input
                   id="aapanel-api-key"
@@ -290,8 +288,8 @@ export function AaPanelConfigPanel({
                   onChange={(e) => setApiKey(e.target.value)}
                   placeholder={
                     info.apiKeyConfigured
-                      ? "Kasada kayıtlı anahtarı yenilemek için girin"
-                      : "aaPanel → Settings → API üzerinden aldığınız anahtar"
+                      ? tr("Kasada kayıtlı anahtarı yenilemek için girin")
+                      : tr("aaPanel → Settings → API üzerinden aldığınız anahtar")
                   }
                   className="w-full rounded-[2px] border border-hairline bg-card px-2.5 py-1.5 font-mono text-[12px] text-ink placeholder:text-ink-muted focus:border-hard focus:outline-none"
                 />
@@ -302,7 +300,7 @@ export function AaPanelConfigPanel({
                   htmlFor="aapanel-port"
                   className="font-sans text-[11.5px] text-ink-secondary"
                 >
-                  Panel Portu
+                  {tr("Panel Portu")}
                 </label>
                 <input
                   id="aapanel-port"
@@ -353,7 +351,7 @@ export function AaPanelConfigPanel({
               <div className="flex flex-wrap items-center gap-2">
                 <Button type="submit" variant="primary" size="sm" disabled={busy}>
                   <LockIcon size={12} />
-                  <span>{busy ? "Kaydediliyor..." : "Kasaya Kaydet"}</span>
+                  <span>{busy ? tr("Kaydediliyor...") : tr("Kasaya Kaydet")}</span>
                 </Button>
 
                 {info.apiKeyConfigured && !confirmClear && (
@@ -363,7 +361,7 @@ export function AaPanelConfigPanel({
                     disabled={busy}
                     onClick={() => setConfirmClear(true)}
                   >
-                    Anahtarı Temizle
+                    {tr("Anahtarı Temizle")}
                   </Button>
                 )}
 
@@ -376,7 +374,7 @@ export function AaPanelConfigPanel({
                       disabled={busy}
                       onClick={() => void handleClear()}
                     >
-                      Silmeyi Onayla
+                      {tr("Silmeyi Onayla")}
                     </Button>
                     <Button
                       type="button"
@@ -384,14 +382,14 @@ export function AaPanelConfigPanel({
                       disabled={busy}
                       onClick={() => setConfirmClear(false)}
                     >
-                      Vazgeç
+                      {tr("Vazgeç")}
                     </Button>
                   </>
                 )}
               </div>
 
               <span className="font-mono text-[10.5px] text-ink-muted">
-                aaPanel beyaz liste notu: Sunucu yerel loopback (127.0.0.1) izinli olmalıdır
+                {tr("aaPanel beyaz liste notu: Sunucu yerel loopback (127.0.0.1) izinli olmalıdır")}
               </span>
             </div>
           </form>

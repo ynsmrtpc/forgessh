@@ -18,6 +18,7 @@ import {
 } from "../components/ui";
 import { isTermuxServer, SWAP_INSTALL_STEPS } from "../lib/platform";
 import { useAppStore } from "../store/useAppStore";
+import { localeTag, tr, trBackend } from "../lib/tr";
 
 const SWAP_RECIPE_ID = "system-swap-2g";
 
@@ -29,10 +30,10 @@ function clampPercent(used: number, total: number): number {
 }
 
 function formatScannedAt(iso?: string): string {
-  if (!iso) return "Tarama bekleniyor";
+  if (!iso) return tr("Tarama bekleniyor");
   const parsed = new Date(iso);
   if (Number.isNaN(parsed.getTime())) return iso;
-  return parsed.toLocaleString("tr-TR", {
+  return parsed.toLocaleString(localeTag(), {
     day: "2-digit",
     month: "2-digit",
     hour: "2-digit",
@@ -64,6 +65,7 @@ export function OverviewPage() {
   const activeServerId = useAppStore((s) => s.activeServerId);
   const inventories = useAppStore((s) => s.inventories);
   const inventoryErrors = useAppStore((s) => s.inventoryErrors);
+  const hostKeyChanges = useAppStore((s) => s.hostKeyChanges);
   const scanningServerId = useAppStore((s) => s.scanningServerId);
   const refreshInventory = useAppStore((s) => s.refreshInventory);
   const setActivePage = useAppStore((s) => s.setActivePage);
@@ -91,11 +93,11 @@ export function OverviewPage() {
 
         <Panel>
           <PanelHeader
-            title="İlk sunucunuzu ekleyin"
+            title={tr("İlk sunucunuzu ekleyin")}
             right={
               <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] text-ink-muted">
                 <LockIcon size={12} />
-                Yerel şifreli kasa
+                {tr("Yerel şifreli kasa")}
               </span>
             }
           />
@@ -106,11 +108,10 @@ export function OverviewPage() {
               </div>
               <div className="flex flex-col gap-1">
                 <h2 className="font-display text-[15px] font-bold text-ink">
-                  Henüz sunucu yok
+                  {tr("Henüz sunucu yok")}
                 </h2>
                 <p className="max-w-[560px] text-[13px] leading-relaxed text-ink-secondary">
-                  SSH anahtarınız veya parolanızla ilk sunucunuzu yerel şifreli
-                  kasaya ekleyin.
+                  {tr("SSH anahtarınız veya parolanızla ilk sunucunuzu yerel şifreli kasaya ekleyin.")}
                 </p>
               </div>
             </div>
@@ -118,11 +119,11 @@ export function OverviewPage() {
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <Button variant="primary" onClick={() => setActivePage("vault")}>
                 <PlusIcon size={14} />
-                <span>06 / Kasa & Zırhlama Sayfasına Git</span>
+                <span>{tr("06 / Kasa & Zırhlama Sayfasına Git")}</span>
                 <ArrowRightIcon size={14} />
               </Button>
               <span className="font-mono text-[11px] text-ink-muted">
-                Ubuntu 22.04 / 24.04 · Debian 12 · Tahribatsız keşif
+                {tr("Ubuntu 22.04 / 24.04 · Debian 12 · Tahribatsız keşif")}
               </span>
             </div>
           </PanelBody>
@@ -131,7 +132,7 @@ export function OverviewPage() {
     );
   }
 
-  const osPrettyName = inventory?.osPrettyName ?? server.osLabel;
+  const osPrettyName = inventory?.osPrettyName ?? trBackend(server.osLabel);
   const kernel = inventory?.kernel ?? "—";
   const arch = inventory?.arch ?? server.arch;
   const scannedLabel = formatScannedAt(inventory?.scannedAtIso);
@@ -164,11 +165,11 @@ export function OverviewPage() {
     addToQueue({
       id: SWAP_RECIPE_ID,
       recipeId: SWAP_RECIPE_ID,
-      name: "2 GB Swap Dosyası (/swapfile)",
+      name: tr("2 GB Swap Dosyası (/swapfile)"),
       ports: [],
       customSteps: SWAP_INSTALL_STEPS,
       injectedBySystem: true,
-      reason: "Düşük bellek koruması (RAM <= 2048 MB ve Swap = 0 MB)",
+      reason: tr("Düşük bellek koruması (RAM <= 2048 MB ve Swap = 0 MB)"),
     });
   };
 
@@ -181,22 +182,22 @@ export function OverviewPage() {
             <span>{osPrettyName}</span>
             <span className="tabular-nums">Kernel {kernel}</span>
             <span>{arch}</span>
-            <span className="tabular-nums">Son tarama: {scannedLabel}</span>
+            <span className="tabular-nums">{tr("Son tarama: {0}", scannedLabel)}</span>
           </>
         }
       >
         <Button
           size="sm"
           disabled={isScanning}
-          title="Salt-okunur tarama: mevcut servislere ve ayarlara dokunulmaz."
+          title={tr("Salt-okunur tarama: mevcut servislere ve ayarlara dokunulmaz.")}
           onClick={() => void refreshInventory(server.id)}
         >
           <RefreshIcon size={13} className={isScanning ? "animate-spin" : ""} />
-          {isScanning ? "Taranıyor..." : "Envanteri Yenile"}
+          {isScanning ? tr("Taranıyor...") : tr("Envanteri Yenile")}
         </Button>
       </PageHeader>
 
-      {inventoryError && (
+      {inventoryError && !hostKeyChanges[serverId] && (
         <AlertStrip
           variant="conflict"
           right={
@@ -206,14 +207,14 @@ export function OverviewPage() {
               disabled={isScanning}
               onClick={() => void refreshInventory(server.id)}
             >
-              Tekrar Dene
+              {tr("Tekrar Dene")}
             </Button>
           }
         >
           <AlertIcon size={16} className="shrink-0 text-status-err" />
           <div className="min-w-0 text-[12.5px] text-ink">
             <span className="font-semibold text-status-err">
-              Sunucu Keşfi Başarısız:
+              {tr("Sunucu Keşfi Başarısız:")}
             </span>{" "}
             <span className="font-mono text-[12px] text-ink-secondary">
               {inventoryError}
@@ -234,16 +235,14 @@ export function OverviewPage() {
             >
               <PlusIcon size={13} />
               {swapQueued
-                ? "Kuyruğa Eklendi"
-                : "2 GB Swap Ekle"}
+                ? tr("Kuyruğa Eklendi")
+                : tr("2 GB Swap Ekle")}
             </Button>
           }
         >
           <AlertIcon size={16} className="text-status-warn" />
           <div className="min-w-0 text-[12.5px] text-ink">
-            <span className="font-semibold">Düşük RAM:</span> {ramTotalMb} MB
-            bellek var, swap yok. Kurulumlarda bellek taşmasını önlemek için
-            swap önerilir.
+            <span className="font-semibold">{tr("Düşük RAM:")}</span>{" "}{tr("{0} MB bellek var, swap yok. Kurulumlarda bellek taşmasını önlemek için swap önerilir.", ramTotalMb)}
           </div>
         </AlertStrip>
       )}
@@ -252,7 +251,7 @@ export function OverviewPage() {
         <div className="flex flex-col gap-2 bg-card p-3.5">
           <div className="flex items-baseline justify-between gap-2 text-[12px] text-ink-secondary">
             <span>CPU</span>
-            <span className="tabular-nums text-ink-muted">{cpuCores !== null ? `${cpuCores} çekirdek` : "—"}</span>
+            <span className="tabular-nums text-ink-muted">{cpuCores !== null ? tr("{0} çekirdek", cpuCores) : "—"}</span>
           </div>
           <span className="tabular-mono text-[17px] font-semibold text-ink">
             {cpuUsage === null ? "—" : `%${cpuPct}`}
@@ -261,7 +260,7 @@ export function OverviewPage() {
         </div>
         <div className="flex flex-col gap-2 bg-card p-3.5">
           <div className="flex items-baseline justify-between gap-2 text-[12px] text-ink-secondary">
-            <span>Bellek</span>
+            <span>{tr("Bellek")}</span>
             <span className="tabular-nums text-ink-muted">%{ramPct}</span>
           </div>
           <span className="tabular-mono text-[17px] font-semibold text-ink">
@@ -276,8 +275,8 @@ export function OverviewPage() {
             <span className="tabular-nums text-ink-muted">{swapTotalMb > 0
                 ? `%${swapPct}`
                 : isTermux
-                  ? "Desteklenmiyor"
-                  : "Yok"}</span>
+                  ? tr("Desteklenmiyor")
+                  : tr("Yok")}</span>
           </div>
           <span className="tabular-mono text-[17px] font-semibold text-ink">
             {swapUsedMb} / {swapTotalMb}{" "}
@@ -309,7 +308,7 @@ export function OverviewPage() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Panel>
           <PanelHeader
-            title="Kurulu yazılımlar"
+            title={tr("Kurulu yazılımlar")}
             right={
               <Tag variant="default">
                 <span className="tabular-nums">{installedSoftware.length}</span>
@@ -320,16 +319,16 @@ export function OverviewPage() {
             {installedSoftware.length === 0 ? (
               <div className="px-3.5 py-6 text-center text-[12.5px] text-ink-muted">
                 {isScanning
-                  ? "Kurulu yazılımlar taranıyor..."
-                  : "Tespit edilen kurulu paket bulunmuyor."}
+                  ? tr("Kurulu yazılımlar taranıyor...")
+                  : tr("Tespit edilen kurulu paket bulunmuyor.")}
               </div>
             ) : (
               <table className="w-full border-collapse text-left">
                 <thead>
                   <tr className="border-b border-hairline font-sans text-[11.5px] text-ink-muted">
-                    <th className="px-3.5 py-2 font-semibold">Paket</th>
-                    <th className="px-3.5 py-2 font-semibold">Sürüm</th>
-                    <th aria-label="Koruma" />
+                    <th className="px-3.5 py-2 font-semibold">{tr("Paket")}</th>
+                    <th className="px-3.5 py-2 font-semibold">{tr("Sürüm")}</th>
+                    <th aria-label={tr("Koruma")} />
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-hairline text-[12.5px]">
@@ -345,7 +344,7 @@ export function OverviewPage() {
                         {sw.protected && (
                           <span className="inline-flex items-center gap-1 text-[12px] text-ink-muted">
                             <LockIcon size={11} />
-                            Korumalı
+                            {tr("Korumalı")}
                           </span>
                         )}
                       </td>
@@ -359,11 +358,11 @@ export function OverviewPage() {
 
         <Panel>
           <PanelHeader
-            title="Dinlenen portlar"
+            title={tr("Dinlenen portlar")}
             right={
               <Tag variant={portsUnavailable ? "warn" : "default"}>
                 {portsUnavailable ? (
-                  "Kısıtlı"
+                  tr("Kısıtlı")
                 ) : (
                   <>
                     <span className="tabular-nums">{listeningPorts.length}</span>
@@ -380,21 +379,18 @@ export function OverviewPage() {
                   {isTermux ? (
                     <div className="text-[12px] text-ink">
                       <span className="font-semibold">
-                        SELinux Port Okuma Kısıtı:
+                        {tr("SELinux Port Okuma Kısıtı:")}
                       </span>{" "}
                       <span className="text-ink-secondary">
-                        Android 10+ güvenlik politikası rootsuz oturumlarda{" "}
-                        <span className="font-mono">/proc/net</span> okumasını
-                        engellediği için açık port listesi alınamıyor. Bu bir
-                        bağlantı hatası değildir.
+                        {tr("Android 10+ güvenlik politikası rootsuz oturumlarda")}{" "}
+                        <span className="font-mono">/proc/net</span>{" "}{tr("okumasını engellediği için açık port listesi alınamıyor. Bu bir bağlantı hatası değildir.")}
                       </span>
                     </div>
                   ) : (
                     <div className="text-[12px] text-ink">
-                      <span className="font-semibold">Port Listesi Alınamadı:</span>{" "}
+                      <span className="font-semibold">{tr("Port Listesi Alınamadı:")}</span>{" "}
                       <span className="text-ink-secondary">
-                        <span className="font-mono">ss</span> komutu bulunamadı
-                        veya port listesi okunamadı.
+                        <span className="font-mono">ss</span>{" "}{tr("komutu bulunamadı veya port listesi okunamadı.")}
                       </span>
                     </div>
                   )}
@@ -403,18 +399,18 @@ export function OverviewPage() {
             ) : listeningPorts.length === 0 ? (
               <div className="px-3.5 py-6 text-center text-[12.5px] text-ink-muted">
                 {isScanning
-                  ? "Dinlenen ağ portları taranıyor..."
-                  : "Dinlenen açık port tespit edilmedi."}
+                  ? tr("Dinlenen ağ portları taranıyor...")
+                  : tr("Dinlenen açık port tespit edilmedi.")}
               </div>
             ) : (
               <table className="w-full border-collapse text-left">
                 <thead>
                   <tr className="border-b border-hairline font-sans text-[11.5px] text-ink-muted">
                     <th className="px-3.5 py-2 font-semibold">Port</th>
-                    <th className="px-3.5 py-2 font-semibold">Protokol</th>
-                    <th className="px-3.5 py-2 font-semibold">Bağlama adresi</th>
+                    <th className="px-3.5 py-2 font-semibold">{tr("Protokol")}</th>
+                    <th className="px-3.5 py-2 font-semibold">{tr("Bağlama adresi")}</th>
                     <th className="px-3.5 py-2 text-right font-semibold">
-                      Süreç
+                      {tr("Süreç")}
                     </th>
                   </tr>
                 </thead>

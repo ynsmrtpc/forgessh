@@ -20,7 +20,10 @@ const SPECIAL_SCHEDULES: &[&str] = &[
 const USER_CRONTAB_READ_CMD: &str = "crontab -l 2>/dev/null || true";
 const TERMUX_USER_CRONTAB_READ_CMD: &str =
     "command -v crontab >/dev/null 2>&1 && crontab -l 2>/dev/null || true";
-const SYSTEM_CRON_D_READ_CMD: &str = r#"for f in /etc/cron.d/*; do [ -f "$f" ] && echo "=== FILE: $(basename "$f") ===" && cat "$f"; done 2>/dev/null || true"#;
+const SYSTEM_CRON_READ_CMD: &str = r#"for f in /etc/crontab /etc/cron.d/*; do [ -f "$f" ] && echo "=== FILE: $f ===" && cat "$f" && echo; done 2>/dev/null || true"#;
+const UTC_OFFSET_CMD: &str = "date +%z";
+/// Daha uzun açıklama blokları işin adı değil, dosya başı belgesidir.
+const MAX_HEADING_CHARS: usize = 160;
 
 /// Cron zamanlama ifadesinin geçerliliğini doğrular.
 pub fn validate_schedule(schedule: &str) -> Result<(), String> {
@@ -126,7 +129,61 @@ fn split_inline_comment(command_part: &str) -> (String, Option<String>) {
     (command_part.trim().to_string(), None)
 }
 
-fn parse_cron_body(body: &str, has_user_column: bool) -> Option<(String, String, Option<String>)> {
+/// Yorum metninin devre dışı bırakılmış bir cron satırı veya sütun başlığı olup olmadığını söyler.
+fn is_schedule_like(text: &str) -> bool {
+    let is_time_field = |tok: &str| tok.chars().all(|c| c.is_ascii_digit() || "*/,-".contains(c));
+    let tokens: Vec<&str> = text.split_whitespace().collect();
+    match tokens.as_slice() {
+        [first, ..] if SPECIAL_SCHEDULES.contains(first) => true,
+        ["m", "h", ..] => true,
+        [min, hour, dom, _, _, _, ..] => [min, hour, dom].iter().all(|tok| is_time_field(tok)),
+        _ => false,
+    }
+}
+
+/// `index` satırındaki işin hemen üstündeki açıklama bloğunu tek satır olarak döner.
+fn heading_above(lines: &[&str], index: usize) -> Option<String> {
+    let mut parts = Vec::new();
+    for line in lines[..index].iter().rev() {
+        let Some(rest) = line.trim().strip_prefix('#') else {
+            break;
+        };
+        let text = rest.trim_matches(|c: char| c == '#' || c.is_whitespace());
+        if line.starts_with(DISABLED_PREFIX) || is_schedule_like(text) {
+            break;
+        }
+        if text.chars().any(char::is_alphanumeric) {
+            parts.push(text);
+        }
+    }
+    parts.reverse();
+    let heading = parts.join(" ");
+    (!heading.is_empty() && heading.chars().count() <= MAX_HEADING_CHARS).then_some(heading)
+}
+
+/// `date +%z` çıktısını (`+0300`) dakikaya çevirir.
+fn parse_utc_offset(raw: &str) -> Option<i32> {
+    let raw = raw.trim();
+    let (sign, digits) = match raw.split_at_checked(1)? {
+        ("+", digits) => (1, digits),
+        ("-", digits) => (-1, digits),
+        _ => return None,
+    };
+    if digits.len() != 4 || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let value: i32 = digits.parse().ok()?;
+    Some(sign * (value / 100 * 60 + value % 100))
+}
+
+struct ParsedCronLine {
+    schedule: String,
+    run_as: Option<String>,
+    command: String,
+    comment: Option<String>,
+}
+
+fn parse_cron_body(body: &str, has_user_column: bool) -> Option<ParsedCronLine> {
     let trimmed = body.trim();
     if trimmed.is_empty() || trimmed.starts_with('#') || is_env_assignment(trimmed) {
         return None;
@@ -149,8 +206,10 @@ fn parse_cron_body(body: &str, has_user_column: bool) -> Option<(String, String,
         (fields.join(" "), cursor)
     };
 
+    let mut run_as = None;
     if has_user_column {
-        let (_user, after_user) = consume_whitespace_token(rest)?;
+        let (user, after_user) = consume_whitespace_token(rest)?;
+        run_as = Some(user.to_string());
         rest = after_user;
     }
 
@@ -163,29 +222,37 @@ fn parse_cron_body(body: &str, has_user_column: bool) -> Option<(String, String,
         return None;
     }
 
-    Some((schedule, command, comment))
+    Some(ParsedCronLine {
+        schedule,
+        run_as,
+        command,
+        comment,
+    })
 }
 
 /// Kullanıcı crontab çıktısını `CronJob` listesine ayrıştırır; yorum ve ortam değişkeni satırlarını atlar.
 pub fn parse_user_crontab(raw: &str) -> Vec<CronJob> {
     let mut jobs = Vec::new();
+    let lines: Vec<&str> = raw.lines().collect();
 
-    for (line_index, line) in raw.lines().enumerate() {
+    for (line_index, line) in lines.iter().enumerate() {
         let (enabled, body) = if let Some(rest) = line.strip_prefix(DISABLED_PREFIX) {
             (false, rest)
         } else {
-            (true, line)
+            (true, *line)
         };
 
-        if let Some((schedule, command, comment)) = parse_cron_body(body, false) {
+        if let Some(parsed) = parse_cron_body(body, false) {
             jobs.push(CronJob {
                 id: format!("user-{line_index}"),
                 line_index,
-                schedule,
-                command,
+                schedule: parsed.schedule,
+                command: parsed.command,
                 enabled,
                 source: "user-crontab".to_string(),
-                comment,
+                comment: parsed.comment,
+                heading: heading_above(&lines, line_index),
+                run_as: None,
             });
         }
     }
@@ -193,13 +260,14 @@ pub fn parse_user_crontab(raw: &str) -> Vec<CronJob> {
     jobs
 }
 
-/// `/etc/cron.d/*` çıktısındaki dosya bloklarını salt-okunur `CronJob` listesine ayrıştırır.
-pub fn parse_system_cron_d(raw: &str) -> Vec<CronJob> {
+/// `/etc/crontab` ve `/etc/cron.d/*` çıktısındaki dosya bloklarını salt-okunur `CronJob` listesine ayrıştırır.
+pub fn parse_system_cron(raw: &str) -> Vec<CronJob> {
     let mut jobs = Vec::new();
-    let mut current_file = String::from("cron.d");
+    let lines: Vec<&str> = raw.lines().collect();
+    let mut current_file = String::from("/etc/crontab");
     let mut file_line_index: usize = 0;
 
-    for line in raw.lines() {
+    for (index, line) in lines.iter().enumerate() {
         let trimmed = line.trim();
         if let Some(rest) = trimmed.strip_prefix("=== FILE:") {
             if let Some(name) = rest.strip_suffix("===") {
@@ -215,18 +283,20 @@ pub fn parse_system_cron_d(raw: &str) -> Vec<CronJob> {
         let (enabled, body) = if let Some(rest) = line.strip_prefix(DISABLED_PREFIX) {
             (false, rest)
         } else {
-            (true, line)
+            (true, *line)
         };
 
-        if let Some((schedule, command, comment)) = parse_cron_body(body, true) {
+        if let Some(parsed) = parse_cron_body(body, true) {
             jobs.push(CronJob {
                 id: format!("sys-{current_file}-{file_line_index}"),
                 line_index: file_line_index,
-                schedule,
-                command,
+                schedule: parsed.schedule,
+                command: parsed.command,
                 enabled,
-                source: format!("/etc/cron.d/{current_file}"),
-                comment,
+                source: current_file.clone(),
+                comment: parsed.comment,
+                heading: heading_above(&lines, index),
+                run_as: parsed.run_as,
             });
         }
 
@@ -236,7 +306,7 @@ pub fn parse_system_cron_d(raw: &str) -> Vec<CronJob> {
     jobs
 }
 
-/// Sunucudan kullanıcı crontab'ını ve Linux sunucularda `/etc/cron.d/*` sistem işlerini çeker.
+/// Sunucudan kullanıcı crontab'ını ve Linux sunucularda sistem cron işlerini çeker.
 pub async fn fetch_cron_overview(
     transport: &dyn SshTransport,
     server_id: &str,
@@ -244,7 +314,7 @@ pub async fn fetch_cron_overview(
     fetch_cron_overview_for_platform(transport, server_id, false).await
 }
 
-/// Platform farkındalığıyla kullanıcı crontab'ını ve (Termux değilse) `/etc/cron.d/*` sistem işlerini çeker.
+/// Platform farkındalığıyla kullanıcı crontab'ını ve (Termux değilse) sistem cron işlerini çeker.
 pub async fn fetch_cron_overview_for_platform(
     transport: &dyn SshTransport,
     server_id: &str,
@@ -259,15 +329,21 @@ pub async fn fetch_cron_overview_for_platform(
     let system_jobs = if is_termux {
         Vec::new()
     } else {
-        let sys_out = transport.exec(SYSTEM_CRON_D_READ_CMD).await?;
-        parse_system_cron_d(&sys_out.stdout)
+        let sys_out = transport.exec(SYSTEM_CRON_READ_CMD).await?;
+        parse_system_cron(&sys_out.stdout)
     };
+    let utc_offset_minutes = transport
+        .exec(UTC_OFFSET_CMD)
+        .await
+        .ok()
+        .and_then(|out| parse_utc_offset(&out.stdout));
 
     Ok(CronOverview {
         server_id: server_id.to_string(),
         user_jobs: parse_user_crontab(&user_out.stdout),
         system_jobs,
         fetched_at_iso: chrono::Utc::now().to_rfc3339(),
+        utc_offset_minutes,
     })
 }
 
@@ -388,7 +464,17 @@ pub async fn delete_cron_job(
         return Err(format!("Geçersiz crontab satır indeksi: {line_index}"));
     }
 
-    lines.remove(line_index);
+    // Silinen işin açıklaması dosyada kalır; araya boş satır konmazsa sonraki işin açıklaması sanılır.
+    let next_would_inherit_comment = line_index > 0
+        && lines[line_index - 1].trim_start().starts_with('#')
+        && lines
+            .get(line_index + 1)
+            .is_some_and(|next| !next.trim().is_empty());
+    if next_would_inherit_comment {
+        lines[line_index].clear();
+    } else {
+        lines.remove(line_index);
+    }
     write_user_crontab(transport, &lines).await?;
     fetch_cron_overview(transport, server_id)
         .await
@@ -431,7 +517,14 @@ mod tests {
                     exit_code: 0,
                 });
             }
-            if command == SYSTEM_CRON_D_READ_CMD {
+            if command == UTC_OFFSET_CMD {
+                return Ok(CommandOutput {
+                    stdout: "+0300\n".to_string(),
+                    stderr: String::new(),
+                    exit_code: 0,
+                });
+            }
+            if command == SYSTEM_CRON_READ_CMD {
                 return Ok(CommandOutput {
                     stdout: self.system_cron_d.clone(),
                     stderr: String::new(),
@@ -511,6 +604,7 @@ MAILTO=ops@example.com
         assert_eq!(jobs[0].comment.as_deref(), Some("Günlük yedek"));
         assert!(jobs[0].enabled);
         assert_eq!(jobs[0].source, "user-crontab");
+        assert!(jobs[0].heading.is_none(), "boş satırla ayrılan yorum işe ait değildir");
 
         assert_eq!(jobs[1].id, "user-6");
         assert_eq!(jobs[1].line_index, 6);
@@ -526,20 +620,73 @@ MAILTO=ops@example.com
     }
 
     #[test]
-    fn parse_system_cron_d_strips_user_column_and_tracks_sources() {
+    fn heading_uses_only_comments_that_describe_the_job() {
         let raw = "\
-=== FILE: certbot ===
+# m h  dom mon dow   command
+0 1 * * * /a.sh
+# ---------------
+# Gece yedeği
+# (tüm veritabanları)
+0 2 * * * /b.sh
+0 3 * * * /c.sh
+# 0 4 * * * /eski.sh
+0 5 * * * /d.sh
+";
+        let headings: Vec<_> = parse_user_crontab(raw)
+            .into_iter()
+            .map(|job| job.heading)
+            .collect();
+        assert_eq!(
+            headings,
+            [
+                None,
+                Some("Gece yedeği (tüm veritabanları)".to_string()),
+                None,
+                None
+            ]
+        );
+        let long = format!("# {}\n0 1 * * * /a.sh\n", "uzun belge ".repeat(20));
+        assert!(parse_user_crontab(&long)[0].heading.is_none());
+    }
+
+    #[test]
+    fn parse_utc_offset_handles_signs_and_garbage() {
+        assert_eq!(parse_utc_offset("+0300\n"), Some(180));
+        assert_eq!(parse_utc_offset("-0330"), Some(-210));
+        assert_eq!(parse_utc_offset("+0000"), Some(0));
+        assert_eq!(parse_utc_offset(""), None);
+        assert_eq!(parse_utc_offset("UTC"), None);
+        assert_eq!(parse_utc_offset("ğ0300"), None);
+    }
+
+    #[test]
+    fn parse_system_cron_reads_user_column_and_tracks_sources() {
+        let raw = "\
+=== FILE: /etc/crontab ===
+# *  *  *  *  * user-name command to be executed
+17 *\t* * *\troot\tcd / && run-parts --report /etc/cron.hourly
+
+=== FILE: /etc/cron.d/certbot ===
 SHELL=/bin/sh
 PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
 # Certbot yenileme
 0 */12 * * * root test -x /usr/bin/certbot && certbot -q renew
-=== FILE: db-maintenance ===
+=== FILE: /etc/cron.d/db-maintenance ===
 @daily postgres /usr/local/bin/pg_vacuum.sh # Haftalık bakım
 ";
-        let jobs = parse_system_cron_d(raw);
-        assert_eq!(jobs.len(), 2);
+        let mut jobs = parse_system_cron(raw);
+        assert_eq!(jobs.len(), 3);
 
-        assert_eq!(jobs[0].id, "sys-certbot-3");
+        let hourly = jobs.remove(0);
+        assert_eq!(hourly.source, "/etc/crontab");
+        assert_eq!(hourly.schedule, "17 * * * *");
+        assert_eq!(hourly.command, "cd / && run-parts --report /etc/cron.hourly");
+        assert_eq!(hourly.run_as.as_deref(), Some("root"));
+        assert!(hourly.heading.is_none());
+
+        assert_eq!(jobs[0].id, "sys-/etc/cron.d/certbot-3");
+        assert_eq!(jobs[0].run_as.as_deref(), Some("root"));
+        assert_eq!(jobs[0].heading.as_deref(), Some("Certbot yenileme"));
         assert_eq!(jobs[0].source, "/etc/cron.d/certbot");
         assert_eq!(jobs[0].schedule, "0 */12 * * *");
         assert_eq!(
@@ -548,7 +695,9 @@ PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
         );
         assert!(jobs[0].enabled);
 
-        assert_eq!(jobs[1].id, "sys-db-maintenance-0");
+        assert_eq!(jobs[1].id, "sys-/etc/cron.d/db-maintenance-0");
+        assert_eq!(jobs[1].run_as.as_deref(), Some("postgres"));
+        assert!(jobs[1].heading.is_none());
         assert_eq!(jobs[1].source, "/etc/cron.d/db-maintenance");
         assert_eq!(jobs[1].schedule, "@daily");
         assert_eq!(jobs[1].command, "/usr/local/bin/pg_vacuum.sh");
@@ -574,7 +723,9 @@ PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
         .await
         .expect("yeni cron eklenebilmeli");
 
+        assert_eq!(after_add.utc_offset_minutes, Some(180));
         assert_eq!(after_add.user_jobs.len(), 2);
+        assert_eq!(after_add.user_jobs[0].heading.as_deref(), Some("Açıklama"));
         assert_eq!(after_add.user_jobs[1].line_index, 3);
         assert_eq!(after_add.user_jobs[1].comment.as_deref(), Some("Nabız"));
 
@@ -592,7 +743,11 @@ PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
             .await
             .expect("cron silinebilmeli");
         assert_eq!(after_delete.user_jobs.len(), 1);
-        assert_eq!(after_delete.user_jobs[0].line_index, 2);
+        assert_eq!(after_delete.user_jobs[0].line_index, 3);
+        assert!(
+            after_delete.user_jobs[0].heading.is_none(),
+            "silinen işin açıklaması sonraki işe geçmemeli"
+        );
 
         let raw_final = transport.user_crontab.lock().unwrap().clone();
         assert!(raw_final.contains("SHELL=/bin/bash"));

@@ -12,6 +12,7 @@ import {
   RefreshIcon,
   Tag,
 } from "./ui";
+import { tr } from "../lib/tr";
 
 const UPGRADE_RECIPE_ID = "system-apt-upgrade";
 const COLLAPSED_COUNT = 5;
@@ -22,11 +23,11 @@ function daysSince(unixSeconds: number): number {
 }
 
 function formatRefreshed(unixSeconds: number | null): string {
-  if (unixSeconds === null) return "Paket listesi hiç yenilenmemiş";
+  if (unixSeconds === null) return tr("Paket listesi hiç yenilenmemiş");
   const days = daysSince(unixSeconds);
   return days === 0
-    ? "Paket listesi bugün yenilendi"
-    : `Paket listesi ${days} gün önce yenilendi`;
+    ? tr("Paket listesi bugün yenilendi")
+    : tr("Paket listesi {0} gün önce yenilendi", days);
 }
 
 interface UpdatesPanelProps {
@@ -90,20 +91,20 @@ export function UpdatesPanel({ serverId, scannedAt }: UpdatesPanelProps) {
   return (
     <Panel>
       <PanelHeader
-        title="Sistem güncellemeleri"
+        title={tr("Sistem güncellemeleri")}
         right={
           <>
             {securityCount > 0 && (
-              <Tag variant="err">{securityCount} güvenlik yaması</Tag>
+              <Tag variant="err">{tr("{0} güvenlik yaması", securityCount)}</Tag>
             )}
             <Button
               size="sm"
               disabled={loading || isExecutingQueue}
-              title="Sunucuda apt-get update çalıştırır; paket kurmaz."
+              title={tr("Sunucuda apt-get update çalıştırır; paket kurmaz.")}
               onClick={() => void load(true)}
             >
               <RefreshIcon size={13} className={loading ? "animate-spin" : ""} />
-              Listeyi Yenile
+              {tr("Listeyi Yenile")}
             </Button>
             {packages.length > 0 && status && (
               <Button
@@ -114,14 +115,14 @@ export function UpdatesPanel({ serverId, scannedAt }: UpdatesPanelProps) {
                   addToQueue({
                     id: UPGRADE_RECIPE_ID,
                     recipeId: UPGRADE_RECIPE_ID,
-                    name: `Sistem güncellemesi (${packages.length} paket)`,
+                    name: tr("Sistem güncellemesi ({0} paket)", packages.length),
                     ports: [],
                     customSteps: status.upgradeCommands,
                   })
                 }
               >
                 <PlusIcon size={13} />
-                {queued ? "Kuyruğa Eklendi" : "Güncellemeyi Kuyruğa Ekle"}
+                {queued ? tr("Kuyruğa Eklendi") : tr("Güncellemeyi Kuyruğa Ekle")}
               </Button>
             )}
           </>
@@ -138,31 +139,26 @@ export function UpdatesPanel({ serverId, scannedAt }: UpdatesPanelProps) {
           <div className="flex items-start gap-2 text-status-warn">
             <AlertIcon size={14} className="mt-0.5 shrink-0" />
             <span>
-              Sunucunun yeniden başlatılması gerekiyor
+              {tr("Sunucunun yeniden başlatılması gerekiyor")}
               {status.rebootPackages.length > 0 &&
                 ` (${status.rebootPackages.join(", ")})`}
-              . Uygun bir zamanda terminalden{" "}
-              <span className="font-mono">sudo reboot</span> çalıştırın.
+              {tr(". Uygun bir zamanda terminalden")}{" "}
+              <span className="font-mono">sudo reboot</span>{" "}{tr("çalıştırın.")}
             </span>
           </div>
         )}
         {status === null ? (
           !error && (
             <span className="text-ink-muted">
-              {loading ? "Güncellemeler okunuyor..." : "Henüz okunmadı."}
+              {loading ? tr("Güncellemeler okunuyor...") : tr("Henüz okunmadı.")}
             </span>
           )
         ) : (
           <>
             <span className={listsStale ? "text-status-warn" : "text-ink-secondary"}>
-              {packages.length === 0
-                ? "Bekleyen güncelleme yok"
-                : `${packages.length} paket güncellenebilir`}
-              {" · "}
-              {formatRefreshed(status.listsRefreshedAt)}
-              {" · "}
-              Otomatik güvenlik güncellemesi{" "}
-              {status.automaticUpdates ? "açık" : "kapalı"}
+              {tr("{0} · {1} · Otomatik güvenlik güncellemesi {2}", packages.length === 0
+                ? tr("Bekleyen güncelleme yok")
+                : tr("{0} paket güncellenebilir", packages.length), formatRefreshed(status.listsRefreshedAt), status.automaticUpdates ? tr("açık") : tr("kapalı"))}
             </span>
             {packages.length > 0 && (
               <ul className="divide-y divide-hairline border-y border-hairline font-mono text-[12px]">
@@ -173,7 +169,7 @@ export function UpdatesPanel({ serverId, scannedAt }: UpdatesPanelProps) {
                   >
                     <span className="flex items-center gap-2 text-ink">
                       {pkg.name}
-                      {pkg.security && <Tag variant="err">Güvenlik</Tag>}
+                      {pkg.security && <Tag variant="err">{tr("Güvenlik")}</Tag>}
                     </span>
                     <span className="break-all text-ink-secondary">
                       {pkg.currentVersion ?? "yeni"} → {pkg.newVersion}
@@ -190,8 +186,8 @@ export function UpdatesPanel({ serverId, scannedAt }: UpdatesPanelProps) {
                   onClick={() => setExpanded((v) => !v)}
                 >
                   {expanded
-                    ? "Daha az göster"
-                    : `Tümünü göster (${packages.length})`}
+                    ? tr("Daha az göster")
+                    : tr("Tümünü göster ({0})", packages.length)}
                 </Button>
               </div>
             )}

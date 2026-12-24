@@ -36,6 +36,7 @@ import type {
   VaultStatus,
 } from "../lib/types";
 import { useAppStore } from "../store/useAppStore";
+import { tr, trBackend } from "../lib/tr";
 
 const DAY0_RECIPE_ID = "day0-hardening";
 
@@ -336,17 +337,17 @@ export function VaultHardeningPage() {
     const parsedPort = Number(portInput.trim() || defaultPort);
 
     if (!trimmedName) {
-      setVaultFeedback({ type: "err", text: "Sunucu adı zorunludur." });
+      setVaultFeedback({ type: "err", text: tr("Sunucu adı zorunludur.") });
       return;
     }
     if (!trimmedHost) {
-      setVaultFeedback({ type: "err", text: "Host veya IP adresi zorunludur." });
+      setVaultFeedback({ type: "err", text: tr("Host veya IP adresi zorunludur.") });
       return;
     }
     if (!Number.isInteger(parsedPort) || parsedPort < 1 || parsedPort > 65535) {
       setVaultFeedback({
         type: "err",
-        text: "Port 1 ile 65535 arasında geçerli bir tam sayı olmalıdır.",
+        text: tr("Port 1 ile 65535 arasında geçerli bir tam sayı olmalıdır."),
       });
       return;
     }
@@ -358,8 +359,8 @@ export function VaultHardeningPage() {
       setVaultFeedback({
         type: "err",
         text: authKindChangedWhileEditing
-          ? "Kimlik doğrulama türü SSH anahtarına değiştirildi; kaydetmeden önce yeni anahtar dosya yolunu girin."
-          : "SSH anahtar dosya yolu boş bırakılamaz.",
+          ? tr("Kimlik doğrulama türü SSH anahtarına değiştirildi; kaydetmeden önce yeni anahtar dosya yolunu girin.")
+          : tr("SSH anahtar dosya yolu boş bırakılamaz."),
       });
       return;
     }
@@ -371,8 +372,8 @@ export function VaultHardeningPage() {
       setVaultFeedback({
         type: "err",
         text: authKindChangedWhileEditing
-          ? "Kimlik doğrulama türü parolaya değiştirildi; kaydetmeden önce yeni SSH parolasını girin."
-          : "Parola doğrulaması için parola girilmelidir.",
+          ? tr("Kimlik doğrulama türü parolaya değiştirildi; kaydetmeden önce yeni SSH parolasını girin.")
+          : tr("Parola doğrulaması için parola girilmelidir."),
       });
       return;
     }
@@ -399,8 +400,8 @@ export function VaultHardeningPage() {
       setVaultFeedback({
         type: "ok",
         text: wasEditing
-          ? `${saved.name} bilgileri güncellendi ve envanter yeniden taranıyor.`
-          : `${saved.name} yerel kasaya şifrelenerek kaydedildi ve aktif seçildi.`,
+          ? tr("{0} bilgileri güncellendi ve envanter yeniden taranıyor.", saved.name)
+          : tr("{0} yerel kasaya şifrelenerek kaydedildi ve aktif seçildi.", saved.name),
       });
     } catch (err) {
       setVaultFeedback({
@@ -408,7 +409,7 @@ export function VaultHardeningPage() {
         text:
           err instanceof Error
             ? err.message
-            : "Sunucu kasaya kaydedilirken hata oluştu.",
+            : tr("Sunucu kasaya kaydedilirken hata oluştu."),
       });
     } finally {
       setSavingServer(false);
@@ -430,7 +431,7 @@ export function VaultHardeningPage() {
         text:
           err instanceof Error
             ? err.message
-            : "Sunucu kasadan silinirken hata oluştu.",
+            : tr("Sunucu kasadan silinirken hata oluştu."),
       });
     } finally {
       setDeletingServerId(null);
@@ -442,19 +443,19 @@ export function VaultHardeningPage() {
 
     if (copySshKey && !publicKeyContent.trim()) {
       setHardeningError(
-        "SSH açık anahtar kopyalama seçili; lütfen geçerli bir açık anahtar (id_ed25519.pub) yapıştırın."
+        tr("SSH açık anahtar kopyalama seçili; lütfen geçerli bir açık anahtar (id_ed25519.pub) yapıştırın.")
       );
       return;
     }
     if (!isCustomPortValid) {
       setHardeningError(
-        "Özel SSH portu 1 ile 65535 arasında geçerli bir tam sayı olmalıdır."
+        tr("Özel SSH portu 1 ile 65535 arasında geçerli bir tam sayı olmalıdır.")
       );
       return;
     }
 
     if (!isTauriRuntime()) {
-      setHardeningError("Zırhlama planı yalnızca masaüstü uygulamasında üretilir.");
+      setHardeningError(tr("Zırhlama planı yalnızca masaüstü uygulamasında üretilir."));
       return;
     }
 
@@ -467,7 +468,7 @@ export function VaultHardeningPage() {
 
       if (steps.length === 0) {
         setHardeningError(
-          "Kuyruğa eklenecek en az bir Day-0 zırhlama adımı seçmelisiniz."
+          tr("Kuyruğa eklenecek en az bir Day-0 zırhlama adımı seçmelisiniz.")
         );
         return;
       }
@@ -479,7 +480,7 @@ export function VaultHardeningPage() {
       addToQueue({
         id: DAY0_RECIPE_ID,
         recipeId: DAY0_RECIPE_ID,
-        name: "İlk Gün Zırhlama (Day-0)",
+        name: tr("İlk Gün Zırhlama (Day-0)"),
         ports: [],
         customSteps: steps,
         sshPortAfter: hardeningConfig.customSshPort,
@@ -503,15 +504,14 @@ export function VaultHardeningPage() {
         meta={
           <span className="inline-flex items-center gap-1.5">
             <LockIcon size={13} />
-            Anahtar ve parolalar yalnızca bu cihazda, AES-256-GCM ile şifreli
-            saklanır.
+            {tr("Anahtar ve parolalar yalnızca bu cihazda, AES-256-GCM ile şifreli saklanır.")}
           </span>
         }
       >
         {!formVisible && (
           <Button size="sm" onClick={() => setServerFormOpen(true)}>
             <PlusIcon size={13} />
-            <span>Yeni Sunucu</span>
+            <span>{tr("Yeni Sunucu")}</span>
           </Button>
         )}
       </PageHeader>
@@ -520,18 +520,14 @@ export function VaultHardeningPage() {
         <AlertStrip variant="conflict">
           <AlertIcon size={15} className="shrink-0 text-status-err" />
           <span className="text-[12.5px] text-ink">
-            <span className="font-semibold text-status-err">Kasa açılamadı.</span>{" "}
-            {vaultStatus.loadError} Kayıtlı sunucularınız silinmedi, ancak bu
-            oturumda gösterilemez ve yeni kayıt yapılamaz. Anahtarlığın kilidini
-            açıp uygulamayı yeniden başlatın.
+            <span className="font-semibold text-status-err">{tr("Kasa açılamadı.")}</span>{" "}{tr("{0} Kayıtlı sunucularınız silinmedi, ancak bu oturumda gösterilemez ve yeni kayıt yapılamaz. Anahtarlığın kilidini açıp uygulamayı yeniden başlatın.", trBackend(vaultStatus.loadError))}
           </span>
         </AlertStrip>
       ) : vaultStatus && !vaultStatus.keyInKeychain ? (
         <AlertStrip variant="warn">
           <AlertIcon size={15} className="shrink-0 text-status-warn" />
           <span className="text-[12.5px] text-ink">
-            İşletim sistemi anahtarlığı kullanılamadığı için kasa anahtarı kasayla
-            aynı klasörde duruyor. Bu klasörü kopyalayan biri kasayı açabilir.
+            {tr("İşletim sistemi anahtarlığı kullanılamadığı için kasa anahtarı kasayla aynı klasörde duruyor. Bu klasörü kopyalayan biri kasayı açabilir.")}
           </span>
         </AlertStrip>
       ) : null}
@@ -544,7 +540,7 @@ export function VaultHardeningPage() {
               title={
                 <span className="inline-flex items-center gap-2">
                   <ServerIcon size={14} className="text-ink-secondary" />
-                  <span>Kayıtlı sunucular</span>
+                  <span>{tr("Kayıtlı sunucular")}</span>
                 </span>
               }
               right={<Tag variant="default">{servers.length}</Tag>}
@@ -552,8 +548,7 @@ export function VaultHardeningPage() {
             <PanelBody className="flex flex-col gap-2.5">
               {servers.length === 0 ? (
                 <div className="rounded-[2px] border border-hairline bg-surface px-3 py-4 text-center text-[12.5px] text-ink-secondary">
-                  Kasada henüz kayıtlı sunucu yok. Aşağıdaki formdan Ubuntu
-                  22.04/24.04, Debian 12 veya Termux (Android) sunucusu ekleyin.
+                  {tr("Kasada henüz kayıtlı sunucu yok. Aşağıdaki formdan Ubuntu 22.04/24.04, Debian 12 veya Termux (Android) sunucusu ekleyin.")}
                 </div>
               ) : (
                 servers.map((srv) => {
@@ -582,20 +577,20 @@ export function VaultHardeningPage() {
                           {srv.aapanelApiConfigured && (
                             <Tag variant="ok">aaPanel API</Tag>
                           )}
-                          {isSelected && <Tag variant="default">Aktif</Tag>}
-                          {isBeingEdited && <Tag variant="warn">Düzenleniyor</Tag>}
+                          {isSelected && <Tag variant="default">{tr("Aktif")}</Tag>}
+                          {isBeingEdited && <Tag variant="warn">{tr("Düzenleniyor")}</Tag>}
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5 tabular-mono text-[11px] text-ink-secondary">
                           <span>
                             {srv.username}@{srv.host}:{srv.port}
                           </span>
                           <span>·</span>
-                          <span>{srv.osLabel}</span>
+                          <span>{trBackend(srv.osLabel)}</span>
                           <span>·</span>
                           <span>
                             {srv.authKind === "key_file"
-                              ? "SSH Anahtarı"
-                              : "Parola"}
+                              ? tr("SSH Anahtarı")
+                              : tr("Parola")}
                           </span>
                         </div>
                         {srv.sshHostKeyFingerprint && (
@@ -620,7 +615,7 @@ export function VaultHardeningPage() {
                           disabled={isSelected || isDeleting}
                           onClick={() => setActiveServerId(srv.id)}
                         >
-                          {isSelected ? "Seçili" : "Seç"}
+                          {isSelected ? tr("Seçili") : tr("Seç")}
                         </Button>
                         <Button
                           size="sm"
@@ -628,7 +623,7 @@ export function VaultHardeningPage() {
                           disabled={isDeleting}
                           onClick={() => handleEditServer(srv)}
                         >
-                          Düzenle
+                          {tr("Düzenle")}
                         </Button>
                         <Button
                           size="sm"
@@ -636,7 +631,7 @@ export function VaultHardeningPage() {
                           disabled={isDeleting}
                           onClick={() => void handleDeleteServer(srv.id)}
                         >
-                          {isDeleting ? "Siliniyor..." : "Sil"}
+                          {isDeleting ? tr("Siliniyor...") : tr("Sil")}
                         </Button>
                       </div>
                     </div>
@@ -665,13 +660,13 @@ export function VaultHardeningPage() {
               title={
                 <span className="inline-flex items-center gap-2">
                   <PlusIcon size={14} className="text-ink-secondary" />
-                  <span>{isEditing ? "Sunucuyu düzenle" : "Yeni sunucu ekle"}</span>
+                  <span>{isEditing ? tr("Sunucuyu düzenle") : tr("Yeni sunucu ekle")}</span>
                 </span>
               }
               right={
                 isEditing || servers.length > 0 ? (
                   <Button size="sm" onClick={resetServerForm}>
-                    Vazgeç
+                    {tr("Vazgeç")}
                   </Button>
                 ) : undefined
               }
@@ -683,12 +678,12 @@ export function VaultHardeningPage() {
               >
                 <div className="flex flex-col gap-1">
                   <span className="font-sans text-[11.5px] text-ink-secondary">
-                    Sunucu Tipi
+                    {tr("Sunucu Tipi")}
                   </span>
                   <div className="grid grid-cols-3 gap-1.5">
                     {(
                       [
-                        { id: "auto", label: "Otomatik" },
+                        { id: "auto", label: tr("Otomatik") },
                         { id: "linux", label: "Linux (Ubuntu/Debian)" },
                         { id: "termux", label: "Termux (Android)" },
                       ] as const
@@ -712,7 +707,7 @@ export function VaultHardeningPage() {
                   </div>
                   {serverType === "termux" && (
                     <span className="font-mono text-[10.5px] text-ink-secondary">
-                      Termux varsayılan SSH portu: 8022 · kullanıcı genelde u0_aXXX
+                      {tr("Termux varsayılan SSH portu: 8022 · kullanıcı genelde u0_aXXX")}
                     </span>
                   )}
                 </div>
@@ -722,7 +717,7 @@ export function VaultHardeningPage() {
                     htmlFor="vault-srv-name"
                     className="font-sans text-[11.5px] text-ink-secondary"
                   >
-                    Sunucu Adı
+                    {tr("Sunucu Adı")}
                   </label>
                   <input
                     id="vault-srv-name"
@@ -731,8 +726,8 @@ export function VaultHardeningPage() {
                     onChange={(e) => setServerName(e.target.value)}
                     placeholder={
                       serverType === "termux"
-                        ? "Örn. POCO Termux Node"
-                        : "Örn. Üretim API-01"
+                        ? tr("Örn. POCO Termux Node")
+                        : tr("Örn. Üretim API-01")
                     }
                     className={inputClassName}
                   />
@@ -743,14 +738,14 @@ export function VaultHardeningPage() {
                     htmlFor="vault-srv-host"
                     className="font-sans text-[11.5px] text-ink-secondary"
                   >
-                    Host / IP Adresi
+                    {tr("Host / IP Adresi")}
                   </label>
                   <input
                     id="vault-srv-host"
                     type="text"
                     value={host}
                     onChange={(e) => setHost(e.target.value)}
-                    placeholder="192.168.1.50 veya sunucu.alanadi.com"
+                    placeholder={tr("192.168.1.50 veya sunucu.alanadi.com")}
                     className={`${inputClassName} font-mono`}
                   />
                 </div>
@@ -761,7 +756,7 @@ export function VaultHardeningPage() {
                       htmlFor="vault-srv-port"
                       className="font-sans text-[11.5px] text-ink-secondary"
                     >
-                      SSH Portu
+                      {tr("SSH Portu")}
                     </label>
                     <input
                       id="vault-srv-port"
@@ -781,7 +776,7 @@ export function VaultHardeningPage() {
                       htmlFor="vault-srv-user"
                       className="font-sans text-[11.5px] text-ink-secondary"
                     >
-                      Kullanıcı Adı
+                      {tr("Kullanıcı Adı")}
                     </label>
                     <input
                       id="vault-srv-user"
@@ -798,17 +793,15 @@ export function VaultHardeningPage() {
                   <AlertStrip variant="warn">
                     <AlertIcon size={14} className="shrink-0 text-status-warn" />
                     <span className="text-[11.5px] text-ink">
-                      Termux rootsuz çalışır; kullanıcı adını{" "}
-                      <span className="font-mono font-semibold">whoami</span>{" "}
-                      çıktısıyla (ör. <span className="font-mono">u0_aXXX</span>)
-                      kontrol edin.
+                      {tr("Termux rootsuz çalışır; kullanıcı adını")}{" "}
+                      <span className="font-mono font-semibold">whoami</span>{" "}{tr("çıktısıyla (ör.")}{" "}<span className="font-mono">u0_aXXX</span>{tr(") kontrol edin.")}
                     </span>
                   </AlertStrip>
                 )}
 
                 <div className="flex flex-col gap-1">
                   <span className="font-sans text-[11.5px] text-ink-secondary">
-                    Kimlik Doğrulama Türü
+                    {tr("Kimlik Doğrulama Türü")}
                   </span>
                   <div className="grid grid-cols-2 gap-2">
                     <button
@@ -820,7 +813,7 @@ export function VaultHardeningPage() {
                           : "border-hairline bg-surface text-ink-secondary hover:border-hard"
                       }`}
                     >
-                      SSH Anahtarı (key_file)
+                      {tr("SSH Anahtarı (key_file)")}
                     </button>
                     <button
                       type="button"
@@ -831,7 +824,7 @@ export function VaultHardeningPage() {
                           : "border-hairline bg-surface text-ink-secondary hover:border-hard"
                       }`}
                     >
-                      Parola (password)
+                      {tr("Parola (password)")}
                     </button>
                   </div>
                 </div>
@@ -842,7 +835,7 @@ export function VaultHardeningPage() {
                       htmlFor="vault-srv-keypath"
                       className="font-sans text-[11.5px] text-ink-secondary"
                     >
-                      SSH Özel Anahtar Dosya Yolu
+                      {tr("SSH Özel Anahtar Dosya Yolu")}
                     </label>
                     <input
                       id="vault-srv-keypath"
@@ -851,14 +844,14 @@ export function VaultHardeningPage() {
                       onChange={(e) => setPrivateKeyPath(e.target.value)}
                       placeholder={
                         isEditing && !authKindChangedWhileEditing
-                          ? "Mevcut bilgi korunacak (değiştirmek için girin)"
+                          ? tr("Mevcut bilgi korunacak (değiştirmek için girin)")
                           : "~/.ssh/id_ed25519"
                       }
                       className={`${inputClassName} font-mono`}
                     />
                     {authKindChangedWhileEditing && (
                       <span className="font-mono text-[10.5px] text-status-warn">
-                        Doğrulama türü değişti: yeni SSH anahtar dosya yolu zorunludur.
+                        {tr("Doğrulama türü değişti: yeni SSH anahtar dosya yolu zorunludur.")}
                       </span>
                     )}
                   </div>
@@ -868,7 +861,7 @@ export function VaultHardeningPage() {
                       htmlFor="vault-srv-password"
                       className="font-sans text-[11.5px] text-ink-secondary"
                     >
-                      SSH Parolası
+                      {tr("SSH Parolası")}
                     </label>
                     <input
                       id="vault-srv-password"
@@ -877,14 +870,14 @@ export function VaultHardeningPage() {
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder={
                         isEditing && !authKindChangedWhileEditing
-                          ? "Mevcut bilgi korunacak (değiştirmek için girin)"
-                          : "Yerel kasada AES-256-GCM ile şifrelenir"
+                          ? tr("Mevcut bilgi korunacak (değiştirmek için girin)")
+                          : tr("Yerel kasada AES-256-GCM ile şifrelenir")
                       }
                       className={inputClassName}
                     />
                     {authKindChangedWhileEditing && (
                       <span className="font-mono text-[10.5px] text-status-warn">
-                        Doğrulama türü değişti: yeni SSH parolası zorunludur.
+                        {tr("Doğrulama türü değişti: yeni SSH parolası zorunludur.")}
                       </span>
                     )}
                   </div>
@@ -896,7 +889,7 @@ export function VaultHardeningPage() {
                       htmlFor="vault-srv-sudo"
                       className="font-sans text-[11.5px] text-ink-secondary"
                     >
-                      Sudo Parolası (isteğe bağlı)
+                      {tr("Sudo Parolası (isteğe bağlı)")}
                     </label>
                     <input
                       id="vault-srv-sudo"
@@ -906,15 +899,15 @@ export function VaultHardeningPage() {
                       onChange={(e) => setSudoPassword(e.target.value)}
                       placeholder={
                         sudoPasswordStored && !clearSudoPassword
-                          ? "Kayıtlı (değiştirmek için girin)"
+                          ? tr("Kayıtlı (değiştirmek için girin)")
                           : ""
                       }
                       className={inputClassName}
                     />
                     <span className="text-[11.5px] leading-snug text-ink-muted">
                       {authKind === "password"
-                        ? "Boş bırakılırsa SSH parolası kullanılır."
-                        : "Kullanıcı sudo için parola istiyorsa girin; kasada şifreli saklanır."}
+                        ? tr("Boş bırakılırsa SSH parolası kullanılır.")
+                        : tr("Kullanıcı sudo için parola istiyorsa girin; kasada şifreli saklanır.")}
                     </span>
                     {sudoPasswordStored && !sudoPassword && (
                       <button
@@ -923,8 +916,8 @@ export function VaultHardeningPage() {
                         className="self-start font-sans text-[11.5px] text-accent hover:underline"
                       >
                         {clearSudoPassword
-                          ? "Kaydedince silinecek (vazgeç)"
-                          : "Kayıtlı sudo parolasını sil"}
+                          ? tr("Kaydedince silinecek (vazgeç)")
+                          : tr("Kayıtlı sudo parolasını sil")}
                       </button>
                     )}
                   </div>
@@ -940,10 +933,10 @@ export function VaultHardeningPage() {
                     <LockIcon size={13} />
                     <span>
                       {savingServer
-                        ? "Kasaya Kaydediliyor..."
+                        ? tr("Kasaya Kaydediliyor...")
                         : isEditing
-                          ? "Değişiklikleri Kaydet"
-                          : "Sunucuyu Kasaya Kaydet"}
+                          ? tr("Değişiklikleri Kaydet")
+                          : tr("Sunucuyu Kasaya Kaydet")}
                     </span>
                   </Button>
                 </div>
@@ -966,13 +959,13 @@ export function VaultHardeningPage() {
               title={
                 <span className="inline-flex items-center gap-2">
                   <ShieldIcon size={14} className="text-ink-secondary" />
-                  <span>İlk gün zırhlama</span>
+                  <span>{tr("İlk gün zırhlama")}</span>
                 </span>
               }
               right={
                 <div className="flex items-center gap-2">
                   {isHardeningQueued && (
-                    <Tag variant="ok">Kuyrukta</Tag>
+                    <Tag variant="ok">{tr("Kuyrukta")}</Tag>
                   )}
                 </div>
               }
@@ -983,8 +976,8 @@ export function VaultHardeningPage() {
                   id="hardening-copy-key"
                   checked={copySshKey}
                   onChange={setCopySshKey}
-                  title="SSH Açık Anahtarını Kopyala"
-                  description="Belirtilen açık anahtarı ~/.ssh/authorized_keys dosyasına tekrar etmeyecek biçimde ekler."
+                  title={tr("SSH Açık Anahtarını Kopyala")}
+                  description={tr("Belirtilen açık anahtarı ~/.ssh/authorized_keys dosyasına tekrar etmeyecek biçimde ekler.")}
                   badge="authorized_keys"
                 />
 
@@ -994,7 +987,7 @@ export function VaultHardeningPage() {
                       htmlFor="hardening-pubkey-textarea"
                       className="block font-sans text-[11.5px] text-ink-secondary"
                     >
-                      Açık Anahtar İçeriği (.pub)
+                      {tr("Açık Anahtar İçeriği (.pub)")}
                     </label>
                     <textarea
                       id="hardening-pubkey-textarea"
@@ -1011,11 +1004,11 @@ export function VaultHardeningPage() {
                   id="hardening-root-login"
                   checked={disableRootLogin}
                   onChange={setDisableRootLogin}
-                  title="Root Girişini Kısıtla"
+                  title={tr("Root Girişini Kısıtla")}
                   description={
                     connectsAsRoot
-                      ? "Root parolasıyla girişi kapatır. Bu sunucuya root ile bağlandığınız için anahtarla giriş açık kalır."
-                      : "Root kullanıcısının SSH üzerinden doğrudan oturum açmasını engeller."
+                      ? tr("Root parolasıyla girişi kapatır. Bu sunucuya root ile bağlandığınız için anahtarla giriş açık kalır.")
+                      : tr("Root kullanıcısının SSH üzerinden doğrudan oturum açmasını engeller.")
                   }
                   badge={
                     connectsAsRoot
@@ -1028,8 +1021,8 @@ export function VaultHardeningPage() {
                   id="hardening-password-auth"
                   checked={disablePasswordAuth}
                   onChange={setDisablePasswordAuth}
-                  title="Parola ile SSH Girişini Kapat"
-                  description="PasswordAuthentication ve etkileşimli parola girişini kapatır; yalnızca SSH anahtarı kabul edilir."
+                  title={tr("Parola ile SSH Girişini Kapat")}
+                  description={tr("PasswordAuthentication ve etkileşimli parola girişini kapatır; yalnızca SSH anahtarı kabul edilir.")}
                   badge="Anahtar zorunlu"
                 />
 
@@ -1039,9 +1032,7 @@ export function VaultHardeningPage() {
                   <div className="flex items-center gap-2 rounded-[2px] border border-status-warn bg-status-warn-soft px-3 py-2 text-[11.5px] text-status-warn">
                     <AlertIcon size={14} className="shrink-0" />
                     <span>
-                      Bu sunucuya parolayla bağlanıyorsunuz. Parola veya root
-                      kısıtlaması uygulanmadan önce sunucu kaydını SSH anahtarı
-                      kullanacak şekilde düzenleyin.
+                      {tr("Bu sunucuya parolayla bağlanıyorsunuz. Parola veya root kısıtlaması uygulanmadan önce sunucu kaydını SSH anahtarı kullanacak şekilde düzenleyin.")}
                     </span>
                   </div>
                 )}
@@ -1051,12 +1042,12 @@ export function VaultHardeningPage() {
                     id="hardening-custom-port"
                     checked={useCustomSshPort}
                     onChange={setUseCustomSshPort}
-                    title="Özel SSH Portu Ata"
-                    description="SSH'ı farklı bir porta taşır. Yeni portla giriş doğrulanınca sunucu kaydı da güncellenir."
+                    title={tr("Özel SSH Portu Ata")}
+                    description={tr("SSH'ı farklı bir porta taşır. Yeni portla giriş doğrulanınca sunucu kaydı da güncellenir.")}
                     badge={
                       useCustomSshPort
                         ? `Port ${customSshPortInput || "2222"}`
-                        : `Mevcut ${activeServerPort ?? 22}`
+                        : tr("Mevcut {0}", activeServerPort ?? 22)
                     }
                   />
                   {useCustomSshPort && (
@@ -1065,7 +1056,7 @@ export function VaultHardeningPage() {
                         htmlFor="hardening-ssh-port-input"
                         className="font-mono text-[11px] text-ink-secondary"
                       >
-                        Hedef SSH Portu:
+                        {tr("Hedef SSH Portu:")}
                       </label>
                       <input
                         id="hardening-ssh-port-input"
@@ -1085,8 +1076,8 @@ export function VaultHardeningPage() {
                     id="hardening-ufw"
                     checked={enableUfw}
                     onChange={setEnableUfw}
-                    title="UFW Güvenlik Duvarı Varsayılan Kuralları"
-                    description="Gelen tüm trafiği varsayılan olarak engeller; yalnızca etkin SSH portu ve aşağıdaki izinli portları açar."
+                    title={tr("UFW Güvenlik Duvarı Varsayılan Kuralları")}
+                    description={tr("Gelen tüm trafiği varsayılan olarak engeller; yalnızca etkin SSH portu ve aşağıdaki izinli portları açar.")}
                     badge="UFW"
                   />
                   {enableUfw && (
@@ -1095,7 +1086,7 @@ export function VaultHardeningPage() {
                         htmlFor="hardening-ufw-ports"
                         className="font-mono text-[11px] text-ink-secondary"
                       >
-                        İzinli Ek TCP Portları (virgülle ayırın):
+                        {tr("İzinli Ek TCP Portları (virgülle ayırın):")}
                       </label>
                       <input
                         id="hardening-ufw-ports"
@@ -1106,10 +1097,7 @@ export function VaultHardeningPage() {
                         className="w-full rounded-[2px] border border-hairline bg-card px-2.5 py-1.5 font-mono text-[12px] text-ink focus:border-hard focus:outline-none"
                       />
                       <span className="font-mono text-[10.5px] text-ink-muted">
-                        Aktif SSH portu (
-                        {hardeningConfig.customSshPort ?? activeServerPort ?? 22}
-                        /tcp) kilitlenmeyi
-                        önlemek için otomatik olarak izin listesine eklenir.
+                        {tr("Aktif SSH portu ({0}/tcp) kilitlenmeyi önlemek için otomatik olarak izin listesine eklenir.", hardeningConfig.customSshPort ?? activeServerPort ?? 22)}
                       </span>
                     </div>
                   )}
@@ -1119,8 +1107,8 @@ export function VaultHardeningPage() {
                   id="hardening-fail2ban"
                   checked={enableFail2ban}
                   onChange={setEnableFail2ban}
-                  title="Fail2ban Kurulumu"
-                  description="SSH koruma kuralını (jail) kurar ve tekrarlayan başarısız oturum denemelerini engeller."
+                  title={tr("Fail2ban Kurulumu")}
+                  description={tr("SSH koruma kuralını (jail) kurar ve tekrarlayan başarısız oturum denemelerini engeller.")}
                   badge="fail2ban"
                 />
 
@@ -1128,8 +1116,8 @@ export function VaultHardeningPage() {
                   id="hardening-unattended"
                   checked={enableUnattendedUpgrades}
                   onChange={setEnableUnattendedUpgrades}
-                  title="Otomatik Güvenlik Güncellemeleri"
-                  description="Ubuntu/Debian güvenlik deposu yamalarını arka planda otomatik uygular."
+                  title={tr("Otomatik Güvenlik Güncellemeleri")}
+                  description={tr("Ubuntu/Debian güvenlik deposu yamalarını arka planda otomatik uygular.")}
                   badge="unattended-upgrades"
                 />
               </div>
@@ -1138,22 +1126,19 @@ export function VaultHardeningPage() {
               <div className="rounded-[2px] border border-hairline bg-surface p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-2">
                   <span className="font-sans text-[11.5px] font-semibold text-ink-secondary">
-                    Üretilecek idempotent komut planı
+                    {tr("Üretilecek idempotent komut planı")}
                   </span>
-                  <Tag variant="default">{previewSteps.length} adım</Tag>
+                  <Tag variant="default">{tr("{0} adım", previewSteps.length)}</Tag>
                 </div>
                 <p className="mt-2 text-[12px] leading-snug text-ink-secondary">
-                  SSH veya güvenlik duvarı değişirse ForgeSSH yeni ayarlarla
-                  ikinci bir giriş dener. Giriş başarısız olursa eski ayarlar
-                  geri yüklenir; bağlantı koparsa sunucu bunu 5 dakika içinde
-                  kendisi yapar.
+                  {tr("SSH veya güvenlik duvarı değişirse ForgeSSH yeni ayarlarla ikinci bir giriş dener. Giriş başarısız olursa eski ayarlar geri yüklenir; bağlantı koparsa sunucu bunu 5 dakika içinde kendisi yapar.")}
                 </p>
                 {previewSteps.length === 0 ? (
                   <p className="mt-2 text-[12px] text-ink-muted">
                     {previewError ??
                       (isTauriRuntime()
-                        ? "Ön izleme için bir sunucu ve en az bir zırhlama kuralı seçin."
-                        : "Ön izleme yalnızca masaüstü uygulamasında üretilir.")}
+                        ? tr("Ön izleme için bir sunucu ve en az bir zırhlama kuralı seçin.")
+                        : tr("Ön izleme yalnızca masaüstü uygulamasında üretilir."))}
                   </p>
                 ) : (
                   <ol className="mt-2 flex flex-col gap-1.5">
@@ -1182,9 +1167,9 @@ export function VaultHardeningPage() {
 
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-3">
                 <div className="text-[11.5px] text-ink-secondary">
-                  Hedef Sunucu:{" "}
+                  {tr("Hedef Sunucu:")}{" "}
                   <span className="font-mono font-semibold text-ink">
-                    {activeServer ? activeServer.name : "Seçilmedi"}
+                    {activeServer ? activeServer.name : tr("Seçilmedi")}
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -1194,7 +1179,7 @@ export function VaultHardeningPage() {
                       onClick={() => setActivePage("queue")}
                     >
                       <QueueIcon size={13} />
-                      <span>Kuyruğu Aç (04)</span>
+                      <span>{tr("Kuyruğu Aç (04)")}</span>
                       <ArrowRightIcon size={13} />
                     </Button>
                   )}
@@ -1206,10 +1191,10 @@ export function VaultHardeningPage() {
                     <ShieldIcon size={13} />
                     <span>
                       {queueingPlan
-                        ? "Adımlar Üretiliyor..."
+                        ? tr("Adımlar Üretiliyor...")
                         : isHardeningQueued
-                          ? "Zırhlama Planını Kuyrukta Güncelle"
-                          : "Zırhlama Planını Kuyruğa Ekle"}
+                          ? tr("Zırhlama Planını Kuyrukta Güncelle")
+                          : tr("Zırhlama Planını Kuyruğa Ekle")}
                     </span>
                   </Button>
                 </div>

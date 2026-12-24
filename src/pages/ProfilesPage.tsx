@@ -18,6 +18,7 @@ import { isTauriRuntime } from "../lib/ipc";
 import { isTermuxServer } from "../lib/platform";
 import type { RecipeSpec, StackProfile } from "../lib/types";
 import { useAppStore } from "../store/useAppStore";
+import { tr, trBackend } from "../lib/tr";
 
 interface DiffEntry {
   recipeId: string;
@@ -115,11 +116,11 @@ export function ProfilesPage() {
     const trimmedDesc = profileDesc.trim();
 
     if (!trimmedName) {
-      setFormError("Profil adı boş bırakılamaz.");
+      setFormError(tr("Profil adı boş bırakılamaz."));
       return;
     }
     if (selectedRecipeIds.length === 0) {
-      setFormError("En az bir paket reçetesi seçmelisiniz.");
+      setFormError(tr("En az bir paket reçetesi seçmelisiniz."));
       return;
     }
 
@@ -128,7 +129,7 @@ export function ProfilesPage() {
       name: trimmedName,
       description:
         trimmedDesc ||
-        `${selectedRecipeIds.length} reçeteden oluşan özel yığın profili.`,
+        tr("{0} reçeteden oluşan özel yığın profili.", selectedRecipeIds.length),
       recipeIds: selectedRecipeIds,
       builtIn: false,
     };
@@ -150,7 +151,7 @@ export function ProfilesPage() {
         recipeId: entry.recipeId,
         name: entry.name,
         ports: entry.ports,
-        reason: `Yığın profili: ${profile.name}`,
+        reason: tr("Yığın profili: {0}", profile.builtIn ? tr(profile.name) : profile.name),
       });
     }
   };
@@ -168,9 +169,9 @@ export function ProfilesPage() {
         pageId="profiles"
         meta={
           !server ? (
-            <span>Kasa üzerinden sunucu seçin</span>
+            <span>{tr("Kasa üzerinden sunucu seçin")}</span>
           ) : !inventory ? (
-            <span>Envanter bekleniyor</span>
+            <span>{tr("Envanter bekleniyor")}</span>
           ) : undefined
         }
       >
@@ -182,7 +183,7 @@ export function ProfilesPage() {
             }}
           >
             <PlusIcon size={13} />
-            <span>{isCreatorOpen ? "Formu Kapat" : "Yeni Profil Oluştur"}</span>
+            <span>{isCreatorOpen ? tr("Formu Kapat") : tr("Yeni Profil Oluştur")}</span>
           </Button>
       </PageHeader>
 
@@ -190,10 +191,9 @@ export function ProfilesPage() {
         <AlertStrip variant="warn">
           <AlertIcon size={15} className="shrink-0 text-status-warn" />
           <div className="text-[12.5px] text-ink">
-            <span className="font-semibold">Linux Yığın Profilleri Kilitli:</span>{" "}
+            <span className="font-semibold">{tr("Linux Yığın Profilleri Kilitli:")}</span>{" "}
             <span className="text-ink-secondary">
-              Docker, UFW ve Fail2ban içeren Linux profilleri Termux (Android)
-              hedefinde uygulanamaz.
+              {tr("Docker, UFW ve Fail2ban içeren Linux profilleri Termux (Android) hedefinde uygulanamaz.")}
             </span>
           </div>
         </AlertStrip>
@@ -209,17 +209,17 @@ export function ProfilesPage() {
               disabled={recipesLoading}
               onClick={() => void loadRecipes()}
             >
-              Tekrar Dene
+              {tr("Tekrar Dene")}
             </Button>
           }
         >
           <AlertIcon size={15} className="shrink-0 text-status-err" />
           <div className="min-w-0 text-[12.5px] text-ink">
             <span className="font-semibold text-status-err">
-              Paket Reçeteleri Yüklenemedi:
+              {tr("Paket Reçeteleri Yüklenemedi:")}
             </span>{" "}
             <span className="font-mono text-[12px] text-ink-secondary">
-              {recipesError}
+              {trBackend(recipesError)}
             </span>
           </div>
         </AlertStrip>
@@ -231,12 +231,12 @@ export function ProfilesPage() {
             title={
               <span className="inline-flex items-center gap-2">
                 <PlusIcon size={14} className="text-accent" />
-                <span>Yeni yığın profili oluştur</span>
+                <span>{tr("Yeni yığın profili oluştur")}</span>
               </span>
             }
             right={
               <Tag variant="accent">
-                {selectedRecipeIds.length} paket seçili
+                {tr("{0} paket seçili", selectedRecipeIds.length)}
               </Tag>
             }
           />
@@ -245,7 +245,7 @@ export function ProfilesPage() {
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 <label className="flex flex-col gap-1">
                   <span className="font-sans text-[11.5px] text-ink-muted">
-                    Profil adı *
+                    {tr("Profil adı *")}
                   </span>
                   <input
                     type="text"
@@ -254,20 +254,20 @@ export function ProfilesPage() {
                       setFormError(null);
                       setProfileName(e.target.value);
                     }}
-                    placeholder="Örn: Standart VPS Başlangıcım"
+                    placeholder={tr("Örn: Standart VPS Başlangıcım")}
                     className="rounded-[2px] border border-hairline bg-surface px-3 py-2 text-[13px] text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
                   />
                 </label>
 
                 <label className="flex flex-col gap-1">
                   <span className="font-sans text-[11.5px] text-ink-muted">
-                    Açıklama
+                    {tr("Açıklama")}
                   </span>
                   <input
                     type="text"
                     value={profileDesc}
                     onChange={(e) => setProfileDesc(e.target.value)}
-                    placeholder="Örn: Docker + ters vekil + güvenlik duvarı temel paketi"
+                    placeholder={tr("Örn: Docker + ters vekil + güvenlik duvarı temel paketi")}
                     className="rounded-[2px] border border-hairline bg-surface px-3 py-2 text-[13px] text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
                   />
                 </label>
@@ -276,10 +276,10 @@ export function ProfilesPage() {
               <div className="flex flex-col gap-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-sans text-[11.5px] text-ink-muted">
-                    Reçete kataloğundan paket seçimi ({recipes.length} mevcut)
+                    {tr("Reçete kataloğundan paket seçimi ({0} mevcut)", recipes.length)}
                   </span>
                   <span className="font-mono text-[11px] tabular-nums text-ink-muted">
-                    Tahmini min. RAM: {selectedRamTotal} MB
+                    {tr("Tahmini min. RAM: {0} MB", selectedRamTotal)}
                   </span>
                 </div>
 
@@ -316,21 +316,21 @@ export function ProfilesPage() {
                         <div className="flex min-w-0 flex-1 flex-col gap-1">
                           <div className="flex items-center justify-between gap-2">
                             <span className="truncate text-[13px] font-medium text-ink">
-                              {recipe.name}
+                              {tr(recipe.name)}
                             </span>
                             {installedOnServer && (
                               <span className="shrink-0 font-sans text-[11.5px] text-status-ok">
-                                Kurulu
+                                {tr("Kurulu")}
                               </span>
                             )}
                           </div>
                           <div className="flex flex-wrap items-center gap-2 font-mono text-[10.5px] tabular-nums text-ink-muted">
-                            <span>{recipe.category}</span>
+                            <span>{tr(recipe.category)}</span>
                             <span>·</span>
                             <span>
                               {recipe.ports.length > 0
                                 ? `Port ${recipe.ports.join(", ")}`
-                                : "Port yok"}
+                                : tr("Port yok")}
                             </span>
                           </div>
                         </div>
@@ -350,8 +350,7 @@ export function ProfilesPage() {
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline bg-surface px-[14px] py-[10px]">
               <span className="font-mono text-[11px] text-ink-muted">
-                Oluşturulan profil mevcut sunucu envanterini sıfırlamaz; diff
-                hesabıyla çalışır.
+                {tr("Oluşturulan profil mevcut sunucu envanterini sıfırlamaz; diff hesabıyla çalışır.")}
               </span>
               <div className="flex items-center gap-2">
                 <Button
@@ -362,14 +361,14 @@ export function ProfilesPage() {
                     setIsCreatorOpen(false);
                   }}
                 >
-                  İptal
+                  {tr("İptal")}
                 </Button>
                 <button
                   type="submit"
                   className="inline-flex items-center gap-1.5 rounded-[2px] border border-accent bg-accent px-3 py-1.5 font-sans text-[11.5px] font-medium text-accent-ink transition-colors hover:bg-accent-hover"
                 >
                   <CheckIcon size={12} />
-                  <span>Profili Kaydet</span>
+                  <span>{tr("Profili Kaydet")}</span>
                 </button>
               </div>
             </div>
@@ -381,14 +380,13 @@ export function ProfilesPage() {
         <Panel>
           <PanelBody className="flex flex-col items-start gap-3 py-6">
             <div className="font-sans text-[11.5px] text-ink-muted">
-              Kayıtlı profil bulunamadı
+              {tr("Kayıtlı profil bulunamadı")}
             </div>
             <p className="text-[13px] text-ink-secondary">
-              Tekrar kullanılabilir sunucu kurulum şablonları oluşturmak için
-              yukarıdaki &quot;Yeni Profil Oluştur&quot; düğmesini kullanın.
+              {tr("Tekrar kullanılabilir sunucu kurulum şablonları oluşturmak için yukarıdaki \"Yeni Profil Oluştur\" düğmesini kullanın.")}
             </p>
             <Button size="sm" onClick={() => setIsCreatorOpen(true)}>
-              İlk Profili Oluştur
+              {tr("İlk Profili Oluştur")}
             </Button>
           </PanelBody>
         </Panel>
@@ -433,24 +431,24 @@ export function ProfilesPage() {
                     title={
                       <span className="inline-flex items-center gap-2">
                         <LayersIcon size={14} className="text-ink-secondary" />
-                        <span>{profile.name}</span>
+                        <span>{profile.builtIn ? tr(profile.name) : profile.name}</span>
                       </span>
                     }
                     right={
                       <div className="flex items-center gap-2">
                         {profile.builtIn ? (
                           <span className="text-[12px] text-ink-muted">
-                            Yerleşik
+                            {tr("Yerleşik")}
                           </span>
                         ) : (
                           <>
-                            <span className="text-[12px] text-ink-muted">Özel</span>
+                            <span className="text-[12px] text-ink-muted">{tr("Özel")}</span>
                             <button
                               type="button"
                               onClick={() => deleteStackProfile(profile.id)}
                               className="rounded-[2px] border border-hairline bg-surface px-2 py-0.5 font-sans text-[11.5px] text-accent transition-colors hover:border-accent"
                             >
-                              Sil
+                              {tr("Sil")}
                             </button>
                           </>
                         )}
@@ -460,7 +458,7 @@ export function ProfilesPage() {
 
                   <PanelBody className="flex flex-col gap-3">
                     <p className="text-[13px] text-ink-secondary">
-                      {profile.description}
+                      {profile.builtIn ? tr(profile.description) : profile.description}
                     </p>
 
                     <div className="flex flex-col divide-y divide-hairline border-y border-hairline">
@@ -471,7 +469,7 @@ export function ProfilesPage() {
                         >
                             <div className="flex min-w-0 items-baseline gap-2.5">
                               <span className="truncate text-[12.5px] font-medium text-ink">
-                                {entry.name}
+                                {tr(entry.name)}
                               </span>
                               <span className="font-mono text-[10.5px] tabular-nums text-ink-muted">
                                 {entry.ports.length > 0
@@ -491,10 +489,10 @@ export function ProfilesPage() {
                               }
                             />
                             {entry.installed
-                              ? "Kurulu"
+                              ? tr("Kurulu")
                               : entry.queued
-                                ? "Kuyrukta"
-                                : "Eksik"}
+                                ? tr("Kuyrukta")
+                                : tr("Eksik")}
                           </span>
                         </div>
                       ))}
@@ -505,18 +503,18 @@ export function ProfilesPage() {
                 <div className="flex flex-wrap items-center justify-between gap-2 px-[14px] pb-[14px]">
                   <span className="font-mono text-[11px] tabular-nums text-ink-muted">
                     {allInstalled
-                      ? "Sunucu profil ile tam uyumlu"
-                      : `Ek kaynak: ~${missingRamMb} MB RAM`}
+                      ? tr("Sunucu profil ile tam uyumlu")
+                      : tr("Ek kaynak: ~{0} MB RAM", missingRamMb)}
                   </span>
 
                   {blockedOnTermux ? (
                     <Button size="sm" disabled>
                       <LockIcon size={12} />
-                      Termux Desteklemiyor
+                      {tr("Termux Desteklemiyor")}
                     </Button>
                   ) : allInstalled ? (
                     <Button size="sm" disabled>
-                      Tüm Paketler Kurulu
+                      {tr("Tüm Paketler Kurulu")}
                     </Button>
                   ) : (
                     <Button
@@ -527,7 +525,7 @@ export function ProfilesPage() {
                     >
                       <PlusIcon size={13} className="text-accent" />
                       <span>
-                        {missingEntries.length} Eksik Paketi Kuyruğa Ekle
+                        {tr("{0} Eksik Paketi Kuyruğa Ekle", missingEntries.length)}
                       </span>
                     </Button>
                   )}

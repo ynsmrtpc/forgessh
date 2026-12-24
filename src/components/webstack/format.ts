@@ -4,6 +4,7 @@ import type {
   WebProviderKind,
   WebSiteType,
 } from "../../lib/types";
+import { tr } from "../../lib/tr";
 
 export function formatBytesCompact(bytes?: number | null): string {
   if (bytes === null || bytes === undefined || !Number.isFinite(bytes) || bytes < 0) {
@@ -26,7 +27,7 @@ export function formatDbEngine(engine: DbEngine): string {
     case "postgresql":
       return "PostgreSQL";
     default:
-      return "Bilinmiyor";
+      return tr("Bilinmiyor");
   }
 }
 
@@ -35,7 +36,7 @@ export function formatSiteType(siteType: WebSiteType): string {
     case "php":
       return "PHP";
     case "static":
-      return "Statik";
+      return tr("Statik");
     case "proxy":
       return "Proxy";
   }
@@ -44,11 +45,11 @@ export function formatSiteType(siteType: WebSiteType): string {
 export function formatAccessMode(mode: WebAccessMode): string {
   switch (mode) {
     case "aapanel_api":
-      return "SSH tünel · API";
+      return tr("SSH tünel · API");
     case "ssh_native":
-      return "SSH · yerel";
+      return tr("SSH · yerel");
     case "ssh_readonly":
-      return "Salt-okunur SSH";
+      return tr("Salt-okunur SSH");
   }
 }
 
@@ -70,11 +71,11 @@ export function getProviderShortLabel(provider: WebProviderKind): string {
     case "aapanel":
       return "aaPanel";
     case "native_linux":
-      return "Yerel Linux";
+      return tr("Yerel Linux");
     case "termux":
       return "Termux web";
     case "none":
-      return "Tespit edilmedi";
+      return tr("Tespit edilmedi");
   }
 }
 
@@ -102,16 +103,16 @@ export function formatPm2Status(status: string): {
 } {
   const normalized = status.trim().toLowerCase();
   if (normalized === "online" || normalized === "running") {
-    return { label: "Çevrimiçi", led: "ok", tag: "ok" };
+    return { label: tr("Çevrimiçi"), led: "ok", tag: "ok" };
   }
   if (normalized === "launching" || normalized === "stopping") {
     return { label: normalized.toUpperCase(), led: "warn", tag: "warn" };
   }
   if (normalized === "errored" || normalized === "error") {
-    return { label: "Hata", led: "err", tag: "err" };
+    return { label: tr("Hata"), led: "err", tag: "err" };
   }
   if (normalized === "stopped") {
-    return { label: "Durdu", led: "warn", tag: "default" };
+    return { label: tr("Durdu"), led: "warn", tag: "default" };
   }
-  return { label: normalized.toUpperCase() || "Bilinmiyor", led: "warn", tag: "default" };
+  return { label: normalized.toUpperCase() || tr("Bilinmiyor"), led: "warn", tag: "default" };
 }

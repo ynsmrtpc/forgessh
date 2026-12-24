@@ -12,6 +12,8 @@ export {
   CopyIcon,
   DatabaseIcon,
   DownloadIcon,
+  FileIcon,
+  FolderIcon,
   GlobeIcon,
   LayersIcon,
   LockIcon,

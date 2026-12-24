@@ -1,5 +1,7 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { parseHostKeyChange, type HostKeyChange } from "./hostKey";
+import { getCurrentLocale, tr, trBackend } from "./tr";
 import type {
   AaPanelCredentialsInput,
   AaPanelInfo,
@@ -41,6 +43,73 @@ import type {
   WebSiteCreateInput,
   WebStackOverview,
 } from "./types";
+
+type HostKeyChangeHandler = (serverId: string, change: HostKeyChange) => void;
+
+let hostKeyChangeHandler: HostKeyChangeHandler | null = null;
+
+/** Herhangi bir sayfadaki bağlantı, sunucu anahtarı değiştiği için reddedildiğinde çağrılır. */
+export function onHostKeyChange(handler: HostKeyChangeHandler): void {
+  hostKeyChangeHandler = handler;
+}
+
+/** Arka uçtan gelen kayıtlarda uygulamanın kendi yazdığı metinlerin bulunduğu alanlar. */
+const MESSAGE_FIELDS = new Set([
+  "loadError",
+  "message",
+  "note",
+  "notes",
+  "osLabel",
+  "osPrettyName",
+  "output",
+  "providerLabel",
+  "rootCause",
+  "summary",
+  "warning",
+]);
+
+/** Bundan uzun metin komut çıktısı ya da dosya içeriğidir; çeviri aranmaz. */
+const MAX_MESSAGE_LENGTH = 1000;
+
+function translateMessages(value: unknown, isMessage: boolean): unknown {
+  if (typeof value === "string") {
+    return isMessage && value.length <= MAX_MESSAGE_LENGTH ? trBackend(value) : value;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => translateMessages(item, isMessage));
+  }
+  if (value !== null && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [
+        key,
+        translateMessages(item, MESSAGE_FIELDS.has(key)),
+      ])
+    );
+  }
+  return value;
+}
+
+/** Tauri komut hataları düz metin gelir; sayfalar gerçek nedeni gösterebilsin diye Error'a çevrilir. */
+async function invoke<T>(
+  command: string,
+  args?: Record<string, unknown>
+): Promise<T> {
+  try {
+    const result = await tauriInvoke<T>(command, args);
+    if (getCurrentLocale() === "tr") return result;
+    // Düz metin dönen komutlar (dosya kaydı, konteyner işlemi) iletinin kendisini döndürür.
+    return translateMessages(result, typeof result === "string") as T;
+  } catch (err) {
+    const error = err instanceof Error ? err : new Error(String(err));
+    const input = args?.input as { serverId?: unknown } | undefined;
+    const serverId = args?.serverId ?? input?.serverId;
+    const change = parseHostKeyChange(error.message);
+    if (change && typeof serverId === "string") {
+      hostKeyChangeHandler?.(serverId, change);
+    }
+    throw new Error(trBackend(error.message));
+  }
+}
 
 export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -97,6 +166,14 @@ export async function ipcSaveServer(input: VaultServerInput): Promise<ServerProf
 export async function ipcDeleteServer(serverId: string): Promise<void> {
   if (!isTauriRuntime()) return;
   return invoke<void>("delete_server", { serverId });
+}
+
+export async function ipcTrustHostKey(
+  serverId: string,
+  fingerprint: string
+): Promise<void> {
+  if (!isTauriRuntime()) return;
+  return invoke<void>("trust_host_key", { serverId, fingerprint });
 }
 
 export async function ipcDiscoverServer(serverId: string): Promise<ServerInventory | null> {
@@ -166,7 +243,13 @@ export async function ipcListenInstallLogs(
   handler: (event: InstallLogEvent) => void
 ): Promise<UnlistenFn> {
   if (!isTauriRuntime()) return () => {};
-  return listen<InstallLogEvent>("install-log", (e) => handler(e.payload));
+  return listen<InstallLogEvent>("install-log", (e) =>
+    handler({
+      ...e.payload,
+      itemName: trBackend(e.payload.itemName),
+      line: trBackend(e.payload.line),
+    })
+  );
 }
 
 export async function ipcGenerateHardeningSteps(
@@ -183,7 +266,9 @@ export async function ipcGenerateHardeningSteps(
 export async function ipcAnalyzeLogs(
   request: AiDoctorRequest
 ): Promise<AiDoctorDiagnosis> {
-  return invoke<AiDoctorDiagnosis>("analyze_logs", { request });
+  return invoke<AiDoctorDiagnosis>("analyze_logs", {
+    request: { ...request, language: getCurrentLocale() },
+  });
 }
 
 export async function ipcPtyOpen(serverId: string, cols: number, rows: number): Promise<string> {
@@ -361,7 +446,7 @@ export async function ipcDownloadAndInstallUpdate(
   assetName: string
 ): Promise<AppUpdateInstallResult> {
   if (!isTauriRuntime()) {
-    throw new Error("Uygulama içi güncelleme yalnızca masaüstü uygulamasında desteklenir.");
+    throw new Error(tr("Uygulama içi güncelleme yalnızca masaüstü uygulamasında desteklenir."));
   }
   return invoke<AppUpdateInstallResult>("download_and_install_update", {
     downloadUrl,
@@ -374,7 +459,7 @@ export async function ipcListenAppUpdateProgress(
 ): Promise<UnlistenFn> {
   if (!isTauriRuntime()) return () => {};
   return listen<AppUpdateProgressEvent>("app-update-progress", (e) =>
-    handler(e.payload)
+    handler({ ...e.payload, message: trBackend(e.payload.message) })
   );
 }
 

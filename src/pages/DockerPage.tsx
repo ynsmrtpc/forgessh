@@ -31,6 +31,7 @@ import type {
   DockerRunRequest,
 } from "../lib/types";
 import { useAppStore } from "../store/useAppStore";
+import { localeTag, tr } from "../lib/tr";
 
 type DockerTab = "containers" | "images";
 type ContainerFilter = "all" | "running" | "stopped";
@@ -123,7 +124,7 @@ function shortId(id: string): string {
 function formatErrorMessage(err: unknown): string {
   if (err instanceof Error) return err.message;
   if (typeof err === "string") return err;
-  return "Bilinmeyen bir hata oluştu.";
+  return tr("Bilinmeyen bir hata oluştu.");
 }
 
 export function DockerPage() {
@@ -229,7 +230,7 @@ export function DockerPage() {
         setLogContent("");
       }
       setActionNotice(
-        msg?.trim() || `${container.name} üzerinde '${action}' işlemi tamamlandı.`
+        msg?.trim() || tr("{0} üzerinde '{1}' işlemi tamamlandı.", container.name, action)
       );
       await fetchDockerOverview(activeServerId);
     } catch (err) {
@@ -261,7 +262,7 @@ export function DockerPage() {
       .map((l) => l.trimEnd())
       .filter((l) => l.trim().length > 0);
     appendTerminalLog(
-      `[DOCKER:${logContainer.name}] Son konteyner logları (${shortId(logContainer.id)}):`
+      tr("[DOCKER:{0}] Son konteyner logları ({1}):", logContainer.name, shortId(logContainer.id))
     );
     for (const line of lines.slice(-48)) {
       appendTerminalLog(line);
@@ -274,7 +275,7 @@ export function DockerPage() {
     if (!activeServerId || runningNewContainer) return;
     const image = runForm.image.trim();
     if (!image) {
-      setError("Çalıştırmak için bir konteyner imajı belirtin.");
+      setError(tr("Çalıştırmak için bir konteyner imajı belirtin."));
       return;
     }
 
@@ -293,7 +294,7 @@ export function DockerPage() {
     try {
       const result = await ipcDockerRun(activeServerId, request);
       setActionNotice(
-        result?.trim() || `${image} imajından yeni konteyner başlatıldı.`
+        result?.trim() || tr("{0} imajından yeni konteyner başlatıldı.", image)
       );
       setRunForm(INITIAL_RUN_FORM);
       setRunPanelOpen(false);
@@ -329,20 +330,19 @@ export function DockerPage() {
     return (
       <div className="space-y-4">
         <Panel>
-          <PanelHeader title="Docker yönetimi" />
+          <PanelHeader title={tr("Docker yönetimi")} />
           <PanelBody className="flex flex-col items-start gap-3 py-6">
             <div className="flex items-center gap-2 text-ink">
               <ServerIcon size={16} className="text-ink-secondary" />
               <span className="font-sans text-[14px] font-semibold">
-                Aktif Sunucu Seçilmedi
+                {tr("Aktif Sunucu Seçilmedi")}
               </span>
             </div>
             <p className="max-w-[560px] text-[13px] text-ink-secondary">
-              Docker konteynerlerini ve yerel imajları yönetmek için önce Sunucu Kasası
-              üzerinden bir sunucu ekleyin veya seçin.
+              {tr("Docker konteynerlerini ve yerel imajları yönetmek için önce Sunucu Kasası üzerinden bir sunucu ekleyin veya seçin.")}
             </p>
             <Button variant="primary" onClick={() => setActivePage("vault")}>
-              <span>06 / Kasa & Zırhlama Sayfasına Git</span>
+              <span>{tr("06 / Kasa & Zırhlama Sayfasına Git")}</span>
               <ArrowRightIcon size={14} />
             </Button>
           </PanelBody>
@@ -359,7 +359,7 @@ export function DockerPage() {
           overview ? (
             <>
               <span>
-                {runningCount} çalışan, {stoppedCount} durdurulmuş konteyner
+                {tr("{0} çalışan, {1} durdurulmuş konteyner", runningCount, stoppedCount)}
               </span>
               {overview.dockerVersion && (
                 <span title={overview.dockerVersion}>
@@ -378,7 +378,7 @@ export function DockerPage() {
             disabled={loading}
           >
             <RefreshIcon size={14} className={loading ? "animate-spin" : ""} />
-            <span>{loading ? "Yenileniyor..." : "Yenile"}</span>
+            <span>{loading ? tr("Yenileniyor...") : tr("Yenile")}</span>
           </Button>
           <Button
             variant={runPanelOpen ? "hard" : "primary"}
@@ -387,7 +387,7 @@ export function DockerPage() {
           >
             <PlusIcon size={14} />
             <span>
-              {runPanelOpen ? "Formu Kapat" : "Yeni Konteyner Çalıştır"}
+              {runPanelOpen ? tr("Formu Kapat") : tr("Yeni Konteyner Çalıştır")}
             </span>
           </Button>
       </PageHeader>
@@ -402,7 +402,7 @@ export function DockerPage() {
               variant="default"
               onClick={() => void fetchDockerOverview(activeServerId)}
             >
-              Tekrar Dene
+              {tr("Tekrar Dene")}
             </Button>
           }
         >
@@ -420,7 +420,7 @@ export function DockerPage() {
               variant="default"
               onClick={() => setActionNotice(null)}
             >
-              Kapat
+              {tr("Kapat")}
             </Button>
           }
         >
@@ -440,7 +440,7 @@ export function DockerPage() {
               onClick={() => setActivePage("catalog")}
             >
               <PackageIcon size={13} />
-              <span>02 / Paket Kataloğu'ndan Kur</span>
+              <span>{tr("02 / Paket Kataloğu'ndan Kur")}</span>
               <ArrowRightIcon size={13} />
             </Button>
           }
@@ -448,11 +448,10 @@ export function DockerPage() {
           <AlertIcon size={15} className="shrink-0 text-status-warn" />
           <div className="min-w-0">
             <span className="font-semibold text-ink">
-              Bu sunucuda Docker kurulu değil.
+              {tr("Bu sunucuda Docker kurulu değil.")}
             </span>{" "}
             <span className="text-[12.5px] text-ink-secondary">
-              Konteyner yönetimi için Paket Kataloğu üzerinden Docker Engine
-              reçetesini kurabilirsiniz.
+              {tr("Konteyner yönetimi için Paket Kataloğu üzerinden Docker Engine reçetesini kurabilirsiniz.")}
             </span>
           </div>
         </AlertStrip>
@@ -463,14 +462,14 @@ export function DockerPage() {
         <div ref={runPanelRef}>
           <Panel>
             <PanelHeader
-              title="Yeni konteyner çalıştır"
+              title={tr("Yeni konteyner çalıştır")}
               right={
                 <Button
                   size="sm"
                   variant="default"
                   onClick={() => setRunPanelOpen(false)}
                 >
-                  Kapat
+                  {tr("Kapat")}
                 </Button>
               }
             />
@@ -479,7 +478,7 @@ export function DockerPage() {
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
                   <label className="block space-y-1">
                     <span className="font-sans text-[11.5px] font-semibold text-ink-secondary">
-                      İmaj *
+                      {tr("İmaj *")}
                     </span>
                     <input
                       type="text"
@@ -495,7 +494,7 @@ export function DockerPage() {
 
                   <label className="block space-y-1">
                     <span className="font-sans text-[11.5px] font-semibold text-ink-secondary">
-                      Konteyner Adı (Opsiyonel)
+                      {tr("Konteyner Adı (Opsiyonel)")}
                     </span>
                     <input
                       type="text"
@@ -510,7 +509,7 @@ export function DockerPage() {
 
                   <label className="block space-y-1">
                     <span className="font-sans text-[11.5px] font-semibold text-ink-secondary">
-                      Port Yönlendirmeleri
+                      {tr("Port Yönlendirmeleri")}
                     </span>
                     <input
                       type="text"
@@ -525,7 +524,7 @@ export function DockerPage() {
 
                   <label className="block space-y-1">
                     <span className="font-sans text-[11.5px] font-semibold text-ink-secondary">
-                      Yeniden Başlatma Politikası
+                      {tr("Yeniden Başlatma Politikası")}
                     </span>
                     <select
                       value={runForm.restartPolicy}
@@ -549,7 +548,7 @@ export function DockerPage() {
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                   <label className="block space-y-1">
                     <span className="font-sans text-[11.5px] font-semibold text-ink-secondary">
-                      Ortam Değişkenleri (Satır başına KEY=VALUE)
+                      {tr("Ortam Değişkenleri (Satır başına KEY=VALUE)")}
                     </span>
                     <textarea
                       rows={3}
@@ -564,7 +563,7 @@ export function DockerPage() {
 
                   <label className="block space-y-1">
                     <span className="font-sans text-[11.5px] font-semibold text-ink-secondary">
-                      Hacimler (Satır başına /host:/container)
+                      {tr("Hacimler (Satır başına /host:/container)")}
                     </span>
                     <textarea
                       rows={3}
@@ -581,7 +580,7 @@ export function DockerPage() {
                 {/* Dry-Run Komut Önizlemesi */}
                 <div className="space-y-1">
                   <div className="font-sans text-[11.5px] font-semibold text-ink-muted">
-                    Dry-run Docker run komutu önizlemesi
+                    {tr("Dry-run Docker run komutu önizlemesi")}
                   </div>
                   <div className="overflow-x-auto rounded-[2px] border border-term-border bg-term-bg px-3 py-2.5 font-mono text-[12px] text-term-ink">
                     <code>{dryRunCommand}</code>
@@ -595,7 +594,7 @@ export function DockerPage() {
                     onClick={() => setRunForm(INITIAL_RUN_FORM)}
                     disabled={runningNewContainer}
                   >
-                    Temizle
+                    {tr("Temizle")}
                   </Button>
                   <Button
                     type="submit"
@@ -605,8 +604,8 @@ export function DockerPage() {
                     <PlusIcon size={14} />
                     <span>
                       {runningNewContainer
-                        ? "Çalıştırılıyor..."
-                        : "Konteyneri Çalıştır"}
+                        ? tr("Çalıştırılıyor...")
+                        : tr("Konteyneri Çalıştır")}
                     </span>
                   </Button>
                 </div>
@@ -628,7 +627,7 @@ export function DockerPage() {
                 : "border-b-transparent text-ink-secondary hover:text-ink"
             }`}
           >
-            Konteynerler ({containers.length})
+            {tr("Konteynerler ({0})", containers.length)}
           </button>
           <button
             type="button"
@@ -639,14 +638,13 @@ export function DockerPage() {
                 : "border-b-transparent text-ink-secondary hover:text-ink"
             }`}
           >
-            Yerel İmajlar ({images.length})
+            {tr("Yerel İmajlar ({0})", images.length)}
           </button>
         </div>
 
         {overview?.fetchedAtIso && (
           <span className="tabular-mono pb-1 text-[11px] text-ink-muted">
-            Son tarama:{" "}
-            {new Date(overview.fetchedAtIso).toLocaleTimeString("tr-TR")}
+            {tr("Son tarama: {0}", new Date(overview.fetchedAtIso).toLocaleTimeString(localeTag()))}
           </span>
         )}
       </div>
@@ -655,22 +653,22 @@ export function DockerPage() {
       {activeTab === "containers" && (
         <Panel>
           <PanelHeader
-            title="Konteyner envanteri"
+            title={tr("Konteyner envanteri")}
             right={
               <div className="flex flex-wrap items-center gap-2">
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Ad, ID, imaj veya port ara..."
+                  placeholder={tr("Ad, ID, imaj veya port ara...")}
                   className="w-[210px] rounded-[2px] border border-hairline bg-card px-2.5 py-1 font-mono text-[12px] text-ink outline-none focus:border-hard"
                 />
                 <div className="flex items-center rounded-[2px] border border-hairline bg-card p-0.5">
                   {(
                     [
-                      { id: "all", label: "Tümü" },
-                      { id: "running", label: "Çalışan" },
-                      { id: "stopped", label: "Durdurulmuş" },
+                      { id: "all", label: tr("Tümü") },
+                      { id: "running", label: tr("Çalışan") },
+                      { id: "stopped", label: tr("Durdurulmuş") },
                     ] as const
                   ).map((opt) => (
                     <button
@@ -694,12 +692,12 @@ export function DockerPage() {
             <table className="w-full border-collapse text-left">
               <thead>
                 <tr className="border-b border-hairline font-sans text-[11.5px] font-semibold text-ink-secondary">
-                  <th className="px-3.5 py-2.5">Durum</th>
-                  <th className="px-3.5 py-2.5">Konteyner / ID</th>
-                  <th className="px-3.5 py-2.5">İmaj</th>
-                  <th className="px-3.5 py-2.5">Çalışma Bilgisi</th>
-                  <th className="px-3.5 py-2.5">Portlar</th>
-                  <th className="px-3.5 py-2.5 text-right">Aksiyonlar</th>
+                  <th className="px-3.5 py-2.5">{tr("Durum")}</th>
+                  <th className="px-3.5 py-2.5">{tr("Konteyner / ID")}</th>
+                  <th className="px-3.5 py-2.5">{tr("İmaj")}</th>
+                  <th className="px-3.5 py-2.5">{tr("Çalışma Bilgisi")}</th>
+                  <th className="px-3.5 py-2.5">{tr("Portlar")}</th>
+                  <th className="px-3.5 py-2.5 text-right">{tr("Aksiyonlar")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-hairline">
@@ -709,7 +707,7 @@ export function DockerPage() {
                       colSpan={6}
                       className="px-3.5 py-8 text-center font-mono text-[12px] text-ink-muted"
                     >
-                      Konteyner listesi sunucudan alınıyor...
+                      {tr("Konteyner listesi sunucudan alınıyor...")}
                     </td>
                   </tr>
                 ) : filteredContainers.length === 0 ? (
@@ -719,8 +717,8 @@ export function DockerPage() {
                       className="px-3.5 py-8 text-center text-[12.5px] text-ink-muted"
                     >
                       {containers.length === 0
-                        ? "Bu sunucuda kayıtlı konteyner bulunamadı."
-                        : "Arama veya durum filtresine uyan konteyner yok."}
+                        ? tr("Bu sunucuda kayıtlı konteyner bulunamadı.")
+                        : tr("Arama veya durum filtresine uyan konteyner yok.")}
                     </td>
                   </tr>
                 ) : (
@@ -769,7 +767,7 @@ export function DockerPage() {
                                   void handleContainerAction(container, "stop")
                                 }
                               >
-                                {isBusy ? "..." : "Durdur"}
+                                {isBusy ? "..." : tr("Durdur")}
                               </Button>
                             ) : (
                               <Button
@@ -780,7 +778,7 @@ export function DockerPage() {
                                   void handleContainerAction(container, "start")
                                 }
                               >
-                                {isBusy ? "..." : "Başlat"}
+                                {isBusy ? "..." : tr("Başlat")}
                               </Button>
                             )}
 
@@ -792,7 +790,7 @@ export function DockerPage() {
                                 void handleContainerAction(container, "restart")
                               }
                             >
-                              Yeniden Başlat
+                              {tr("Yeniden Başlat")}
                             </Button>
 
                             <Button
@@ -801,7 +799,7 @@ export function DockerPage() {
                               disabled={isBusy}
                               onClick={() => void handleOpenLogs(container)}
                             >
-                              Loglar
+                              {tr("Loglar")}
                             </Button>
 
                             {confirmingRemove ? (
@@ -817,7 +815,7 @@ export function DockerPage() {
                                     )
                                   }
                                 >
-                                  Silmeyi Onayla
+                                  {tr("Silmeyi Onayla")}
                                 </Button>
                                 <Button
                                   size="sm"
@@ -825,7 +823,7 @@ export function DockerPage() {
                                   disabled={isBusy}
                                   onClick={() => setConfirmRemoveId(null)}
                                 >
-                                  İptal
+                                  {tr("İptal")}
                                 </Button>
                               </div>
                             ) : (
@@ -836,7 +834,7 @@ export function DockerPage() {
                                 onClick={() => setConfirmRemoveId(container.id)}
                                 className="text-status-err hover:border-status-err"
                               >
-                                Sil
+                                {tr("Sil")}
                               </Button>
                             )}
                           </div>
@@ -854,17 +852,17 @@ export function DockerPage() {
       {/* Yerel İmajlar Sekmesi */}
       {activeTab === "images" && (
         <Panel>
-          <PanelHeader title="Yerel Docker imajları" />
+          <PanelHeader title={tr("Yerel Docker imajları")} />
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left">
               <thead>
                 <tr className="border-b border-hairline font-sans text-[11.5px] font-semibold text-ink-secondary">
                   <th className="px-3.5 py-2.5">Repository</th>
                   <th className="px-3.5 py-2.5">Tag</th>
-                  <th className="px-3.5 py-2.5">İmaj ID</th>
-                  <th className="px-3.5 py-2.5">Boyut</th>
-                  <th className="px-3.5 py-2.5">Oluşturulma</th>
-                  <th className="px-3.5 py-2.5 text-right">İşlem</th>
+                  <th className="px-3.5 py-2.5">{tr("İmaj ID")}</th>
+                  <th className="px-3.5 py-2.5">{tr("Boyut")}</th>
+                  <th className="px-3.5 py-2.5">{tr("Oluşturulma")}</th>
+                  <th className="px-3.5 py-2.5 text-right">{tr("İşlem")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-hairline">
@@ -874,7 +872,7 @@ export function DockerPage() {
                       colSpan={6}
                       className="px-3.5 py-8 text-center font-mono text-[12px] text-ink-muted"
                     >
-                      İmaj listesi sunucudan alınıyor...
+                      {tr("İmaj listesi sunucudan alınıyor...")}
                     </td>
                   </tr>
                 ) : images.length === 0 ? (
@@ -883,7 +881,7 @@ export function DockerPage() {
                       colSpan={6}
                       className="px-3.5 py-8 text-center text-[12.5px] text-ink-muted"
                     >
-                      Bu sunucuda yerel Docker imajı bulunamadı.
+                      {tr("Bu sunucuda yerel Docker imajı bulunamadı.")}
                     </td>
                   </tr>
                 ) : (
@@ -914,7 +912,7 @@ export function DockerPage() {
                           onClick={() => handleRunWithImage(img)}
                         >
                           <LayersIcon size={13} />
-                          <span>Bu İmajla Çalıştır</span>
+                          <span>{tr("Bu İmajla Çalıştır")}</span>
                         </Button>
                       </td>
                     </tr>
@@ -933,10 +931,10 @@ export function DockerPage() {
             <div className="flex items-center gap-2">
               <TerminalIcon size={14} className="text-term-ok" />
               <span className="font-sans text-[11.5px] font-semibold text-term-ink">
-                Canlı konteyner log kuyusu — {logContainer.name}
+                {tr("Canlı konteyner log kuyusu — {0}", logContainer.name)}
               </span>
               <span className="tabular-mono text-[11px] text-term-muted">
-                ({shortId(logContainer.id)} · son 120 satır)
+                {tr("({0} · son 120 satır)", shortId(logContainer.id))}
               </span>
             </div>
 
@@ -951,7 +949,7 @@ export function DockerPage() {
                   size={13}
                   className={logLoading ? "animate-spin" : ""}
                 />
-                <span>{logLoading ? "Yükleniyor..." : "Yenile"}</span>
+                <span>{logLoading ? tr("Yükleniyor...") : tr("Yenile")}</span>
               </Button>
               <Button
                 size="sm"
@@ -959,7 +957,7 @@ export function DockerPage() {
                 onClick={handleSendLogsToDoctor}
                 disabled={logLoading || !logContent.trim()}
               >
-                <span>Hata Doktoruna Gönder (05)</span>
+                <span>{tr("Hata Doktoruna Gönder (05)")}</span>
                 <ArrowRightIcon size={13} />
               </Button>
               <Button
@@ -971,7 +969,7 @@ export function DockerPage() {
                   setLogError(null);
                 }}
               >
-                Kapat
+                {tr("Kapat")}
               </Button>
             </div>
           </div>
@@ -979,7 +977,7 @@ export function DockerPage() {
           <div className="max-h-[340px] overflow-auto bg-term-bg p-3.5 font-mono text-[12px] leading-[1.55] text-term-ink">
             {logLoading && !logContent ? (
               <div className="text-term-muted">
-                Konteyner logları getiriliyor...
+                {tr("Konteyner logları getiriliyor...")}
               </div>
             ) : logError ? (
               <div className="text-term-err">{logError}</div>
@@ -989,7 +987,7 @@ export function DockerPage() {
               </pre>
             ) : (
               <div className="text-term-muted">
-                Bu konteyner için gösterilecek log çıktısı bulunmuyor.
+                {tr("Bu konteyner için gösterilecek log çıktısı bulunmuyor.")}
               </div>
             )}
           </div>

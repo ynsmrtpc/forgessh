@@ -21,6 +21,7 @@ import type {
   WebDatabaseItem,
 } from "../../lib/types";
 import { extractErrorMessage, formatBytesCompact, formatDbEngine } from "./format";
+import { tr } from "../../lib/tr";
 
 export interface DatabasesTabProps {
   serverId: string;
@@ -72,7 +73,7 @@ export function DatabasesTab({
     const targetId = serverId;
     const trimmedName = dbName.trim();
     if (!trimmedName) {
-      onError("Veritabanı adı zorunludur.");
+      onError(tr("Veritabanı adı zorunludur."));
       return;
     }
     setBusyKey("create");
@@ -85,7 +86,7 @@ export function DatabasesTab({
       });
       if (activeServerRef.current !== targetId) return;
       if (!res.ok) {
-        onError(res.message || "Veritabanı oluşturulamadı.");
+        onError(res.message || tr("Veritabanı oluşturulamadı."));
         return;
       }
       if (res.generatedPassword) {
@@ -100,11 +101,11 @@ export function DatabasesTab({
       setUsername("");
       setPassword("");
       setFormOpen(false);
-      onNotice(res.message || `${trimmedName} veritabanı oluşturuldu.`);
+      onNotice(res.message || tr("{0} veritabanı oluşturuldu.", trimmedName));
       await onRefresh();
     } catch (err) {
       if (activeServerRef.current !== targetId) return;
-      onError(extractErrorMessage(err, "Veritabanı oluşturma hatası."));
+      onError(extractErrorMessage(err, tr("Veritabanı oluşturma hatası.")));
     } finally {
       if (activeServerRef.current === targetId) {
         setBusyKey(null);
@@ -128,11 +129,11 @@ export function DatabasesTab({
       onNotice(
         res.backupPath
           ? `${db.name} yedeklendi: ${res.backupPath}`
-          : res.message || `${db.name} yedeği alındı.`
+          : res.message || tr("{0} yedeği alındı.", db.name)
       );
     } catch (err) {
       if (activeServerRef.current !== targetId) return;
-      onError(extractErrorMessage(err, "Veritabanı yedekleme hatası."));
+      onError(extractErrorMessage(err, tr("Veritabanı yedekleme hatası.")));
     } finally {
       if (activeServerRef.current === targetId) {
         setBusyKey(null);
@@ -151,11 +152,11 @@ export function DatabasesTab({
         return;
       }
       setConfirmDeleteName(null);
-      onNotice(res.message || `${db.name} veritabanı silindi.`);
+      onNotice(res.message || tr("{0} veritabanı silindi.", db.name));
       await onRefresh();
     } catch (err) {
       if (activeServerRef.current !== targetId) return;
-      onError(extractErrorMessage(err, "Veritabanı silme hatası."));
+      onError(extractErrorMessage(err, tr("Veritabanı silme hatası.")));
     } finally {
       if (activeServerRef.current === targetId) {
         setBusyKey(null);
@@ -169,7 +170,7 @@ export function DatabasesTab({
       await navigator.clipboard.writeText(generatedSecret.password);
       setCopiedSecret(true);
     } catch {
-      onError("Pano erişimi engellendi; parolayı elle kopyalayın.");
+      onError(tr("Pano erişimi engellendi; parolayı elle kopyalayın."));
     }
   };
 
@@ -190,10 +191,10 @@ export function DatabasesTab({
             <div className="flex items-center gap-1.5">
               <Button size="sm" variant="primary" onClick={() => void handleCopySecret()}>
                 {copiedSecret ? <CheckIcon size={12} /> : null}
-                <span>{copiedSecret ? "Kopyalandı" : "Kopyala"}</span>
+                <span>{copiedSecret ? tr("Kopyalandı") : tr("Kopyala")}</span>
               </Button>
               <Button size="sm" onClick={() => setGeneratedSecret(null)}>
-                Gizle
+                {tr("Gizle")}
               </Button>
             </div>
           }
@@ -201,7 +202,7 @@ export function DatabasesTab({
           <LockIcon size={14} className="shrink-0 text-status-warn" />
           <div className="flex min-w-0 flex-col gap-1 text-[12px] text-ink">
             <span className="font-semibold">
-              Oluşturulan Parola (Yalnızca Bir Kez Gösterilir):
+              {tr("Oluşturulan Parola (Yalnızca Bir Kez Gösterilir):")}
             </span>
             <div className="flex flex-wrap items-center gap-2 font-mono text-[11.5px]">
               <span className="text-ink-secondary">
@@ -220,13 +221,13 @@ export function DatabasesTab({
           variant="protected"
           right={
             <Button size="sm" onClick={() => setLastBackupPath(null)}>
-              Kapat
+              {tr("Kapat")}
             </Button>
           }
         >
           <DatabaseIcon size={14} className="shrink-0 text-status-ok" />
           <div className="min-w-0 font-mono text-[11.5px] text-ink">
-            <span className="font-semibold">Son Yedek (.sql.gz):</span>{" "}
+            <span className="font-semibold">{tr("Son Yedek (.sql.gz):")}</span>{" "}
             <span className="select-all break-all text-ink-secondary">
               {lastBackupPath}
             </span>
@@ -238,10 +239,9 @@ export function DatabasesTab({
         <AlertStrip variant="warn">
           <LockIcon size={14} className="shrink-0 text-status-warn" />
           <div className="text-[12px] text-ink">
-            <span className="font-semibold">Salt-Okunur Mod:</span>{" "}
+            <span className="font-semibold">{tr("Salt-Okunur Mod:")}</span>{" "}
             <span className="text-ink-secondary">
-              Veritabanı oluşturma, yedekleme ve silme için aaPanel API anahtarını
-              yerel kasaya ekleyin.
+              {tr("Veritabanı oluşturma, yedekleme ve silme için aaPanel API anahtarını yerel kasaya ekleyin.")}
             </span>
           </div>
         </AlertStrip>
@@ -252,15 +252,15 @@ export function DatabasesTab({
           title={
             <span className="inline-flex items-center gap-2">
               <DatabaseIcon size={14} className="text-ink-secondary" />
-              <span>Veritabanları</span>
+              <span>{tr("Veritabanları")}</span>
             </span>
           }
           right={
             <div className="flex flex-wrap items-center gap-2">
               <Tag variant="default">{formatDbEngine(dbEngine).toUpperCase()}</Tag>
-              {isReadOnly && <Tag variant="warn">Salt-okunur</Tag>}
+              {isReadOnly && <Tag variant="warn">{tr("Salt-okunur")}</Tag>}
               <Tag variant="default" className="tabular-mono">
-                {databases.length} DB
+                {tr("{0} DB", databases.length)}
               </Tag>
               {capabilities.canCreateDb && (
                 <Button
@@ -269,7 +269,7 @@ export function DatabasesTab({
                   onClick={() => setFormOpen((prev) => !prev)}
                 >
                   <PlusIcon size={12} />
-                  <span>{formOpen ? "Formu Kapat" : "Yeni Veritabanı"}</span>
+                  <span>{formOpen ? tr("Formu Kapat") : tr("Yeni Veritabanı")}</span>
                 </Button>
               )}
             </div>
@@ -287,14 +287,14 @@ export function DatabasesTab({
                   htmlFor="ws-db-name"
                   className="font-sans text-[11.5px] text-ink-secondary"
                 >
-                  Veritabanı Adı
+                  {tr("Veritabanı Adı")}
                 </label>
                 <input
                   id="ws-db-name"
                   type="text"
                   value={dbName}
                   onChange={(e) => setDbName(e.target.value)}
-                  placeholder="proje_db"
+                  placeholder={tr("proje_db")}
                   className={inputCls}
                 />
               </div>
@@ -304,14 +304,14 @@ export function DatabasesTab({
                   htmlFor="ws-db-user"
                   className="font-sans text-[11.5px] text-ink-secondary"
                 >
-                  Kullanıcı (opsiyonel)
+                  {tr("Kullanıcı (opsiyonel)")}
                 </label>
                 <input
                   id="ws-db-user"
                   type="text"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder="Boş bırakılırsa otomatik üretilir"
+                  placeholder={tr("Boş bırakılırsa otomatik üretilir")}
                   className={inputCls}
                 />
               </div>
@@ -321,14 +321,14 @@ export function DatabasesTab({
                   htmlFor="ws-db-pass"
                   className="font-sans text-[11.5px] text-ink-secondary"
                 >
-                  Parola (opsiyonel)
+                  {tr("Parola (opsiyonel)")}
                 </label>
                 <input
                   id="ws-db-pass"
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Boş bırakılırsa güçlü parola üretilir"
+                  placeholder={tr("Boş bırakılırsa güçlü parola üretilir")}
                   className={inputCls}
                 />
               </div>
@@ -342,8 +342,8 @@ export function DatabasesTab({
                 disabled={busyKey !== null}
               >
                 {busyKey === "create"
-                  ? "Oluşturuluyor..."
-                  : "Veritabanı Oluştur"}
+                  ? tr("Oluşturuluyor...")
+                  : tr("Veritabanı Oluştur")}
               </Button>
               <Button
                 type="button"
@@ -351,7 +351,7 @@ export function DatabasesTab({
                 disabled={busyKey !== null}
                 onClick={() => setFormOpen(false)}
               >
-                İptal
+                {tr("İptal")}
               </Button>
             </div>
           </form>
@@ -360,19 +360,19 @@ export function DatabasesTab({
         <div className="overflow-x-auto">
           {databases.length === 0 ? (
             <div className="px-4 py-8 text-center font-mono text-[12px] text-ink-muted">
-              Tespit edilen veritabanı bulunmuyor.
+              {tr("Tespit edilen veritabanı bulunmuyor.")}
             </div>
           ) : (
             <table className="w-full border-collapse text-left">
               <thead>
                 <tr className="border-b border-hairline font-sans text-[11.5px] text-ink-muted">
-                  <th className="px-3.5 py-2 font-semibold">Veritabanı</th>
-                  <th className="px-3.5 py-2 font-semibold">Motor</th>
-                  <th className="px-3.5 py-2 font-semibold">Kullanıcı / Host</th>
-                  <th className="px-3.5 py-2 font-semibold">Boyut</th>
-                  <th className="px-3.5 py-2 font-semibold">Tablo</th>
+                  <th className="px-3.5 py-2 font-semibold">{tr("Veritabanı")}</th>
+                  <th className="px-3.5 py-2 font-semibold">{tr("Motor")}</th>
+                  <th className="px-3.5 py-2 font-semibold">{tr("Kullanıcı / Host")}</th>
+                  <th className="px-3.5 py-2 font-semibold">{tr("Boyut")}</th>
+                  <th className="px-3.5 py-2 font-semibold">{tr("Tablo")}</th>
                   <th className="px-3.5 py-2 text-right font-semibold">
-                    Aksiyon
+                    {tr("Aksiyon")}
                   </th>
                 </tr>
               </thead>
@@ -409,8 +409,8 @@ export function DatabasesTab({
                               onClick={() => void handleBackup(db)}
                             >
                               {busyKey === `backup:${db.name}`
-                                ? "Yedekleniyor..."
-                                : "Yedekle (.sql.gz)"}
+                                ? tr("Yedekleniyor...")
+                                : tr("Yedekle (.sql.gz)")}
                             </Button>
                           )}
 
@@ -421,14 +421,14 @@ export function DatabasesTab({
                               disabled={busyKey !== null}
                               onClick={() => setConfirmDeleteName(db.name)}
                             >
-                              Sil
+                              {tr("Sil")}
                             </Button>
                           )}
 
                           {isConfirming && (
                             <div className="inline-flex items-center gap-1.5 rounded-[2px] border border-status-err bg-status-err-soft px-2 py-1">
                               <span className="font-mono text-[10px] font-semibold text-status-err">
-                                Emin misiniz?
+                                {tr("Emin misiniz?")}
                               </span>
                               <Button
                                 size="sm"
@@ -437,8 +437,8 @@ export function DatabasesTab({
                                 onClick={() => void handleDelete(db)}
                               >
                                 {busyKey === `delete:${db.name}`
-                                  ? "Siliniyor..."
-                                  : "Kalıcı Sil"}
+                                  ? tr("Siliniyor...")
+                                  : tr("Kalıcı Sil")}
                               </Button>
                               <Button
                                 size="sm"
@@ -446,14 +446,14 @@ export function DatabasesTab({
                                 disabled={busyKey !== null}
                                 onClick={() => setConfirmDeleteName(null)}
                               >
-                                İptal
+                                {tr("İptal")}
                               </Button>
                             </div>
                           )}
 
                           {isReadOnly && (
                             <span className="font-mono text-[10.5px] text-ink-muted">
-                              salt-okunur
+                              {tr("salt-okunur")}
                             </span>
                           )}
                         </div>

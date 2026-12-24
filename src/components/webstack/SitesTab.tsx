@@ -30,6 +30,7 @@ import {
   formatSiteType,
   getSslExpiryTone,
 } from "./format";
+import { tr } from "../../lib/tr";
 
 export interface SitesTabProps {
   serverId: string;
@@ -92,7 +93,7 @@ export function SitesTab({
     const targetId = serverId;
     const trimmedName = siteName.trim();
     if (!trimmedName) {
-      onError("Site adı zorunludur.");
+      onError(tr("Site adı zorunludur."));
       return;
     }
 
@@ -101,11 +102,11 @@ export function SitesTab({
       parsedPort !== null &&
       (!Number.isInteger(parsedPort) || parsedPort < 1 || parsedPort > 65535)
     ) {
-      onError("Port 1 ile 65535 arasında geçerli bir tam sayı olmalıdır.");
+      onError(tr("Port 1 ile 65535 arasında geçerli bir tam sayı olmalıdır."));
       return;
     }
     if (siteType === "proxy" && !proxyTarget.trim()) {
-      onError("Proxy hedef adresi (örn. http://127.0.0.1:3000) zorunludur.");
+      onError(tr("Proxy hedef adresi (örn. http://127.0.0.1:3000) zorunludur."));
       return;
     }
 
@@ -123,18 +124,18 @@ export function SitesTab({
       });
       if (activeServerRef.current !== targetId) return;
       if (!res.ok) {
-        onError(res.message || "Site oluşturulamadı.");
+        onError(res.message || tr("Site oluşturulamadı."));
         return;
       }
       setSiteName("");
       setDomain("");
       setRootPath("");
       setFormOpen(false);
-      onNotice(res.message || `${trimmedName} sitesi oluşturuldu.`);
+      onNotice(res.message || tr("{0} sitesi oluşturuldu.", trimmedName));
       await onRefresh();
     } catch (err) {
       if (activeServerRef.current !== targetId) return;
-      onError(extractErrorMessage(err, "Site oluşturma işlemi başarısız oldu."));
+      onError(extractErrorMessage(err, tr("Site oluşturma işlemi başarısız oldu.")));
     } finally {
       if (activeServerRef.current === targetId) {
         setBusyKey(null);
@@ -149,14 +150,14 @@ export function SitesTab({
       const res = await ipcWebSiteToggle(targetId, site.id, !site.enabled);
       if (activeServerRef.current !== targetId) return;
       if (!res.ok) {
-        onError(res.message || "Site durumu değiştirilemedi.");
+        onError(res.message || tr("Site durumu değiştirilemedi."));
         return;
       }
       onNotice(res.message);
       await onRefresh();
     } catch (err) {
       if (activeServerRef.current !== targetId) return;
-      onError(extractErrorMessage(err, "Site durumu güncellenemedi."));
+      onError(extractErrorMessage(err, tr("Site durumu güncellenemedi.")));
     } finally {
       if (activeServerRef.current === targetId) {
         setBusyKey(null);
@@ -171,7 +172,7 @@ export function SitesTab({
       const res = await ipcWebSiteDelete(targetId, site.id, deleteFiles);
       if (activeServerRef.current !== targetId) return;
       if (!res.ok) {
-        onError(res.message || "Site silinemedi.");
+        onError(res.message || tr("Site silinemedi."));
         return;
       }
       setPendingDeleteId(null);
@@ -184,7 +185,7 @@ export function SitesTab({
       await onRefresh();
     } catch (err) {
       if (activeServerRef.current !== targetId) return;
-      onError(extractErrorMessage(err, "Site silme işlemi başarısız oldu."));
+      onError(extractErrorMessage(err, tr("Site silme işlemi başarısız oldu.")));
     } finally {
       if (activeServerRef.current === targetId) {
         setBusyKey(null);
@@ -208,7 +209,7 @@ export function SitesTab({
       }
       setConfigData(res);
       if (!res.ok && !res.content.trim()) {
-        onError("Site konfigürasyon dosyası okunamadı.");
+        onError(tr("Site konfigürasyon dosyası okunamadı."));
       }
     } catch (err) {
       if (
@@ -217,7 +218,7 @@ export function SitesTab({
       ) {
         return;
       }
-      onError(extractErrorMessage(err, "Site konfigürasyonu alınamadı."));
+      onError(extractErrorMessage(err, tr("Site konfigürasyonu alınamadı.")));
       setConfigSiteName(null);
     } finally {
       if (configReqIdRef.current === reqId) {
@@ -240,10 +241,9 @@ export function SitesTab({
         <AlertStrip variant="warn">
           <LockIcon size={14} className="shrink-0 text-status-warn" />
           <div className="text-[12px] text-ink">
-            <span className="font-semibold">Salt-Okunur Mod:</span>{" "}
+            <span className="font-semibold">{tr("Salt-Okunur Mod:")}</span>{" "}
             <span className="text-ink-secondary">
-              Site oluşturma, açma/kapatma ve silme için yukarıdan aaPanel API
-              anahtarını yerel kasaya kaydedin. Konfigürasyon görüntüleme açıktır.
+              {tr("Site oluşturma, açma/kapatma ve silme için yukarıdan aaPanel API anahtarını yerel kasaya kaydedin. Konfigürasyon görüntüleme açıktır.")}
             </span>
           </div>
         </AlertStrip>
@@ -251,12 +251,12 @@ export function SitesTab({
 
       <Panel>
         <PanelHeader
-          title="Web siteleri & reverse proxy"
+          title={tr("Web siteleri & reverse proxy")}
           right={
             <div className="flex flex-wrap items-center gap-2">
-              {isReadOnly && <Tag variant="warn">Salt-okunur</Tag>}
+              {isReadOnly && <Tag variant="warn">{tr("Salt-okunur")}</Tag>}
               <Tag variant="default" className="tabular-mono">
-                {sites.length} site
+                {tr("{0} site", sites.length)}
               </Tag>
               {capabilities.canCreateSite && (
                 <Button
@@ -265,7 +265,7 @@ export function SitesTab({
                   onClick={() => setFormOpen((prev) => !prev)}
                 >
                   <PlusIcon size={12} />
-                  <span>{formOpen ? "Formu Kapat" : "Yeni Site"}</span>
+                  <span>{formOpen ? tr("Formu Kapat") : tr("Yeni Site")}</span>
                 </Button>
               )}
             </div>
@@ -283,7 +283,7 @@ export function SitesTab({
                   htmlFor="ws-site-name"
                   className="font-sans text-[11.5px] text-ink-secondary"
                 >
-                  Site Adı
+                  {tr("Site Adı")}
                 </label>
                 <input
                   id="ws-site-name"
@@ -301,14 +301,14 @@ export function SitesTab({
                     htmlFor="ws-site-domain"
                     className="font-sans text-[11.5px] text-ink-secondary"
                   >
-                    Alan Adı (Domain)
+                    {tr("Alan Adı (Domain)")}
                   </label>
                   <input
                     id="ws-site-domain"
                     type="text"
                     value={domain}
                     onChange={(e) => setDomain(e.target.value)}
-                    placeholder="app.alanadi.com"
+                    placeholder={tr("app.alanadi.com")}
                     className={inputCls}
                   />
                 </div>
@@ -319,7 +319,7 @@ export function SitesTab({
                   htmlFor="ws-site-port"
                   className="font-sans text-[11.5px] text-ink-secondary"
                 >
-                  {isTermux ? "Port (Öneri: 8081+)" : "Port"}
+                  {isTermux ? tr("Port (Öneri: 8081+)") : "Port"}
                 </label>
                 <input
                   id="ws-site-port"
@@ -334,7 +334,7 @@ export function SitesTab({
 
               <div className="flex flex-col gap-1">
                 <span className="font-sans text-[11.5px] text-ink-secondary">
-                  Site Tipi
+                  {tr("Site Tipi")}
                 </span>
                 <div className="grid grid-cols-3 gap-1">
                   {(["php", "static", "proxy"] as const).map((t) => (
@@ -363,7 +363,7 @@ export function SitesTab({
                     htmlFor="ws-proxy-target"
                     className="font-sans text-[11.5px] text-ink-secondary"
                   >
-                    Proxy Hedefi
+                    {tr("Proxy Hedefi")}
                   </label>
                   <input
                     id="ws-proxy-target"
@@ -380,7 +380,7 @@ export function SitesTab({
                     htmlFor="ws-root-path"
                     className="font-sans text-[11.5px] text-ink-secondary"
                   >
-                    Kök Dizin (opsiyonel)
+                    {tr("Kök Dizin (opsiyonel)")}
                   </label>
                   <input
                     id="ws-root-path"
@@ -405,7 +405,7 @@ export function SitesTab({
                     htmlFor="ws-php-version"
                     className="font-sans text-[11.5px] text-ink-secondary"
                   >
-                    PHP Sürümü
+                    {tr("PHP Sürümü")}
                   </label>
                   <input
                     id="ws-php-version"
@@ -426,7 +426,7 @@ export function SitesTab({
                 variant="primary"
                 disabled={busyKey !== null}
               >
-                {busyKey === "create" ? "Oluşturuluyor..." : "Siteyi Oluştur"}
+                {busyKey === "create" ? tr("Oluşturuluyor...") : tr("Siteyi Oluştur")}
               </Button>
               <Button
                 type="button"
@@ -434,11 +434,11 @@ export function SitesTab({
                 disabled={busyKey !== null}
                 onClick={() => setFormOpen(false)}
               >
-                İptal
+                {tr("İptal")}
               </Button>
               {isTermux && (
                 <span className="font-mono text-[10.5px] text-ink-muted">
-                  Termux rootsuz çalıştığı için 1024 altı (80/443) portlar kullanılamaz.
+                  {tr("Termux rootsuz çalıştığı için 1024 altı (80/443) portlar kullanılamaz.")}
                 </span>
               )}
             </div>
@@ -448,20 +448,20 @@ export function SitesTab({
         <div className="overflow-x-auto">
           {sites.length === 0 ? (
             <div className="px-4 py-8 text-center font-mono text-[12px] text-ink-muted">
-              Kayıtlı web sitesi bulunmuyor.
+              {tr("Kayıtlı web sitesi bulunmuyor.")}
             </div>
           ) : (
             <table className="w-full border-collapse text-left">
               <thead>
                 <tr className="border-b border-hairline font-sans text-[11.5px] text-ink-muted">
-                  <th className="px-3.5 py-2 font-semibold">Durum</th>
-                  <th className="px-3.5 py-2 font-semibold">Site / Alan adı</th>
+                  <th className="px-3.5 py-2 font-semibold">{tr("Durum")}</th>
+                  <th className="px-3.5 py-2 font-semibold">{tr("Site / Alan adı")}</th>
                   <th className="px-3.5 py-2 font-semibold">Port</th>
-                  <th className="px-3.5 py-2 font-semibold">TİP</th>
-                  <th className="px-3.5 py-2 font-semibold">Hedef / Dizin</th>
+                  <th className="px-3.5 py-2 font-semibold">{tr("Tip")}</th>
+                  <th className="px-3.5 py-2 font-semibold">{tr("Hedef / Dizin")}</th>
                   <th className="px-3.5 py-2 font-semibold">SSL</th>
                   <th className="px-3.5 py-2 text-right font-semibold">
-                    Aksiyon
+                    {tr("Aksiyon")}
                   </th>
                 </tr>
               </thead>
@@ -475,7 +475,7 @@ export function SitesTab({
                         <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] font-semibold">
                           <Led variant={site.enabled ? "ok" : "warn"} />
                           <span className={site.enabled ? "text-status-ok" : "text-ink-muted"}>
-                            {site.enabled ? "Açık" : "Pasif"}
+                            {site.enabled ? tr("Açık") : tr("Pasif")}
                           </span>
                         </span>
                       </td>
@@ -514,8 +514,8 @@ export function SitesTab({
                           <Tag variant={sslTone}>
                             {site.sslDaysLeft !== null &&
                             site.sslDaysLeft !== undefined
-                              ? `SSL · ${site.sslDaysLeft}g`
-                              : "SSL aktif"}
+                              ? tr("SSL · {0}g", site.sslDaysLeft)
+                              : tr("SSL aktif")}
                           </Tag>
                         ) : (
                           <span className="font-mono text-[10.5px] text-ink-muted">
@@ -533,7 +533,7 @@ export function SitesTab({
                               }
                               onClick={() => void handleReadConfig(site)}
                             >
-                              Konfig
+                              {tr("Konfig")}
                             </Button>
                           )}
 
@@ -547,8 +547,8 @@ export function SitesTab({
                               {busyKey === `toggle:${site.id}`
                                 ? "..."
                                 : site.enabled
-                                  ? "Durdur"
-                                  : "Aç"}
+                                  ? tr("Durdur")
+                                  : tr("Aç")}
                             </Button>
                           )}
 
@@ -562,7 +562,7 @@ export function SitesTab({
                                 setDeleteFiles(false);
                               }}
                             >
-                              Sil
+                              {tr("Sil")}
                             </Button>
                           )}
 
@@ -584,7 +584,7 @@ export function SitesTab({
                                 >
                                   <CheckIcon size={9} />
                                 </span>
-                                <span>Dosyaları da sil</span>
+                                <span>{tr("Dosyaları da sil")}</span>
                               </label>
                               <Button
                                 size="sm"
@@ -593,8 +593,8 @@ export function SitesTab({
                                 onClick={() => void handleDelete(site)}
                               >
                                 {busyKey === `delete:${site.id}`
-                                  ? "Siliniyor..."
-                                  : "Onayla"}
+                                  ? tr("Siliniyor...")
+                                  : tr("Onayla")}
                               </Button>
                               <Button
                                 size="sm"
@@ -605,7 +605,7 @@ export function SitesTab({
                                   setDeleteFiles(false);
                                 }}
                               >
-                                İptal
+                                {tr("İptal")}
                               </Button>
                             </div>
                           )}
@@ -614,7 +614,7 @@ export function SitesTab({
                             !capabilities.canToggleSite &&
                             !capabilities.canDeleteSite && (
                               <span className="font-mono text-[10.5px] text-ink-muted">
-                                salt-okunur
+                                {tr("salt-okunur")}
                               </span>
                             )}
                         </div>
@@ -634,7 +634,7 @@ export function SitesTab({
           <PanelHeader
             title={
               <span className="inline-flex items-center gap-2">
-                <span>Site konfigürasyonu (Salt-okunur)</span>
+                <span>{tr("Site konfigürasyonu (Salt-okunur)")}</span>
                 <Tag variant="accent">{configSiteName}</Tag>
               </span>
             }
@@ -646,24 +646,24 @@ export function SitesTab({
                   setConfigData(null);
                 }}
               >
-                Kapat
+                {tr("Kapat")}
               </Button>
             }
           />
           <PanelBody className="p-0">
             <div className="flex items-center justify-between gap-2 border-b border-term-border bg-term-bg px-3.5 py-2 font-mono text-[11px] text-term-muted">
-              <span className="truncate">{configData?.path || "Okunuyor..."}</span>
+              <span className="truncate">{configData?.path || tr("Okunuyor...")}</span>
               {!configData?.ok && !configLoading && (
                 <span className="inline-flex items-center gap-1 text-term-warn">
                   <AlertIcon size={12} />
-                  Kısıtlı
+                  {tr("Kısıtlı")}
                 </span>
               )}
             </div>
             <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words bg-term-bg p-4 font-mono text-[11.5px] leading-[1.55] text-term-ink">
               {configLoading
-                ? "Konfigürasyon dosyası okunuyor..."
-                : configData?.content || "İçerik boş."}
+                ? tr("Konfigürasyon dosyası okunuyor...")
+                : configData?.content || tr("İçerik boş.")}
             </pre>
           </PanelBody>
         </Panel>

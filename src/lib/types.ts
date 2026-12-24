@@ -292,6 +292,10 @@ export interface CronJob {
   enabled: boolean;
   source: string;
   comment?: string | null;
+  /** İşin hemen üstündeki açıklama satırları; yalnızca gösterim içindir. */
+  heading?: string | null;
+  /** Sistem cron dosyalarındaki çalıştıran kullanıcı sütunu. */
+  runAs?: string | null;
 }
 
 export interface CronOverview {
@@ -299,6 +303,8 @@ export interface CronOverview {
   userJobs: CronJob[];
   systemJobs: CronJob[];
   fetchedAtIso: string;
+  /** Sunucu saat diliminin UTC farkı (dakika); okunamadıysa boş. */
+  utcOffsetMinutes?: number | null;
 }
 
 export interface CronJobInput {

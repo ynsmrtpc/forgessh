@@ -140,7 +140,19 @@ fn diagnose_local_heuristic(log_tail: &str, server_os: &str) -> AiDoctorDiagnosi
     }
 }
 
-fn build_prompts(server_os: &str, trimmed_log: &str) -> (String, String) {
+fn build_prompts(server_os: &str, trimmed_log: &str, language: Option<&str>) -> (String, String) {
+    if language == Some("en") {
+        let system_prompt = "You are a Linux (Ubuntu/Debian) system administration assistant. \
+            Analyze the last 50 log lines and return ONLY a valid JSON object. \
+            JSON fields: summary (string, short summary in English), rootCause (string, root cause in English), \
+            suggestedCommand (string or null, a safe single-line diagnostic/fix command), \
+            warning (string, safety warning in English; state that the command is never run automatically and needs user approval). \
+            Do not add code fences or explanatory text.";
+        let user_prompt =
+            format!("Target operating system: {server_os}\n\nLast 50 log lines:\n{trimmed_log}");
+        return (system_prompt.to_string(), user_prompt);
+    }
+
     let system_prompt = "Sen Linux (Ubuntu/Debian) sistem yöneticisi asistanısın. \
         Verilen son 50 log satırını analiz et ve YALNIZCA geçerli bir JSON nesnesi döndür. \
         JSON alanları: summary (string, Türkçe kısa özet), rootCause (string, Türkçe kök neden), \
@@ -179,7 +191,7 @@ fn resolve_openai_compat_url(endpoint: &str) -> String {
 
 async fn query_llm(req: &AiDoctorRequest, trimmed_log: &str) -> Result<AiDoctorDiagnosis, String> {
     let provider = req.provider.trim().to_lowercase();
-    let (system_prompt, user_prompt) = build_prompts(&req.server_os, trimmed_log);
+    let (system_prompt, user_prompt) = build_prompts(&req.server_os, trimmed_log, req.language.as_deref());
 
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(30))
@@ -317,7 +329,17 @@ mod tests {
             api_key: None,
             log_tail: log_tail.to_string(),
             server_os: "Ubuntu 24.04".to_string(),
+            language: None,
         }
+    }
+
+    #[test]
+    fn prompts_follow_the_requested_language() {
+        let (turkish, _) = build_prompts("Ubuntu 24.04", "log", None);
+        let (english, user) = build_prompts("Ubuntu 24.04", "log", Some("en"));
+        assert!(turkish.contains("Türkçe"));
+        assert!(english.contains("in English") && !english.contains("Türkçe"));
+        assert!(user.contains("Last 50 log lines"));
     }
 
     #[test]

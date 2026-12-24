@@ -6,6 +6,7 @@ import {
   type ServerInventory,
   type ServerProfile,
 } from "./types";
+import { tr } from "./tr";
 
 /** Arka uçtaki planner/mod.rs SWAP_COMMANDS ile aynı adımlar. */
 export const SWAP_INSTALL_STEPS = [
@@ -135,25 +136,25 @@ export function formatDurationSeconds(seconds?: number | null): string {
     return "—";
   }
   const s = Math.floor(seconds);
-  if (s < 60) return `${s} sn`;
+  if (s < 60) return tr("{0} sn", s);
   const m = Math.floor(s / 60);
-  if (m < 60) return `${m} dk`;
+  if (m < 60) return tr("{0} dk", m);
   const h = Math.floor(m / 60);
   const remM = m % 60;
-  if (h < 24) return remM > 0 ? `${h} sa ${remM} dk` : `${h} sa`;
+  if (h < 24) return remM > 0 ? tr("{0} sa {1} dk", h, remM) : tr("{0} sa", h);
   const d = Math.floor(h / 24);
   const remH = h % 24;
-  return remH > 0 ? `${d} g ${remH} sa` : `${d} g`;
+  return remH > 0 ? tr("{0} g {1} sa", d, remH) : tr("{0} g", d);
 }
 
 export function formatAgeSeconds(seconds?: number | null): string {
   if (seconds === null || seconds === undefined || !Number.isFinite(seconds) || seconds < 0) {
-    return "canlı";
+    return tr("canlı");
   }
-  if (seconds < 5) return "az önce";
-  if (seconds < 60) return `${Math.floor(seconds)} sn önce`;
+  if (seconds < 5) return tr("az önce");
+  if (seconds < 60) return tr("{0} sn önce", Math.floor(seconds));
   const m = Math.floor(seconds / 60);
-  if (m < 60) return `${m} dk önce`;
+  if (m < 60) return tr("{0} dk önce", m);
   const h = Math.floor(m / 60);
-  return `${h} sa önce`;
+  return tr("{0} sa önce", h);
 }

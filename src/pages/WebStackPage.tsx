@@ -28,6 +28,7 @@ import { ipcWebGetOverview } from "../lib/ipc";
 import { isTermuxServer } from "../lib/platform";
 import type { AaPanelInfo, WebStackOverview } from "../lib/types";
 import { useAppStore } from "../store/useAppStore";
+import { tr } from "../lib/tr";
 
 type WebTabId = "sites" | "databases" | "ssl" | "apps";
 
@@ -82,7 +83,7 @@ export function WebStackPage() {
           return;
         }
         setErrorMsg(
-          extractErrorMessage(err, "Web & veritabanı envanteri alınamadı.")
+          extractErrorMessage(err, tr("Web & veritabanı envanteri alınamadı."))
         );
       } finally {
         if (reqIdRef.current === reqId) {
@@ -131,7 +132,7 @@ export function WebStackPage() {
     ).length;
   }, [overview]);
 
-  const pageTitle = isTermux ? "Siteler, DB & PM2" : "Web & Veritabanı";
+  const pageTitle = isTermux ? tr("Siteler, DB & PM2") : tr("Web & Veritabanı");
 
   if (!activeServer) {
     return (
@@ -139,22 +140,20 @@ export function WebStackPage() {
         <Panel>
           <PanelHeader
             title={pageTitle}
-            right={<Tag variant="warn">Sunucu seçili değil</Tag>}
+            right={<Tag variant="warn">{tr("Sunucu seçili değil")}</Tag>}
           />
           <PanelBody className="flex flex-col items-start gap-4 py-6">
             <div className="flex items-center gap-2.5 text-ink">
               <ServerIcon size={17} className="text-accent" />
               <span className="font-sans text-[14px] font-semibold">
-                Aktif Sunucu Seçilmedi
+                {tr("Aktif Sunucu Seçilmedi")}
               </span>
             </div>
             <p className="max-w-[540px] text-[13px] text-ink-secondary">
-              Web sitelerini, veritabanlarını, SSL sertifikalarını, aaPanel
-              tünelini veya PM2 uygulamalarını yönetmek için önce Sunucu Kasası
-              üzerinden bir sunucu ekleyin veya seçin.
+              {tr("Web sitelerini, veritabanlarını, SSL sertifikalarını, aaPanel tünelini veya PM2 uygulamalarını yönetmek için önce Sunucu Kasası üzerinden bir sunucu ekleyin veya seçin.")}
             </p>
             <Button variant="primary" onClick={() => setActivePage("vault")}>
-              <span>06 / Kasa &amp; Zırhlama Sayfasına Git</span>
+              <span>{tr("06 / Kasa & Zırhlama Sayfasına Git")}</span>
               <ArrowRightIcon size={14} />
             </Button>
           </PanelBody>
@@ -180,9 +179,9 @@ export function WebStackPage() {
               <span>{overview.providerLabel}</span>
               {overview.webServer && <span>Web: {overview.webServer}</span>}
               {overview.dbEngine !== "unknown" && (
-                <span>Veritabanı: {formatDbEngine(overview.dbEngine)}</span>
+                <span>{tr("Veritabanı: {0}", formatDbEngine(overview.dbEngine))}</span>
               )}
-              <span>PM2: {overview.pm2Installed ? "hazır" : "yok"}</span>
+              <span>PM2: {overview.pm2Installed ? tr("hazır") : "yok"}</span>
               <span>{formatAccessMode(overview.accessMode)}</span>
             </>
           ) : undefined
@@ -194,7 +193,7 @@ export function WebStackPage() {
           onClick={() => void refreshActiveServer()}
         >
           <RefreshIcon size={13} className={loading ? "animate-spin" : ""} />
-          <span>{loading ? "Taranıyor..." : "Yenile"}</span>
+          <span>{loading ? tr("Taranıyor...") : tr("Yenile")}</span>
         </Button>
       </PageHeader>
 
@@ -204,7 +203,7 @@ export function WebStackPage() {
           variant="conflict"
           right={
             <Button size="sm" onClick={() => setErrorMsg(null)}>
-              Kapat
+              {tr("Kapat")}
             </Button>
           }
         >
@@ -218,7 +217,7 @@ export function WebStackPage() {
           variant="protected"
           right={
             <Button size="sm" onClick={() => setNoticeMsg(null)}>
-              Kapat
+              {tr("Kapat")}
             </Button>
           }
         >
@@ -231,8 +230,7 @@ export function WebStackPage() {
       {loading && !overview && (
         <Panel>
           <PanelBody className="py-10 text-center font-mono text-[12px] text-ink-secondary">
-            {activeServer.name} üzerindeki web sunucusu, veritabanı, SSL ve PM2
-            envanteri taranıyor...
+            {tr("{0} üzerindeki web sunucusu, veritabanı, SSL ve PM2 envanteri taranıyor...", activeServer.name)}
           </PanelBody>
         </Panel>
       )}
@@ -241,8 +239,8 @@ export function WebStackPage() {
       {overview && overview.provider === "none" && (
         <Panel>
           <PanelHeader
-            title="Web yığını tespit edilmedi"
-            right={<Tag variant="warn">Kurulum gerekli</Tag>}
+            title={tr("Web yığını tespit edilmedi")}
+            right={<Tag variant="warn">{tr("Kurulum gerekli")}</Tag>}
           />
           <PanelBody className="flex flex-col items-start gap-4 py-6">
             <div className="flex items-start gap-3">
@@ -251,18 +249,15 @@ export function WebStackPage() {
               </div>
               <div className="flex flex-col gap-1">
                 <h2 className="font-sans text-[14px] font-semibold text-ink">
-                  Nginx, Caddy, MariaDB, PM2 veya aaPanel bulunamadı
+                  {tr("Nginx, Caddy, MariaDB, PM2 veya aaPanel bulunamadı")}
                 </h2>
                 <p className="max-w-[600px] text-[13px] leading-relaxed text-ink-secondary">
-                  Bu sunucuda desteklenen bir web sunucusu veya kontrol paneli
-                  tespit edilmedi. <span className="font-mono">02 / Paket Kataloğu</span>{" "}
-                  üzerinden Nginx, Caddy, MariaDB/PostgreSQL, PM2 veya aaPanel
-                  kurulumunu kuyruğa ekleyebilirsiniz.
+                  {tr("Bu sunucuda desteklenen bir web sunucusu veya kontrol paneli tespit edilmedi.")}{" "}<span className="font-mono">{tr("02 / Paket Kataloğu")}</span>{" "}{tr("üzerinden Nginx, Caddy, MariaDB/PostgreSQL, PM2 veya aaPanel kurulumunu kuyruğa ekleyebilirsiniz.")}
                 </p>
               </div>
             </div>
             <Button variant="primary" onClick={() => setActivePage("catalog")}>
-              <span>02 / Paket Kataloğu Sayfasına Git</span>
+              <span>{tr("02 / Paket Kataloğu Sayfasına Git")}</span>
               <ArrowRightIcon size={14} />
             </Button>
           </PanelBody>
@@ -286,8 +281,7 @@ export function WebStackPage() {
             <AlertStrip variant="warn">
               <AlertIcon size={15} className="shrink-0 text-status-warn" />
               <span className="text-[12.5px] text-ink">
-                {expiringSslCount} SSL sertifikasının süresi 14 gün içinde
-                doluyor.
+                {tr("{0} SSL sertifikasının süresi 14 gün içinde doluyor.", expiringSslCount)}
               </span>
             </AlertStrip>
           )}
@@ -295,15 +289,15 @@ export function WebStackPage() {
           {/* Sekme Çubuğu */}
           <div
             role="tablist"
-            aria-label="Web ve Veritabanı Sekmeleri"
+            aria-label={tr("Web ve Veritabanı Sekmeleri")}
             className="flex flex-wrap gap-1 border-b border-hairline"
           >
             {(
               [
-                { id: "sites", label: "Siteler", count: overview.sites.length },
+                { id: "sites", label: tr("Siteler"), count: overview.sites.length },
                 {
                   id: "databases",
-                  label: "Veritabanları",
+                  label: tr("Veritabanları"),
                   count: overview.databases.length,
                 },
                 {
@@ -312,12 +306,12 @@ export function WebStackPage() {
                     overview.provider === "aapanel" ||
                     overview.ftpAccounts.length > 0
                       ? "SSL & FTP"
-                      : "SSL Sertifikaları",
+                      : tr("SSL Sertifikaları"),
                   count: sslTabCount,
                 },
                 {
                   id: "apps",
-                  label: "PM2 Uygulamaları",
+                  label: tr("PM2 Uygulamaları"),
                   count: overview.pm2Apps.length,
                 },
               ] as const
@@ -426,7 +420,7 @@ export function WebStackPage() {
         <AlertStrip variant="protected">
           <div className="flex flex-col gap-1">
             <span className="font-sans text-[11.5px] font-semibold text-ink-muted">
-              Teknik notlar
+              {tr("Teknik notlar")}
             </span>
             <ul className="space-y-0.5 font-mono text-[11px] text-ink-secondary">
               {overview.notes.map((note, idx) => (

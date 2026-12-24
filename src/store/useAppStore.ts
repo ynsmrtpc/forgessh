@@ -1,10 +1,8 @@
 import { create } from "zustand";
 import { BUILT_IN_PROFILES } from "../lib/fallbackData";
-import {
-  applyLocaleAttribute,
-  detectSystemLocale,
-  translate,
-} from "../lib/i18n";
+import type { HostKeyChange } from "../lib/hostKey";
+import { translate } from "../lib/i18n";
+import { applyLocaleAttribute, detectSystemLocale } from "../lib/locale";
 import {
   ipcCancelQueue,
   ipcCheckAppUpdate,
@@ -20,7 +18,9 @@ import {
   ipcLoadRecipes,
   ipcSaveServer,
   ipcSetMockMode,
+  ipcTrustHostKey,
   isTauriRuntime,
+  onHostKeyChange,
 } from "../lib/ipc";
 import type {
   AppUpdateCheck,
@@ -37,6 +37,7 @@ import type {
   ThemeMode,
   VaultServerInput,
 } from "../lib/types";
+import { setCurrentLocale, tr, trBackend } from "../lib/tr";
 
 const TOAST_DURATION_MS = 4500;
 const MAX_TERMINAL_LOG_LINES = 50;
@@ -110,6 +111,7 @@ const initialTheme = detectInitialTheme();
 applyThemeAttribute(initialTheme);
 
 const initialLocale = detectSystemLocale();
+setCurrentLocale(initialLocale);
 if (typeof document !== "undefined") {
   document.documentElement.lang = initialLocale;
 }
@@ -126,7 +128,7 @@ function clearToastTimer(): void {
 function formatErrorMessage(err: unknown): string {
   if (err instanceof Error && err.message.trim()) return err.message;
   if (typeof err === "string" && err.trim()) return err;
-  return "Bilinmeyen bir hata oluştu.";
+  return tr("Bilinmeyen bir hata oluştu.");
 }
 
 const EMPTY_TOAST: QueueToastState = {
@@ -152,6 +154,11 @@ export interface AppState {
   deleteServer: (serverId: string) => Promise<void>;
   inventories: Record<string, ServerInventory>;
   inventoryErrors: Record<string, string>;
+  /** Kullanıcı onayı bekleyen SSH anahtar değişiklikleri (sunucu kimliğine göre). */
+  hostKeyChanges: Record<string, HostKeyChange>;
+  trustHostKey: (serverId: string, fingerprint: string) => Promise<void>;
+  /** Kimlik onaylanınca artar; açık sayfa yeniden bağlanıp verisini tazeler. */
+  connectionEpoch: number;
   scanningServerId: string | null;
   refreshInventory: (serverId?: string) => Promise<ServerInventory | null>;
   recipes: RecipeSpec[];
@@ -210,6 +217,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   locale: initialLocale,
   setLocale: (locale) => {
     applyLocaleAttribute(locale);
+    setCurrentLocale(locale);
     set({ locale });
   },
   activePage: "overview",
@@ -247,11 +255,13 @@ export const useAppStore = create<AppState>((set, get) => ({
         : [...state.servers, saved];
       const { [saved.id]: _staleInv, ...restInventories } = state.inventories;
       const { [saved.id]: _staleErr, ...restErrors } = state.inventoryErrors;
+      const { [saved.id]: _staleKey, ...restKeyChanges } = state.hostKeyChanges;
       return {
         servers: nextServers,
         activeServerId: saved.id,
         inventories: restInventories,
         inventoryErrors: restErrors,
+        hostKeyChanges: restKeyChanges,
       };
     });
     if (isTauriRuntime()) {
@@ -279,6 +289,24 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
   inventories: {},
   inventoryErrors: {},
+  hostKeyChanges: {},
+  trustHostKey: async (serverId, fingerprint) => {
+    await ipcTrustHostKey(serverId, fingerprint);
+    set((state) => {
+      const { [serverId]: _staleInv, ...restInventories } = state.inventories;
+      const { [serverId]: _accepted, ...restKeyChanges } = state.hostKeyChanges;
+      return {
+        inventories: restInventories,
+        hostKeyChanges: restKeyChanges,
+        servers: state.servers.map((s) =>
+          s.id === serverId ? { ...s, sshHostKeyFingerprint: fingerprint } : s
+        ),
+      };
+    });
+    await get().refreshInventory(serverId);
+    set((state) => ({ connectionEpoch: state.connectionEpoch + 1 }));
+  },
+  connectionEpoch: 0,
   scanningServerId: null,
   refreshInventory: async (serverId) => {
     const targetId = serverId ?? get().activeServerId;
@@ -294,7 +322,10 @@ export const useAppStore = create<AppState>((set, get) => ({
     try {
       const inv = await ipcDiscoverServer(targetId);
       if (inv) {
+        const { [targetId]: _resolved, ...restKeyChanges } =
+          get().hostKeyChanges;
         set((state) => ({
+          hostKeyChanges: restKeyChanges,
           inventories: { ...state.inventories, [targetId]: inv },
           servers: state.servers.map((s) =>
             s.id === targetId
@@ -485,8 +516,8 @@ export const useAppStore = create<AppState>((set, get) => ({
           serverId: activeServerId,
           stepIndex: last?.stepIndex ?? 0,
           totalSteps: last?.totalSteps ?? queue.length,
-          itemName: last?.itemName ?? "Kurulum",
-          level: line === CANCELLED_MESSAGE ? "cancelled" : "err",
+          itemName: last?.itemName ?? tr("Kurulum"),
+          level: line === trBackend(CANCELLED_MESSAGE) ? "cancelled" : "err",
           line,
           timestamp: new Date().toISOString(),
         });
@@ -652,3 +683,9 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ toast: EMPTY_TOAST });
   },
 }));
+
+onHostKeyChange((serverId, change) => {
+  useAppStore.setState((state) => ({
+    hostKeyChanges: { ...state.hostKeyChanges, [serverId]: change },
+  }));
+});

@@ -33,6 +33,7 @@ pub(crate) fn verify_host_key_fingerprint(
 ) -> Result<(), String> {
     if let Some(exp) = expected.map(str::trim).filter(|s| !s.is_empty()) {
         if exp != observed {
+            // "Beklenen: ..., Gözlenen: ..." kalıbını arayüz ayrıştırır (src/lib/hostKey.ts).
             return Err(format!(
                 "SSH sunucu anahtar parmak izi uyuşmuyor (olası MITM saldırısı veya sunucu yeniden kurulumu). Beklenen: {exp}, Gözlenen: {observed}. Bağlantı güvenlik nedeniyle reddedildi."
             ));

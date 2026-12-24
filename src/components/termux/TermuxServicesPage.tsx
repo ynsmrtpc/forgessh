@@ -27,6 +27,7 @@ import type {
   TermuxServicesResponse,
 } from "../../lib/types";
 import { useAppStore } from "../../store/useAppStore";
+import { tr } from "../../lib/tr";
 
 function getStateLedVariant(
   state: TermuxServiceState
@@ -39,17 +40,17 @@ function getStateLedVariant(
 function getStateLabel(state: TermuxServiceState): string {
   switch (state) {
     case "run":
-      return "Çalışıyor";
+      return tr("Çalışıyor");
     case "down":
-      return "Durdu";
+      return tr("Durdu");
     case "fail":
-      return "Hata";
+      return tr("Hata");
     case "finish":
-      return "Tamamlandı";
+      return tr("Tamamlandı");
     case "warning":
-      return "Uyarı";
+      return tr("Uyarı");
     default:
-      return "Bilinmiyor";
+      return tr("Bilinmiyor");
   }
 }
 
@@ -96,7 +97,7 @@ export function TermuxServicesPage() {
       setErrorMsg(
         err instanceof Error
           ? err.message
-          : "Termux runit servis listesi alınamadı."
+          : tr("Termux runit servis listesi alınamadı.")
       );
     } finally {
       if (listReqIdRef.current === reqId) {
@@ -145,7 +146,7 @@ export function TermuxServicesPage() {
         setLogPath(res.path);
         setLogText(res.text);
         if (!res.ok && !res.text.trim()) {
-          setLogError("Log dosyası okunamadı veya henüz oluşturulmamış.");
+          setLogError(tr("Log dosyası okunamadı veya henüz oluşturulmamış."));
         }
       } catch (err) {
         if (logReqIdRef.current !== reqId || activeServerIdRef.current !== targetId) {
@@ -154,7 +155,7 @@ export function TermuxServicesPage() {
         setLogError(
           err instanceof Error
             ? err.message
-            : `${name} log dosyası alınamadı.`
+            : tr("{0} log dosyası alınamadı.", name)
         );
       } finally {
         if (logReqIdRef.current === reqId) {
@@ -178,11 +179,11 @@ export function TermuxServicesPage() {
         if (activeServerIdRef.current !== targetId) return;
         if (!res.ok) {
           setErrorMsg(
-            res.output?.trim() || `${svc.name} üzerinde "${action}" başarısız.`
+            res.output?.trim() || tr("{0} üzerinde \"{1}\" başarısız.", svc.name, action)
           );
         } else {
           setActionMsg(
-            res.output?.trim() || `${svc.name} için "${action}" uygulandı.`
+            res.output?.trim() || tr("{0} için \"{1}\" uygulandı.", svc.name, action)
           );
         }
         await fetchServices(targetId);
@@ -194,7 +195,7 @@ export function TermuxServicesPage() {
         setErrorMsg(
           err instanceof Error
             ? err.message
-            : `${svc.name} için "${action}" işlemi başarısız oldu.`
+            : tr("{0} için \"{1}\" işlemi başarısız oldu.", svc.name, action)
         );
       } finally {
         if (activeServerIdRef.current === targetId) {
@@ -244,18 +245,18 @@ export function TermuxServicesPage() {
     return (
       <Panel>
         <PanelHeader
-          title="Termux servisler"
-          right={<Tag variant="warn">Sunucu seçili değil</Tag>}
+          title={tr("Termux servisler")}
+          right={<Tag variant="warn">{tr("Sunucu seçili değil")}</Tag>}
         />
         <PanelBody className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-ink-secondary">
             <ServerIcon size={16} />
             <span className="text-[12.5px]">
-              Önce Kasadan bir Termux sunucusu seçin.
+              {tr("Önce Kasadan bir Termux sunucusu seçin.")}
             </span>
           </div>
           <Button variant="primary" onClick={() => setActivePage("vault")}>
-            <span>Kasa & Cihaz</span>
+            <span>{tr("Kasa & Cihaz")}</span>
             <ArrowRightIcon size={14} />
           </Button>
         </PanelBody>
@@ -271,8 +272,7 @@ export function TermuxServicesPage() {
         meta={
           <>
             <span>
-              {counts.run} çalışıyor, {counts.down} durdurulmuş,{" "}
-              {counts.autostart} otomatik başlatmada
+              {tr("{0} çalışıyor, {1} durdurulmuş, {2} otomatik başlatmada", counts.run, counts.down, counts.autostart)}
             </span>
             <span className="font-mono text-[12px] text-ink-muted">
               {data?.svDir || "$PREFIX/var/service"}
@@ -286,7 +286,7 @@ export function TermuxServicesPage() {
           onClick={() => void fetchServices(activeServerId)}
         >
           <RefreshIcon size={14} className={loading ? "animate-spin" : ""} />
-          <span>{loading ? "Yenileniyor..." : "Yenile"}</span>
+          <span>{loading ? tr("Yenileniyor...") : tr("Yenile")}</span>
         </Button>
       </PageHeader>
 
@@ -295,13 +295,12 @@ export function TermuxServicesPage() {
         <AlertStrip variant="warn">
           <AlertIcon size={15} className="shrink-0 text-status-warn" />
           <div className="text-[12.5px] text-ink">
-            <span className="font-semibold">termux-services kurulu değil:</span>{" "}
+            <span className="font-semibold">{tr("termux-services kurulu değil:")}</span>{" "}
             <span className="text-ink-secondary">
-              runit servis yönetimini etkinleştirmek için Termux terminalinde{" "}
+              {tr("runit servis yönetimini etkinleştirmek için Termux terminalinde")}{" "}
               <code className="rounded-[2px] border border-hairline bg-surface px-1.5 py-[1px] font-mono text-[11.5px] text-ink">
                 pkg install termux-services
-              </code>{" "}
-              çalıştırıp Termux oturumunu tamamen kapatıp yeniden açın.
+              </code>{" "}{tr("çalıştırıp Termux oturumunu tamamen kapatıp yeniden açın.")}
             </span>
           </div>
         </AlertStrip>
@@ -313,7 +312,7 @@ export function TermuxServicesPage() {
           variant="conflict"
           right={
             <Button size="sm" onClick={() => setErrorMsg(null)}>
-              Kapat
+              {tr("Kapat")}
             </Button>
           }
         >
@@ -327,7 +326,7 @@ export function TermuxServicesPage() {
           variant="protected"
           right={
             <Button size="sm" onClick={() => setActionMsg(null)}>
-              Kapat
+              {tr("Kapat")}
             </Button>
           }
         >
@@ -339,10 +338,10 @@ export function TermuxServicesPage() {
       {/* Servis Tablosu */}
       <Panel>
         <PanelHeader
-          title="Runit servis envanteri"
+          title={tr("Runit servis envanteri")}
           right={
             <Tag variant="default" className="tabular-mono">
-              {filteredServices.length} / {counts.total} servis
+              {tr("{0} / {1} servis", filteredServices.length, counts.total)}
             </Tag>
           }
         />
@@ -352,12 +351,12 @@ export function TermuxServicesPage() {
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Servis adı ara (örn. sshd, nginx, php-fpm)..."
-            aria-label="Termux servisi ara"
+            placeholder={tr("Servis adı ara (örn. sshd, nginx, php-fpm)...")}
+            aria-label={tr("Termux servisi ara")}
             className="w-full max-w-sm rounded-[2px] border border-hairline bg-card px-2.5 py-1.5 font-mono text-[12px] text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
           />
           <span className="hidden font-mono text-[10.5px] text-ink-muted sm:inline">
-            Otomatik = $SVDIR/&lt;servis&gt;/down dosyasını ekler/siler
+            {tr("Otomatik = $SVDIR/<servis>/down dosyasını ekler/siler")}
           </span>
         </div>
 
@@ -365,12 +364,12 @@ export function TermuxServicesPage() {
           <table className="w-full border-collapse text-left">
             <thead>
               <tr className="border-b border-hairline font-sans text-[11.5px] font-semibold text-ink-secondary">
-                <th className="px-3 py-2.5">Servis</th>
-                <th className="px-3 py-2.5">Durum</th>
+                <th className="px-3 py-2.5">{tr("Servis")}</th>
+                <th className="px-3 py-2.5">{tr("Durum")}</th>
                 <th className="px-3 py-2.5">PID</th>
-                <th className="px-3 py-2.5">Süre</th>
-                <th className="px-3 py-2.5">Otomatik</th>
-                <th className="px-3 py-2.5 text-right">Aksiyonlar</th>
+                <th className="px-3 py-2.5">{tr("Süre")}</th>
+                <th className="px-3 py-2.5">{tr("Otomatik")}</th>
+                <th className="px-3 py-2.5 text-right">{tr("Aksiyonlar")}</th>
               </tr>
             </thead>
             <tbody className="text-[12.5px]">
@@ -380,7 +379,7 @@ export function TermuxServicesPage() {
                     colSpan={6}
                     className="px-4 py-8 text-center font-mono text-[12px] text-ink-secondary"
                   >
-                    Termux servisleri sorgulanıyor...
+                    {tr("Termux servisleri sorgulanıyor...")}
                   </td>
                 </tr>
               ) : filteredServices.length === 0 ? (
@@ -390,8 +389,8 @@ export function TermuxServicesPage() {
                     className="px-4 py-8 text-center font-mono text-[12px] text-ink-secondary"
                   >
                     {data?.installed === false
-                      ? "termux-services dizini bulunamadı."
-                      : "Görüntülenecek runit servisi bulunamadı."}
+                      ? tr("termux-services dizini bulunamadı.")
+                      : tr("Görüntülenecek runit servisi bulunamadı.")}
                   </td>
                 </tr>
               ) : (
@@ -432,7 +431,7 @@ export function TermuxServicesPage() {
                             )
                           }
                         >
-                          {svc.autostart ? "Açık" : "Kapalı"}
+                          {svc.autostart ? tr("Açık") : tr("Kapalı")}
                         </Button>
                       </td>
                       <td className="px-3 py-2.5">
@@ -445,8 +444,8 @@ export function TermuxServicesPage() {
                               onClick={() => void handleAction(svc, "stop")}
                             >
                               {busyKey === `${svc.name}:stop`
-                                ? "Durduruluyor..."
-                                : "Durdur"}
+                                ? tr("Durduruluyor...")
+                                : tr("Durdur")}
                             </Button>
                           ) : (
                             <Button
@@ -456,8 +455,8 @@ export function TermuxServicesPage() {
                               onClick={() => void handleAction(svc, "start")}
                             >
                               {busyKey === `${svc.name}:start`
-                                ? "Başlatılıyor..."
-                                : "Başlat"}
+                                ? tr("Başlatılıyor...")
+                                : tr("Başlat")}
                             </Button>
                           )}
 
@@ -467,7 +466,7 @@ export function TermuxServicesPage() {
                             disabled={busyKey !== null}
                             onClick={() => void handleAction(svc, "restart")}
                           >
-                            Yeniden Başlat
+                            {tr("Yeniden Başlat")}
                           </Button>
 
                           {svc.name === "nginx" && (
@@ -506,7 +505,7 @@ export function TermuxServicesPage() {
             title={
               <span className="flex items-center gap-2">
                 <TerminalIcon size={14} />
-                <span>SV log kuyusu</span>
+                <span>{tr("SV log kuyusu")}</span>
                 <Tag variant="accent">{logName}</Tag>
               </span>
             }
@@ -521,7 +520,7 @@ export function TermuxServicesPage() {
                     size={13}
                     className={logLoading ? "animate-spin" : ""}
                   />
-                  <span>Yenile</span>
+                  <span>{tr("Yenile")}</span>
                 </Button>
                 <Button
                   size="sm"
@@ -529,7 +528,7 @@ export function TermuxServicesPage() {
                   disabled={logLoading || !logText.trim()}
                   onClick={handleSendToDoctor}
                 >
-                  <span>Hata Doktoruna Gönder</span>
+                  <span>{tr("Hata Doktoruna Gönder")}</span>
                   <ArrowRightIcon size={13} />
                 </Button>
                 <Button
@@ -541,7 +540,7 @@ export function TermuxServicesPage() {
                     setLogError(null);
                   }}
                 >
-                  Kapat
+                  {tr("Kapat")}
                 </Button>
               </div>
             }
@@ -556,13 +555,13 @@ export function TermuxServicesPage() {
               </div>
             ) : logLoading && !logText ? (
               <div className="bg-term-bg p-4 font-mono text-[12px] text-term-ink">
-                Servis logları okunuyor...
+                {tr("Servis logları okunuyor...")}
               </div>
             ) : (
               <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words bg-term-bg p-4 font-mono text-[11.5px] leading-[1.55] text-term-ink">
                 {logText.trim()
                   ? logText
-                  : "Bu servis için henüz log kaydı bulunmuyor."}
+                  : tr("Bu servis için henüz log kaydı bulunmuyor.")}
               </pre>
             )}
           </PanelBody>

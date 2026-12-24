@@ -1,5 +1,7 @@
 import { PageHeader } from "../components/layout/PageHeader";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { CronJobRow, getCronJobTitle } from "../components/cron/CronJobRow";
+import { ScheduleBreakdown } from "../components/cron/ScheduleBreakdown";
 import {
   AlertIcon,
   AlertStrip,
@@ -22,9 +24,18 @@ import {
   ipcCronSave,
   ipcCronToggle,
 } from "../lib/ipc";
+import { explainCommand } from "../lib/cronCommand";
+import {
+  describeSchedule,
+  formatRunTime,
+  formatTimeUntil,
+  formatUtcOffset,
+  nextRuns,
+} from "../lib/cronSchedule";
 import { isTermuxServer } from "../lib/platform";
 import type { CronJob, CronJobInput, CronOverview } from "../lib/types";
 import { useAppStore } from "../store/useAppStore";
+import { localeTag, tr } from "../lib/tr";
 
 interface SchedulePreset {
   label: string;
@@ -32,164 +43,21 @@ interface SchedulePreset {
 }
 
 const SCHEDULE_PRESETS: readonly SchedulePreset[] = [
-  { label: "Her 5 dk", value: "*/5 * * * *" },
-  { label: "Saatlik", value: "0 * * * *" },
-  { label: "Her Gün 03:00", value: "0 3 * * *" },
-  { label: "Haftalık Pazar 04:00", value: "0 4 * * 0" },
-  { label: "Açılışta", value: "@reboot" },
+  { get label() { return tr("Her 5 dk"); }, value: "*/5 * * * *" },
+  { get label() { return tr("Saat başı"); }, value: "0 * * * *" },
+  { get label() { return tr("Her gün 03:00"); }, value: "0 3 * * *" },
+  { get label() { return tr("Hafta içi 09:00"); }, value: "0 9 * * 1-5" },
+  { get label() { return tr("Her Pazar 04:00"); }, value: "0 4 * * 0" },
+  { get label() { return tr("Ayın 1'i 05:00"); }, value: "0 5 1 * *" },
+  { get label() { return tr("Sunucu açılışında"); }, value: "@reboot" },
 ];
-
-const WEEKDAY_NAMES_TR: Record<string, string> = {
-  "0": "Pazar",
-  "7": "Pazar",
-  "1": "Pazartesi",
-  "2": "Salı",
-  "3": "Çarşamba",
-  "4": "Perşembe",
-  "5": "Cuma",
-  "6": "Cumartesi",
-  sun: "Pazar",
-  mon: "Pazartesi",
-  tue: "Salı",
-  wed: "Çarşamba",
-  thu: "Perşembe",
-  fri: "Cuma",
-  sat: "Cumartesi",
-};
-
-const SPECIAL_SCHEDULES_TR: Record<string, string> = {
-  "@reboot": "Sunucu açılışında",
-  "@yearly": "Yılda bir (1 Ocak 00:00)",
-  "@annually": "Yılda bir (1 Ocak 00:00)",
-  "@monthly": "Her ayın 1'inde 00:00",
-  "@weekly": "Her Pazar 00:00",
-  "@daily": "Her gün 00:00",
-  "@midnight": "Her gün 00:00",
-  "@hourly": "Her saat başı",
-};
-
-function padTwo(val: string): string {
-  return val.padStart(2, "0");
-}
-
-function isSimpleNumber(val: string, min: number, max: number): boolean {
-  if (!/^\d+$/.test(val)) return false;
-  const n = Number(val);
-  return n >= min && n <= max;
-}
-
-function isValidCronField(field: string): boolean {
-  return /^[0-9*,/-]+$/.test(field) || /^[a-zA-Z0-9*,/-]+$/.test(field);
-}
-
-function describeCronSchedule(rawSchedule: string): {
-  text: string;
-  valid: boolean;
-} {
-  const trimmed = rawSchedule.trim();
-  if (!trimmed) {
-    return { text: "Zamanlama ifadesi girin", valid: false };
-  }
-
-  const lower = trimmed.toLowerCase();
-  if (lower in SPECIAL_SCHEDULES_TR) {
-    return { text: SPECIAL_SCHEDULES_TR[lower], valid: true };
-  }
-
-  if (trimmed.startsWith("@")) {
-    return { text: "Bilinmeyen @şablon ifadesi", valid: false };
-  }
-
-  const parts = trimmed.split(/\s+/);
-  if (parts.length !== 5 || parts.some((p) => !isValidCronField(p))) {
-    return {
-      text: "Geçersiz format (5 alan veya @reboot bekleniyor)",
-      valid: false,
-    };
-  }
-
-  const [min, hour, dom, month, dow] = parts;
-
-  if (min === "*" && hour === "*" && dom === "*" && month === "*" && dow === "*") {
-    return { text: "Her dakika", valid: true };
-  }
-
-  const everyMinMatch = /^\*\/(\d+)$/.exec(min);
-  if (everyMinMatch && hour === "*" && dom === "*" && month === "*" && dow === "*") {
-    const step = Number(everyMinMatch[1]);
-    if (step > 0 && step <= 59) {
-      return { text: `Her ${step} dakikada bir`, valid: true };
-    }
-  }
-
-  const everyHourMatch = /^\*\/(\d+)$/.exec(hour);
-  if (min === "0" && everyHourMatch && dom === "*" && month === "*" && dow === "*") {
-    const step = Number(everyHourMatch[1]);
-    if (step > 0 && step <= 23) {
-      return { text: `Her ${step} saatte bir`, valid: true };
-    }
-  }
-
-  if (min === "0" && hour === "*" && dom === "*" && month === "*" && dow === "*") {
-    return { text: "Her saat başı", valid: true };
-  }
-
-  if (
-    isSimpleNumber(min, 0, 59) &&
-    hour === "*" &&
-    dom === "*" &&
-    month === "*" &&
-    dow === "*"
-  ) {
-    return { text: `Her saatin ${padTwo(min)}. dakikasında`, valid: true };
-  }
-
-  if (
-    isSimpleNumber(min, 0, 59) &&
-    isSimpleNumber(hour, 0, 23) &&
-    dom === "*" &&
-    month === "*" &&
-    dow === "*"
-  ) {
-    return { text: `Her gün ${padTwo(hour)}:${padTwo(min)}`, valid: true };
-  }
-
-  const dowLabel = WEEKDAY_NAMES_TR[dow.toLowerCase()];
-  if (
-    isSimpleNumber(min, 0, 59) &&
-    isSimpleNumber(hour, 0, 23) &&
-    dom === "*" &&
-    month === "*" &&
-    dowLabel
-  ) {
-    return {
-      text: `Haftalık ${dowLabel} ${padTwo(hour)}:${padTwo(min)}`,
-      valid: true,
-    };
-  }
-
-  if (
-    isSimpleNumber(min, 0, 59) &&
-    isSimpleNumber(hour, 0, 23) &&
-    isSimpleNumber(dom, 1, 31) &&
-    month === "*" &&
-    dow === "*"
-  ) {
-    return {
-      text: `Her ayın ${Number(dom)}. günü ${padTwo(hour)}:${padTwo(min)}`,
-      valid: true,
-    };
-  }
-
-  return { text: `Özel cron zamanlaması (${trimmed})`, valid: true };
-}
 
 type CronTab = "user" | "system";
 
 function formatErrorMessage(err: unknown): string {
   if (err instanceof Error) return err.message;
   if (typeof err === "string") return err;
-  return "Cron işlemi sırasında beklenmeyen bir hata oluştu.";
+  return tr("Cron işlemi sırasında beklenmeyen bir hata oluştu.");
 }
 
 export function CronPage() {
@@ -197,6 +65,7 @@ export function CronPage() {
   const servers = useAppStore((s) => s.servers);
   const inventories = useAppStore((s) => s.inventories);
   const setActivePage = useAppStore((s) => s.setActivePage);
+  const connectionEpoch = useAppStore((s) => s.connectionEpoch);
 
   const activeServer = useMemo(
     () => servers.find((srv) => srv.id === activeServerId) ?? null,
@@ -221,12 +90,20 @@ export function CronPage() {
   const [busyLineIndex, setBusyLineIndex] = useState<number | null>(null);
   const [confirmDeleteLine, setConfirmDeleteLine] = useState<number | null>(null);
 
+  // Sıradaki çalışma süreleri ekranda güncel kalsın.
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+
   const loadCronOverview = useCallback(async (serverId: string) => {
     setLoading(true);
     setError(null);
     try {
       const data = await ipcCronList(serverId);
       setOverview(data);
+      setNow(new Date());
     } catch (err) {
       setError(formatErrorMessage(err));
     } finally {
@@ -244,7 +121,7 @@ export function CronPage() {
       return;
     }
     void loadCronOverview(activeServerId);
-  }, [activeServerId, loadCronOverview]);
+  }, [activeServerId, connectionEpoch, loadCronOverview]);
 
   useEffect(() => {
     if (isTermux && activeTab === "system") {
@@ -260,10 +137,21 @@ export function CronPage() {
   );
   const pausedCount = userJobs.length - activeCount;
 
-  const schedulePreview = useMemo(
-    () => describeCronSchedule(schedule),
-    [schedule]
-  );
+  const schedulePreview = describeSchedule(schedule);
+
+  const serverOffset = overview?.utcOffsetMinutes ?? null;
+  // Sunucu saat dilimi okunamadıysa bu bilgisayarınki varsayılır.
+  const utcOffsetMinutes = serverOffset ?? -now.getTimezoneOffset();
+
+  const upcoming = useMemo(() => {
+    const candidates = userJobs.flatMap((job) => {
+      const [run] = job.enabled
+        ? nextRuns(job.schedule, now, utcOffsetMinutes, 1)
+        : [];
+      return run ? [{ job, run }] : [];
+    });
+    return candidates.sort((a, b) => a.run.getTime() - b.run.getTime())[0];
+  }, [userJobs, now, utcOffsetMinutes]);
 
   const openNewForm = () => {
     setEditingLineIndex(null);
@@ -298,11 +186,11 @@ export function CronPage() {
     const trimmedSchedule = schedule.trim();
     const trimmedCommand = command.trim();
     if (!schedulePreview.valid || !trimmedSchedule) {
-      setError("Lütfen geçerli bir cron zamanlama ifadesi girin.");
+      setError(tr("Lütfen geçerli bir cron zamanlama ifadesi girin."));
       return;
     }
     if (!trimmedCommand) {
-      setError("Lütfen çalıştırılacak komutu girin.");
+      setError(tr("Lütfen çalıştırılacak komutu girin."));
       return;
     }
 
@@ -366,25 +254,23 @@ export function CronPage() {
     return (
       <div className="mx-auto max-w-[920px] space-y-4">
         <Panel>
-          <PanelHeader title="Cron görevleri" />
+          <PanelHeader title={tr("Cron görevleri")} />
           <PanelBody>
             <div className="flex flex-col items-start gap-4 py-4">
               <div className="flex items-center gap-2.5 text-ink">
                 <ServerIcon size={18} className="text-accent" />
                 <span className="font-sans text-[15px] font-semibold">
-                  Seçili Sunucu Bulunamadı
+                  {tr("Seçili Sunucu Bulunamadı")}
                 </span>
               </div>
               <p className="max-w-[540px] text-[13px] text-ink-secondary">
-                Cron görevlerini listelemek, yeni zamanlanmış görev tanımlamak ve
-                sistem zamanlayıcılarını denetlemek için önce Sunucu Kasası
-                üzerinden aktif bir sunucu seçin veya ekleyin.
+                {tr("Cron görevlerini listelemek, yeni zamanlanmış görev tanımlamak ve sistem zamanlayıcılarını denetlemek için önce Sunucu Kasası üzerinden aktif bir sunucu seçin veya ekleyin.")}
               </p>
               <Button
                 variant="primary"
                 onClick={() => setActivePage("vault")}
               >
-                06 / Kasa & Zırhlama Sayfasına Git
+                {tr("06 / Kasa & Zırhlama Sayfasına Git")}
                 <ArrowRightIcon size={14} />
               </Button>
             </div>
@@ -406,9 +292,16 @@ export function CronPage() {
         pageId="cron"
         meta={
           overview ? (
-            <span>
-              {activeCount} aktif, {pausedCount} duraklatılmış görev
-            </span>
+            <>
+              <span>
+                {tr("{0} aktif, {1} duraklatılmış görev", activeCount, pausedCount)}
+              </span>
+              <span>
+                {serverOffset === null
+                  ? tr("Sunucu saat dilimi okunamadı, saatler bu bilgisayara göre")
+                  : tr("Saatler sunucuya göre ({0})", formatUtcOffset(serverOffset))}
+              </span>
+            </>
           ) : undefined
         }
       >
@@ -418,14 +311,14 @@ export function CronPage() {
             disabled={loading}
           >
             <RefreshIcon size={14} />
-            {loading ? "Yükleniyor..." : "Yenile"}
+            {loading ? tr("Yükleniyor...") : tr("Yenile")}
           </Button>
           <Button
             variant="primary"
             onClick={formOpen && editingLineIndex === null ? closeForm : openNewForm}
           >
             <PlusIcon size={14} />
-            Yeni Cron Görevi
+            {tr("Yeni Cron Görevi")}
           </Button>
       </PageHeader>
 
@@ -434,13 +327,12 @@ export function CronPage() {
         <AlertStrip variant="warn">
           <AlertIcon size={15} className="shrink-0 text-status-warn" />
           <div className="text-[12px] text-ink">
-            <span className="font-semibold">Termux Cron (cronie):</span>{" "}
+            <span className="font-semibold">{tr("Termux Cron (cronie):")}</span>{" "}
             <span className="text-ink-secondary">
-              Android/Termux ortamında <span className="font-mono">/etc/cron.d</span>{" "}
-              yoktur. Kullanıcı zamanlamaları için{" "}
-              <span className="font-mono">pkg install cronie</span> ve{" "}
-              <span className="font-mono">sv up crond</span> (veya{" "}
-              <span className="font-mono">crond</span>) gerekir.
+              {tr("Android/Termux ortamında")}{" "}<span className="font-mono">/etc/cron.d</span>{" "}{tr("yoktur. Kullanıcı zamanlamaları için")}{" "}
+              <span className="font-mono">pkg install cronie</span>{" "}{tr("ve")}{" "}
+              <span className="font-mono">sv up crond</span>{" "}{tr("(veya")}{" "}
+              <span className="font-mono">crond</span>{tr(") gerekir.")}
             </span>
           </div>
         </AlertStrip>
@@ -452,7 +344,7 @@ export function CronPage() {
           variant="conflict"
           right={
             <Button size="sm" onClick={() => setError(null)}>
-              Kapat
+              {tr("Kapat")}
             </Button>
           }
         >
@@ -467,12 +359,12 @@ export function CronPage() {
           <PanelHeader
             title={
               editingLineIndex !== null
-                ? `Cron görevini düzenle · satır #${editingLineIndex + 1}`
-                : "Yeni cron görevi oluştur"
+                ? tr("Cron görevini düzenle · satır #{0}", editingLineIndex + 1)
+                : tr("Yeni cron görevi oluştur")
             }
             right={
               <Button size="sm" onClick={closeForm} disabled={saving}>
-                İptal
+                {tr("İptal")}
               </Button>
             }
           />
@@ -481,7 +373,7 @@ export function CronPage() {
               {/* Hızlı Zamanlama Şablonları */}
               <div className="space-y-1.5">
                 <span className="block font-sans text-[11.5px] font-semibold text-ink-muted">
-                  Hızlı Zamanlama Şablonları
+                  {tr("Hızlı Zamanlama Şablonları")}
                 </span>
                 <div className="flex flex-wrap gap-1.5">
                   {SCHEDULE_PRESETS.map((preset) => {
@@ -510,7 +402,7 @@ export function CronPage() {
                     htmlFor="cron-schedule-input"
                     className="block font-sans text-[11.5px] font-semibold text-ink-muted"
                   >
-                    Zamanlama (Cron İfadesi)
+                    {tr("Zamanlama (Cron İfadesi)")}
                   </label>
                   <input
                     id="cron-schedule-input"
@@ -524,7 +416,7 @@ export function CronPage() {
 
                 <div className="space-y-1.5">
                   <span className="block font-sans text-[11.5px] font-semibold text-ink-muted">
-                    Türkçe Zamanlama Önizlemesi
+                    {tr("Ne zaman çalışır?")}
                   </span>
                   <div className="flex min-h-[38px] items-center gap-2 rounded-[2px] border border-hairline bg-surface px-3 py-2">
                     <Led variant={schedulePreview.valid ? "ok" : "err"} />
@@ -539,13 +431,21 @@ export function CronPage() {
                 </div>
               </div>
 
+              {schedulePreview.valid && (
+                <ScheduleBreakdown
+                  schedule={schedule}
+                  now={now}
+                  utcOffsetMinutes={utcOffsetMinutes}
+                />
+              )}
+
               {/* Komut */}
               <div className="space-y-1.5">
                 <label
                   htmlFor="cron-command-input"
                   className="block font-sans text-[11.5px] font-semibold text-ink-muted"
                 >
-                  Çalıştırılacak Komut
+                  {tr("Çalıştırılacak Komut")}
                 </label>
                 <input
                   id="cron-command-input"
@@ -555,6 +455,11 @@ export function CronPage() {
                   placeholder="/usr/bin/docker system prune -f >> /var/log/docker-prune.log 2>&1"
                   className="w-full rounded-[2px] border border-hairline bg-surface px-3 py-2 font-mono text-[13px] text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
                 />
+                {command.trim() && (
+                  <p className="text-[12px] text-ink-secondary">
+                    {tr("{0}. Çıktısı: {1}.", explainCommand(command).title, explainCommand(command).output)}
+                  </p>
+                )}
               </div>
 
               {/* Açıklama & Başlangıçta Aktif */}
@@ -564,14 +469,14 @@ export function CronPage() {
                     htmlFor="cron-comment-input"
                     className="block font-sans text-[11.5px] font-semibold text-ink-muted"
                   >
-                    Açıklama / Not (Opsiyonel)
+                    {tr("Görevin adı (listede bu ad görünür)")}
                   </label>
                   <input
                     id="cron-comment-input"
                     type="text"
                     value={comment}
                     onChange={(e) => setComment(e.target.value)}
-                    placeholder="Gece Docker önbellek temizliği"
+                    placeholder={tr("Gece Docker önbellek temizliği")}
                     className="w-full rounded-[2px] border border-hairline bg-surface px-3 py-2 font-sans text-[13px] text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
                   />
                 </div>
@@ -584,15 +489,15 @@ export function CronPage() {
                       onChange={(e) => setEnabled(e.target.checked)}
                       className="h-4 w-4 accent-accent"
                     />
-                    <span>Başlangıçta Aktif</span>
+                    <span>{tr("Başlangıçta Aktif")}</span>
                   </label>
                 </div>
               </div>
 
-              {/* Canlı Crontab Satırı Önizlemesi */}
+              {/* Canlı crontab satırı önizlemesi */}
               <div className="space-y-1.5">
                 <span className="block font-sans text-[11.5px] font-semibold text-ink-muted">
-                  Canlı Crontab Satırı Önizlemesi
+                  {tr("Crontab satırı")}
                 </span>
                 <div className="overflow-x-auto rounded-[2px] border border-term-border bg-term-bg px-3 py-2.5 font-mono text-[12px] leading-relaxed text-term-ink">
                   {liveCommentLine && (
@@ -607,7 +512,7 @@ export function CronPage() {
               {/* Kaydet Çubuğu */}
               <div className="flex items-center justify-end gap-2 border-t border-hairline pt-3">
                 <Button variant="default" onClick={closeForm} disabled={saving}>
-                  Vazgeç
+                  {tr("Vazgeç")}
                 </Button>
                 <Button
                   type="submit"
@@ -615,7 +520,7 @@ export function CronPage() {
                   disabled={saving || !schedulePreview.valid || !command.trim()}
                 >
                   <CheckIcon size={14} />
-                  {saving ? "Kaydediliyor..." : "Görevi Kaydet"}
+                  {saving ? tr("Kaydediliyor...") : tr("Görevi Kaydet")}
                 </Button>
               </div>
             </form>
@@ -635,7 +540,7 @@ export function CronPage() {
                 : "border-b-transparent text-ink-secondary hover:text-ink"
             }`}
           >
-            Kullanıcı Crontab{" "}
+            {tr("Benim görevlerim")}{" "}
             <span className="tabular-mono">({userJobs.length})</span>
           </button>
 
@@ -650,7 +555,7 @@ export function CronPage() {
               }`}
             >
               <LockIcon size={12} />
-              Sistem /etc/cron.d{" "}
+              {tr("Sistem görevleri")}{" "}
               <span className="tabular-mono">({systemJobs.length})</span>
             </button>
           )}
@@ -658,7 +563,7 @@ export function CronPage() {
 
         {overview?.fetchedAtIso && (
           <span className="pb-1 font-mono text-[10.5px] text-ink-muted tabular-mono">
-            Son okuma: {new Date(overview.fetchedAtIso).toLocaleTimeString("tr-TR")}
+            {tr("Son okuma: {0}", new Date(overview.fetchedAtIso).toLocaleTimeString(localeTag()))}
           </span>
         )}
       </div>
@@ -667,154 +572,101 @@ export function CronPage() {
       {activeTab === "user" && (
         <Panel>
           <PanelHeader
-            title="Kullanıcı crontab görevleri"
+            title={tr("Kullanıcı crontab görevleri")}
+            right={
+              upcoming && (
+                <span className="text-[12px] text-ink-secondary">
+                  {tr("Sıradaki:")}{" "}
+                  <strong className="font-semibold text-ink">
+                    {getCronJobTitle(upcoming.job)}
+                  </strong>
+                  , {formatRunTime(upcoming.run, now, utcOffsetMinutes)} (
+                  {formatTimeUntil(upcoming.run, now)})
+                </span>
+              )
+            }
           />
           {loading && !overview ? (
             <PanelBody>
               <div className="py-6 text-center font-mono text-[12px] text-ink-muted">
-                Sunucu crontab kayıtları okunuyor...
+                {tr("Sunucu crontab kayıtları okunuyor...")}
               </div>
             </PanelBody>
           ) : userJobs.length === 0 ? (
             <PanelBody>
               <div className="flex flex-col items-start gap-3 py-4">
                 <span className="text-[13px] text-ink-secondary">
-                  Aktif kullanıcı crontab listesinde henüz tanımlı görev yok.
+                  {tr("Aktif kullanıcı crontab listesinde henüz tanımlı görev yok.")}
                 </span>
                 <Button size="sm" variant="primary" onClick={openNewForm}>
                   <PlusIcon size={13} />
-                  İlk Cron Görevini Ekle
+                  {tr("İlk Cron Görevini Ekle")}
                 </Button>
               </div>
             </PanelBody>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left">
-                <thead>
-                  <tr className="border-b border-hairline font-sans text-[11.5px] font-semibold text-ink-muted">
-                    <th className="px-3.5 py-2.5">Durum</th>
-                    <th className="px-3.5 py-2.5">Zamanlama</th>
-                    <th className="px-3.5 py-2.5">Komut</th>
-                    <th className="px-3.5 py-2.5">Not</th>
-                    <th className="px-3.5 py-2.5 text-right">İşlemler</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-hairline">
-                  {userJobs.map((job) => {
-                    const isBusy = busyLineIndex === job.lineIndex;
-                    const isConfirmingDelete = confirmDeleteLine === job.lineIndex;
-                    const desc = describeCronSchedule(job.schedule);
-                    return (
-                      <tr
-                        key={job.id}
-                        className="transition-colors hover:bg-hover"
-                      >
-                        <td className="whitespace-nowrap px-3.5 py-2.5 align-middle">
-                          <div className="flex items-center gap-2">
-                            <Led variant={job.enabled ? "ok" : "warn"} />
-                            <span
-                              className={`font-mono text-[11px] font-semibold ${
-                                job.enabled
-                                  ? "text-status-ok"
-                                  : "text-status-warn"
-                              }`}
-                            >
-                              {job.enabled ? "Aktif" : "Duraklatıldı"}
-                            </span>
-                          </div>
-                        </td>
-
-                        <td className="whitespace-nowrap px-3.5 py-2.5 align-middle">
-                          <div className="flex flex-col gap-0.5">
-                            <Tag
-                              variant={job.enabled ? "default" : "warn"}
-                              className="w-fit tabular-mono"
-                            >
-                              {job.schedule}
-                            </Tag>
-                            <span className="text-[11px] text-ink-muted">
-                              {desc.text}
-                            </span>
-                          </div>
-                        </td>
-
-                        <td className="max-w-[420px] px-3.5 py-2.5 align-middle">
-                          <code
-                            className={`block break-all font-mono text-[12px] ${
-                              job.enabled
-                                ? "text-ink"
-                                : "text-ink-muted line-through"
-                            }`}
+            <ul className="divide-y divide-hairline">
+              {userJobs.map((job) => {
+                const isBusy = busyLineIndex === job.lineIndex;
+                return (
+                  <CronJobRow
+                    key={job.id}
+                    job={job}
+                    now={now}
+                    utcOffsetMinutes={utcOffsetMinutes}
+                    actions={
+                      confirmDeleteLine === job.lineIndex ? (
+                        <>
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            disabled={isBusy}
+                            onClick={() => void handleDelete(job.lineIndex)}
                           >
-                            {job.command}
-                          </code>
-                        </td>
-
-                        <td className="max-w-[200px] px-3.5 py-2.5 align-middle text-[12px] text-ink-secondary">
-                          {job.comment ? (
-                            <span className="break-words">{job.comment}</span>
-                          ) : (
-                            <span className="font-mono text-ink-muted">—</span>
-                          )}
-                        </td>
-
-                        <td className="whitespace-nowrap px-3.5 py-2.5 text-right align-middle">
-                          <div className="inline-flex items-center justify-end gap-1.5">
-                            <Button
-                              size="sm"
-                              variant="quiet"
-                              disabled={isBusy}
-                              onClick={() => void handleToggle(job)}
-                            >
-                              {job.enabled ? "Duraklat" : "Etkinleştir"}
-                            </Button>
-
-                            <Button
-                              size="sm"
-                              variant="quiet"
-                              disabled={isBusy}
-                              onClick={() => openEditForm(job)}
-                            >
-                              Düzenle
-                            </Button>
-
-                            {isConfirmingDelete ? (
-                              <>
-                                <Button
-                                  size="sm"
-                                  variant="primary"
-                                  disabled={isBusy}
-                                  onClick={() => void handleDelete(job.lineIndex)}
-                                >
-                                  Silmeyi Onayla
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="quiet"
-                                  disabled={isBusy}
-                                  onClick={() => setConfirmDeleteLine(null)}
-                                >
-                                  Vazgeç
-                                </Button>
-                              </>
-                            ) : (
-                              <Button
-                                size="sm"
-                                variant="quiet"
-                                disabled={isBusy}
-                                onClick={() => setConfirmDeleteLine(job.lineIndex)}
-                              >
-                                Sil
-                              </Button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                            {tr("Silmeyi Onayla")}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="quiet"
+                            disabled={isBusy}
+                            onClick={() => setConfirmDeleteLine(null)}
+                          >
+                            {tr("Vazgeç")}
+                          </Button>
+                        </>
+                      ) : (
+                        <>
+                          <Button
+                            size="sm"
+                            variant="quiet"
+                            disabled={isBusy}
+                            onClick={() => void handleToggle(job)}
+                          >
+                            {job.enabled ? tr("Duraklat") : tr("Etkinleştir")}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="quiet"
+                            disabled={isBusy}
+                            onClick={() => openEditForm(job)}
+                          >
+                            {tr("Düzenle")}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="quiet"
+                            disabled={isBusy}
+                            onClick={() => setConfirmDeleteLine(job.lineIndex)}
+                          >
+                            {tr("Sil")}
+                          </Button>
+                        </>
+                      )
+                    }
+                  />
+                );
+              })}
+            </ul>
           )}
         </Panel>
       )}
@@ -825,69 +677,37 @@ export function CronPage() {
           <AlertStrip variant="protected">
             <LockIcon size={15} className="shrink-0 text-status-ok" />
             <span className="text-[12.5px] text-ink">
-              Sistem cron dosyaları tahribatsız keşif kuralı gereği salt-okunur
-              görüntülenir.
+              {tr("Bu görevleri işletim sistemi ve kurulu paketler ekler. Burada yalnızca görüntülenir, değiştirilemez.")}
             </span>
           </AlertStrip>
 
           <Panel>
             <PanelHeader
-              title="Sistem zamanlayıcıları (/etc/cron.d & /etc/crontab)"
+              title={tr("Sistem görevleri (/etc/crontab ve /etc/cron.d)")}
               right={
                 <Tag variant="protected">
                   <LockIcon size={11} />
-                  Salt-Okunur
+                  {tr("Salt-Okunur")}
                 </Tag>
               }
             />
             {systemJobs.length === 0 ? (
               <PanelBody>
                 <div className="py-5 text-center font-mono text-[12px] text-ink-muted">
-                  /etc/cron.d altında sistem cron kaydı bulunamadı.
+                  {tr("/etc/crontab ve /etc/cron.d içinde görev bulunamadı.")}
                 </div>
               </PanelBody>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full border-collapse text-left">
-                  <thead>
-                    <tr className="border-b border-hairline font-sans text-[11.5px] font-semibold text-ink-muted">
-                      <th className="px-3.5 py-2.5">Dosya</th>
-                      <th className="px-3.5 py-2.5">Zamanlama</th>
-                      <th className="px-3.5 py-2.5">Komut</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-hairline">
-                    {systemJobs.map((job) => (
-                      <tr
-                        key={job.id}
-                        className="transition-colors hover:bg-hover"
-                      >
-                        <td className="whitespace-nowrap px-3.5 py-2.5 align-middle">
-                          <Tag variant="protected" className="tabular-mono">
-                            <LockIcon size={11} />
-                            {job.source}
-                          </Tag>
-                        </td>
-                        <td className="whitespace-nowrap px-3.5 py-2.5 align-middle">
-                          <Tag variant="default" className="tabular-mono">
-                            {job.schedule}
-                          </Tag>
-                        </td>
-                        <td className="px-3.5 py-2.5 align-middle">
-                          <code className="block break-all font-mono text-[12px] text-ink">
-                            {job.command}
-                          </code>
-                          {job.comment && (
-                            <span className="mt-0.5 block text-[11px] text-ink-muted">
-                              # {job.comment}
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <ul className="divide-y divide-hairline">
+                {systemJobs.map((job) => (
+                  <CronJobRow
+                    key={job.id}
+                    job={job}
+                    now={now}
+                    utcOffsetMinutes={utcOffsetMinutes}
+                  />
+                ))}
+              </ul>
             )}
           </Panel>
         </div>

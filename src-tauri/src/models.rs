@@ -246,6 +246,9 @@ pub struct AiDoctorRequest {
     pub api_key: Option<String>,
     pub log_tail: String,
     pub server_os: String,
+    /// Yanıtın dili ("tr" veya "en"); belirtilmezse Türkçe.
+    #[serde(default)]
+    pub language: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -312,6 +315,10 @@ pub struct CronJob {
     pub enabled: bool,
     pub source: String,
     pub comment: Option<String>,
+    /// İşin hemen üstündeki açıklama satırları; yalnızca gösterim içindir.
+    pub heading: Option<String>,
+    /// Sistem cron dosyalarındaki çalıştıran kullanıcı sütunu.
+    pub run_as: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -321,6 +328,8 @@ pub struct CronOverview {
     pub user_jobs: Vec<CronJob>,
     pub system_jobs: Vec<CronJob>,
     pub fetched_at_iso: String,
+    /// Sunucu saat diliminin UTC'ye göre farkı (dakika); okunamazsa boş.
+    pub utc_offset_minutes: Option<i32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -19,6 +19,7 @@ import { ipcSystemdAction, ipcSystemdList, ipcSystemdLogs } from "../lib/ipc";
 import { isTermuxServer } from "../lib/platform";
 import type { SystemdAction, SystemdOverview, SystemdService } from "../lib/types";
 import { useAppStore } from "../store/useAppStore";
+import { localeTag, tr } from "../lib/tr";
 
 type StatusFilter = "all" | "active" | "failed" | "stopped";
 
@@ -79,7 +80,7 @@ function LinuxSystemdPage() {
       setErrorMsg(
         err instanceof Error
           ? err.message
-          : "Systemd servis listesi alınamadı."
+          : tr("Systemd servis listesi alınamadı.")
       );
     } finally {
       setLoading(false);
@@ -111,7 +112,7 @@ function LinuxSystemdPage() {
           setErrorMsg(
             err instanceof Error
               ? err.message
-              : "Systemd servis listesi alınamadı."
+              : tr("Systemd servis listesi alınamadı.")
           );
         }
       })
@@ -139,7 +140,7 @@ function LinuxSystemdPage() {
         setLogError(
           err instanceof Error
             ? err.message
-            : `${unit} için journald kayıtları alınamadı.`
+            : tr("{0} için journald kayıtları alınamadı.", unit)
         );
       } finally {
         setLogLoading(false);
@@ -160,7 +161,7 @@ function LinuxSystemdPage() {
         setActionMsg(
           result?.trim()
             ? `${unit} (${action}): ${result.trim()}`
-            : `${unit} servisi için "${action}" komutu uygulandı.`
+            : tr("{0} servisi için \"{1}\" komutu uygulandı.", unit, action)
         );
         await fetchServices(activeServerId);
         if (logUnit === unit) {
@@ -170,7 +171,7 @@ function LinuxSystemdPage() {
         setErrorMsg(
           err instanceof Error
             ? err.message
-            : `${unit} için "${action}" işlemi başarısız oldu.`
+            : tr("{0} için \"{1}\" işlemi başarısız oldu.", unit, action)
         );
       } finally {
         setBusyKey(null);
@@ -181,7 +182,7 @@ function LinuxSystemdPage() {
 
   const handleSendToDoctor = useCallback(() => {
     if (!logUnit) return;
-    appendTerminalLog(`[SYSTEMD] ${logUnit} — journalctl -n 120 çıktısı`);
+    appendTerminalLog(tr("[SYSTEMD] {0} — journalctl -n 120 çıktısı", logUnit));
     const lines = logContent
       .split(/\r?\n/)
       .map((l) => l.trimEnd())
@@ -233,8 +234,8 @@ function LinuxSystemdPage() {
       <div className="space-y-4">
         <Panel>
           <PanelHeader
-            title="Systemd servisleri"
-            right={<Tag variant="warn">Sunucu seçili değil</Tag>}
+            title={tr("Systemd servisleri")}
+            right={<Tag variant="warn">{tr("Sunucu seçili değil")}</Tag>}
           />
           <PanelBody className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
             <div className="flex items-start gap-3">
@@ -243,12 +244,10 @@ function LinuxSystemdPage() {
               </div>
               <div className="space-y-1">
                 <p className="font-sans text-[13px] font-semibold text-ink">
-                  Aktif Sunucu Bağlantısı Gerekli
+                  {tr("Aktif Sunucu Bağlantısı Gerekli")}
                 </p>
                 <p className="text-[12.5px] text-ink-secondary">
-                  Systemd servislerini denetlemek ve journald günlüklerini
-                  incelemek için önce Sunucu Kasası üzerinden bir sunucu seçin
-                  veya yeni bir bağlantı ekleyin.
+                  {tr("Systemd servislerini denetlemek ve journald günlüklerini incelemek için önce Sunucu Kasası üzerinden bir sunucu seçin veya yeni bir bağlantı ekleyin.")}
                 </p>
               </div>
             </div>
@@ -257,7 +256,7 @@ function LinuxSystemdPage() {
               onClick={() => setActivePage("vault")}
               className="shrink-0"
             >
-              <span>06 / Kasa & Zırhlama</span>
+              <span>{tr("06 / Kasa & Zırhlama")}</span>
               <ArrowRightIcon size={14} />
             </Button>
           </PanelBody>
@@ -274,8 +273,7 @@ function LinuxSystemdPage() {
         meta={
           overview?.fetchedAtIso ? (
             <span>
-              Son tarama:{" "}
-              {new Date(overview.fetchedAtIso).toLocaleTimeString("tr-TR")}
+              {tr("Son tarama: {0}", new Date(overview.fetchedAtIso).toLocaleTimeString(localeTag()))}
             </span>
           ) : undefined
         }
@@ -287,7 +285,7 @@ function LinuxSystemdPage() {
           onClick={() => void fetchServices(activeServerId)}
         >
           <RefreshIcon size={14} className={loading ? "animate-spin" : ""} />
-          <span>{loading ? "Yenileniyor..." : "Yenile"}</span>
+          <span>{loading ? tr("Yenileniyor...") : tr("Yenile")}</span>
         </Button>
       </PageHeader>
 
@@ -301,15 +299,13 @@ function LinuxSystemdPage() {
               variant={statusFilter === "failed" ? "hard" : "default"}
               onClick={() => setStatusFilter("failed")}
             >
-              Hatalıları Filtrele
+              {tr("Hatalıları Filtrele")}
             </Button>
           }
         >
           <AlertIcon size={15} className="shrink-0 text-status-err" />
           <span className="text-[12.5px] font-medium text-ink">
-            <strong className="font-mono tabular-nums">{counts.failed}</strong>{" "}
-            servis şu anda <span className="font-mono">failed</span> durumunda.
-            Servis kayıtlarını inceleyip yeniden başlatmanız önerilir.
+            <strong className="font-mono tabular-nums">{counts.failed}</strong>{" "}{tr("servis şu anda")}{" "}<span className="font-mono">failed</span>{" "}{tr("durumunda. Servis kayıtlarını inceleyip yeniden başlatmanız önerilir.")}
           </span>
         </AlertStrip>
       )}
@@ -320,7 +316,7 @@ function LinuxSystemdPage() {
           variant="conflict"
           right={
             <Button size="sm" onClick={() => setErrorMsg(null)}>
-              Kapat
+              {tr("Kapat")}
             </Button>
           }
         >
@@ -334,7 +330,7 @@ function LinuxSystemdPage() {
           variant="protected"
           right={
             <Button size="sm" onClick={() => setActionMsg(null)}>
-              Kapat
+              {tr("Kapat")}
             </Button>
           }
         >
@@ -346,10 +342,10 @@ function LinuxSystemdPage() {
       {/* Servis Tablosu Paneli */}
       <Panel>
         <PanelHeader
-          title="Servis envanteri"
+          title={tr("Servis envanteri")}
           right={
             <Tag variant="default" className="tabular-mono">
-              {filteredServices.length} / {counts.total} birim
+              {tr("{0} / {1} birim", filteredServices.length, counts.total)}
             </Tag>
           }
         />
@@ -361,8 +357,8 @@ function LinuxSystemdPage() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Servis adı veya açıklama ara (örn. nginx, ssh)..."
-              aria-label="Servis ara"
+              placeholder={tr("Servis adı veya açıklama ara (örn. nginx, ssh)...")}
+              aria-label={tr("Servis ara")}
               className="w-full rounded-[2px] border border-hairline bg-card px-2.5 py-1.5 font-mono text-[12px] text-ink placeholder:text-ink-secondary focus:border-accent focus:outline-none"
             />
           </div>
@@ -370,10 +366,10 @@ function LinuxSystemdPage() {
           <div className="flex flex-wrap items-center gap-1.5">
             {(
               [
-                { id: "all", label: "Tümü", count: counts.total },
-                { id: "active", label: "Çalışan", count: counts.active },
-                { id: "failed", label: "Hatalı", count: counts.failed },
-                { id: "stopped", label: "Durdurulmuş", count: counts.stopped },
+                { id: "all", label: tr("Tümü"), count: counts.total },
+                { id: "active", label: tr("Çalışan"), count: counts.active },
+                { id: "failed", label: tr("Hatalı"), count: counts.failed },
+                { id: "stopped", label: tr("Durdurulmuş"), count: counts.stopped },
               ] as const
             ).map((item) => {
               const selected = statusFilter === item.id;
@@ -399,10 +395,10 @@ function LinuxSystemdPage() {
           <table className="w-full border-collapse text-left">
             <thead>
               <tr className="border-b border-hairline font-sans text-[11.5px] font-semibold text-ink-secondary">
-                <th className="px-3 py-2.5">Servis Adı</th>
-                <th className="px-3 py-2.5">Durum</th>
-                <th className="px-3 py-2.5">Açıklama</th>
-                <th className="px-3 py-2.5 text-right">Aksiyonlar</th>
+                <th className="px-3 py-2.5">{tr("Servis Adı")}</th>
+                <th className="px-3 py-2.5">{tr("Durum")}</th>
+                <th className="px-3 py-2.5">{tr("Açıklama")}</th>
+                <th className="px-3 py-2.5 text-right">{tr("Aksiyonlar")}</th>
               </tr>
             </thead>
             <tbody className="text-[12.5px]">
@@ -412,7 +408,7 @@ function LinuxSystemdPage() {
                     colSpan={4}
                     className="px-4 py-8 text-center font-mono text-[12px] text-ink-secondary"
                   >
-                    Systemd birimleri sorgulanıyor...
+                    {tr("Systemd birimleri sorgulanıyor...")}
                   </td>
                 </tr>
               ) : filteredServices.length === 0 ? (
@@ -421,7 +417,7 @@ function LinuxSystemdPage() {
                     colSpan={4}
                     className="px-4 py-8 text-center font-mono text-[12px] text-ink-secondary"
                   >
-                    Filtre kriterlerine uyan systemd servisi bulunamadı.
+                    {tr("Filtre kriterlerine uyan systemd servisi bulunamadı.")}
                   </td>
                 </tr>
               ) : (
@@ -462,8 +458,8 @@ function LinuxSystemdPage() {
                               onClick={() => void handleAction(svc.unit, "stop")}
                             >
                               {busyKey === `${svc.unit}:stop`
-                                ? "Durduruluyor..."
-                                : "Durdur"}
+                                ? tr("Durduruluyor...")
+                                : tr("Durdur")}
                             </Button>
                           ) : (
                             <Button
@@ -475,8 +471,8 @@ function LinuxSystemdPage() {
                               }
                             >
                               {busyKey === `${svc.unit}:start`
-                                ? "Başlatılıyor..."
-                                : "Başlat"}
+                                ? tr("Başlatılıyor...")
+                                : tr("Başlat")}
                             </Button>
                           )}
 
@@ -489,8 +485,8 @@ function LinuxSystemdPage() {
                             }
                           >
                             {busyKey === `${svc.unit}:restart`
-                              ? "Yeniden..."
-                              : "Yeniden Başlat"}
+                              ? tr("Yeniden...")
+                              : tr("Yeniden Başlat")}
                           </Button>
 
                           <Button
@@ -502,7 +498,7 @@ function LinuxSystemdPage() {
                             }
                           >
                             {busyKey === `${svc.unit}:reload`
-                              ? "Yükleniyor..."
+                              ? tr("Yükleniyor...")
                               : "Reload"}
                           </Button>
 
@@ -512,7 +508,7 @@ function LinuxSystemdPage() {
                             disabled={isUnitBusy}
                             onClick={() => void fetchLogs(svc.unit)}
                           >
-                            Loglar
+                            {tr("Loglar")}
                           </Button>
                         </div>
                       </td>
@@ -532,7 +528,7 @@ function LinuxSystemdPage() {
             title={
               <span className="flex items-center gap-2">
                 <TerminalIcon size={14} />
-                <span>Journald log kuyusu</span>
+                <span>{tr("Journald log kuyusu")}</span>
                 <Tag variant="accent" className="tabular-mono">
                   {logUnit}
                 </Tag>
@@ -549,7 +545,7 @@ function LinuxSystemdPage() {
                     size={13}
                     className={logLoading ? "animate-spin" : ""}
                   />
-                  <span>Yenile</span>
+                  <span>{tr("Yenile")}</span>
                 </Button>
                 <Button
                   size="sm"
@@ -557,7 +553,7 @@ function LinuxSystemdPage() {
                   disabled={logLoading || !logContent.trim()}
                   onClick={handleSendToDoctor}
                 >
-                  <span>Hata Doktoruna Gönder (05) →</span>
+                  <span>{tr("Hata Doktoruna Gönder (05) →")}</span>
                 </Button>
                 <Button
                   size="sm"
@@ -567,7 +563,7 @@ function LinuxSystemdPage() {
                     setLogError(null);
                   }}
                 >
-                  Kapat
+                  {tr("Kapat")}
                 </Button>
               </div>
             }
@@ -583,13 +579,13 @@ function LinuxSystemdPage() {
               </div>
             ) : logLoading && !logContent ? (
               <div className="bg-term-bg p-4 font-mono text-[12px] text-term-ink">
-                Journald kayıtları okunuyor...
+                {tr("Journald kayıtları okunuyor...")}
               </div>
             ) : (
               <pre className="max-h-96 overflow-auto border-0 bg-term-bg p-4 font-mono text-[11.5px] leading-[1.55] text-term-ink whitespace-pre-wrap break-words">
                 {logContent.trim()
                   ? logContent
-                  : "Bu birim için son 120 satırda journald kaydı bulunamadı."}
+                  : tr("Bu birim için son 120 satırda journald kaydı bulunamadı.")}
               </pre>
             )}
           </PanelBody>

@@ -27,6 +27,7 @@ import type {
   ServerProfile,
 } from "../lib/types";
 import { useAppStore } from "../store/useAppStore";
+import { tr, trBackend } from "../lib/tr";
 
 /** Reçete bu portu `{{port:N}}` ile parametrelediyse port gerçekten değiştirilebilir. */
 function canOverridePort(recipe: RecipeSpec | undefined, port: number): boolean {
@@ -74,7 +75,7 @@ function computeLocalDryRunPlan(
   if (swapRecommended && !hasSwapInQueue) {
     steps.push({
       itemId: "auto-swap-2gb",
-      itemName: "2 GB Swap Dosyası (Düşük RAM Koruması)",
+      itemName: tr("2 GB Swap Dosyası (Düşük RAM Koruması)"),
       commands: SWAP_INSTALL_STEPS,
       ports: [],
       minRamMb: 0,
@@ -309,16 +310,16 @@ export function QueuePage() {
         : "warn";
 
   const executionStatusLabel = hasLogErrors
-    ? "Hata oluştu"
+    ? tr("Hata oluştu")
     : isExecutingQueue
-      ? "Çalışıyor"
+      ? tr("Çalışıyor")
       : installLogs.length > 0
         ? wasCancelled
-          ? "Durduruldu"
+          ? tr("Durduruldu")
           : hasLogWarnings
-            ? "Uyarıyla tamamlandı"
-            : "Tamamlandı"
-        : "Beklemede";
+            ? tr("Uyarıyla tamamlandı")
+            : tr("Tamamlandı")
+        : tr("Beklemede");
 
   return (
     <div className="flex flex-col gap-4">
@@ -328,7 +329,7 @@ export function QueuePage() {
             disabled={queue.length === 0 || isExecutingQueue}
             onClick={clearQueue}
           >
-            Kuyruğu Temizle
+            {tr("Kuyruğu Temizle")}
           </Button>
           {isExecutingQueue && (
             <Button
@@ -338,10 +339,10 @@ export function QueuePage() {
               onClick={() => void cancelQueue()}
             >
               {cancelRequested === null
-                ? "Durdur"
+                ? tr("Durdur")
                 : cancelRequested === "after"
-                  ? "Komutu Şimdi Sonlandır"
-                  : "Sonlandırılıyor..."}
+                  ? tr("Komutu Şimdi Sonlandır")
+                  : tr("Sonlandırılıyor...")}
             </Button>
           )}
           <Button
@@ -356,8 +357,8 @@ export function QueuePage() {
             onClick={() => void executeQueue()}
           >
             {isExecutingQueue
-              ? "Kurulum çalışıyor..."
-              : "Planı Sunucuda Çalıştır"}
+              ? tr("Kurulum çalışıyor...")
+              : tr("Planı Sunucuda Çalıştır")}
           </Button>
       </PageHeader>
 
@@ -366,8 +367,8 @@ export function QueuePage() {
           <AlertIcon size={15} className="shrink-0 text-status-warn" />
           <span className="text-[12.5px] text-ink">
             {cancelRequested === "after"
-              ? "Çalışan komut bitince kuyruk duracak. Komut takıldıysa hemen sonlandırabilirsiniz; paket kurulumu yarıda kesilirse sistem paketleri onarım isteyebilir."
-              : "Çalışan komut sonlandırılıyor, en fazla 20 saniye sürer. Yarıda kalan paket kurulumu için terminalde sudo dpkg --configure -a gerekebilir."}
+              ? tr("Çalışan komut bitince kuyruk duracak. Komut takıldıysa hemen sonlandırabilirsiniz; paket kurulumu yarıda kesilirse sistem paketleri onarım isteyebilir.")
+              : tr("Çalışan komut sonlandırılıyor, en fazla 20 saniye sürer. Yarıda kalan paket kurulumu için terminalde sudo dpkg --configure -a gerekebilir.")}
           </span>
         </AlertStrip>
       )}
@@ -378,27 +379,24 @@ export function QueuePage() {
             title={
               <span className="inline-flex items-center gap-2">
                 <QueueIcon size={14} className="text-accent" />
-                <span>Bekleyen işlemler</span>
+                <span>{tr("Bekleyen işlemler")}</span>
               </span>
             }
           />
           <PanelBody>
             <div className="flex flex-col items-start gap-3 py-2">
               <div className="font-display text-[14px] font-bold text-ink">
-                Kurulum kuyruğu şu anda boş
+                {tr("Kurulum kuyruğu şu anda boş")}
               </div>
               <p className="text-[12.5px] text-ink-secondary">
-                Paket Kataloğu üzerinden reçete ekleyebilir veya Genel Bakış
-                ekranından tek tıkla sistem adımlarını kuyruğa
-                alabilirsiniz. Eklenen adımlar burada Dry-Run ön izlemesi ve port
-                çakışma denetiminden geçer.
+                {tr("Paket Kataloğu üzerinden reçete ekleyebilir veya Genel Bakış ekranından tek tıkla sistem adımlarını kuyruğa alabilirsiniz. Eklenen adımlar burada Dry-Run ön izlemesi ve port çakışma denetiminden geçer.")}
               </p>
               <Button
                 variant="primary"
                 size="sm"
                 onClick={() => setActivePage("catalog")}
               >
-                Paket Kataloğuna Git
+                {tr("Paket Kataloğuna Git")}
               </Button>
             </div>
           </PanelBody>
@@ -408,21 +406,18 @@ export function QueuePage() {
           {dryRunPlan?.swapRecommended && (
             <AlertStrip
               variant="warn"
-              right={<Tag variant="accent">Otomatik enjeksiyon</Tag>}
+              right={<Tag variant="accent">{tr("Otomatik enjeksiyon")}</Tag>}
             >
               <ShieldIcon size={15} className="shrink-0 text-status-warn" />
               <div className="text-[12.5px] text-ink">
-                <span className="font-semibold">Düşük RAM Koruyucusu:</span>{" "}
-                Sunucu belleği{" "}
+                <span className="font-semibold">{tr("Düşük RAM Koruyucusu:")}</span>{" "}{tr("Sunucu belleği")}{" "}
                 <span className="tabular-mono font-semibold">
                   {ramTotalMb} MB
-                </span>{" "}
-                ve aktif Swap{" "}
+                </span>{" "}{tr("ve aktif Swap")}{" "}
                 <span className="tabular-mono font-semibold">
                   {swapTotalMb} MB
                 </span>
-                . Kurulum öncesi 1. sıraya 2 GB Swap oluşturma adımı otomatik
-                enjekte edildi.
+                {tr(". Kurulum öncesi 1. sıraya 2 GB Swap oluşturma adımı otomatik enjekte edildi.")}
               </div>
             </AlertStrip>
           )}
@@ -451,7 +446,7 @@ export function QueuePage() {
                                 )
                               }
                             >
-                              Alternatif Port Ata (:{conflict.suggestedPort})
+                              {tr("Alternatif Port Ata (:{0})", conflict.suggestedPort)}
                             </Button>
                           )}
                           <Button
@@ -460,8 +455,8 @@ export function QueuePage() {
                             onClick={() => removeFromQueue(target.item.id)}
                           >
                             {target.canOverride
-                              ? "Kuyruktan Çıkar"
-                              : `Kuyruktan Çıkar: ${target.item.name}`}
+                              ? tr("Kuyruktan Çıkar")
+                              : tr("Kuyruktan Çıkar: {0}", tr(target.item.name))}
                           </Button>
                         </div>
                       ) : undefined
@@ -473,13 +468,13 @@ export function QueuePage() {
                     />
                     <div className="min-w-0 text-[12.5px] text-ink">
                       <div className="font-semibold text-status-err">
-                        Port :{conflict.port} çakışması tespit edildi
+                        {tr("Port :{0} çakışması tespit edildi", conflict.port)}
                       </div>
                       <div className="font-mono text-[11px] text-ink-secondary">
                         {conflict.sourceA} ↔ {conflict.sourceB} — {" "}
                         {target && !target.canOverride
-                          ? `${target.item.name} bu portu sabit kullanır, değiştirilemez.`
-                          : "Çakışmalar çözülmeden plan çalıştırılamaz."}
+                          ? tr("{0} bu portu sabit kullanır, değiştirilemez.", tr(target.item.name))
+                          : tr("Çakışmalar çözülmeden plan çalıştırılamaz.")}
                       </div>
                     </div>
                   </AlertStrip>
@@ -491,7 +486,7 @@ export function QueuePage() {
           <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[2px] border border-hairline bg-hairline lg:grid-cols-4">
             <div className="bg-card px-3.5 py-2.5">
               <div className="font-sans text-[11.5px] text-ink-muted">
-                Adım sayısı
+                {tr("Adım sayısı")}
               </div>
               <div className="mt-1 font-mono text-[18px] font-bold tabular-nums text-ink">
                 {dryRunPlan?.steps.length ?? queue.length}
@@ -499,7 +494,7 @@ export function QueuePage() {
             </div>
             <div className="bg-card px-3.5 py-2.5">
               <div className="font-sans text-[11.5px] text-ink-muted">
-                Tahmini min. RAM
+                {tr("Tahmini min. RAM")}
               </div>
               <div className="mt-1 font-mono text-[18px] font-bold tabular-nums text-ink">
                 {dryRunPlan?.totalMinRamMb ?? 0} MB
@@ -507,17 +502,17 @@ export function QueuePage() {
             </div>
             <div className="bg-card px-3.5 py-2.5">
               <div className="font-sans text-[11.5px] text-ink-muted">
-                Açılacak portlar
+                {tr("Açılacak portlar")}
               </div>
               <div className="mt-1 truncate font-mono text-[13px] font-semibold tabular-nums text-ink">
                 {dryRunPlan && dryRunPlan.openPorts.length > 0
                   ? dryRunPlan.openPorts.map((p) => `:${p}`).join(", ")
-                  : "Yok"}
+                  : tr("Yok")}
               </div>
             </div>
             <div className="bg-card px-3.5 py-2.5">
               <div className="font-sans text-[11.5px] text-ink-muted">
-                Çakışma denetimi
+                {tr("Çakışma denetimi")}
               </div>
               <div className="mt-1 flex items-center gap-2">
                 <Led variant={hasConflicts ? "err" : "ok"} />
@@ -526,7 +521,7 @@ export function QueuePage() {
                     hasConflicts ? "text-status-err" : "text-status-ok"
                   }`}
                 >
-                  {hasConflicts ? `${conflicts.length} çakışma` : "Temiz"}
+                  {hasConflicts ? tr("{0} çakışma", conflicts.length) : tr("Temiz")}
                 </span>
               </div>
             </div>
@@ -539,11 +534,11 @@ export function QueuePage() {
                   title={
                     <span className="inline-flex items-center gap-2">
                       <QueueIcon size={14} className="text-accent" />
-                      <span>Kuyruktaki reçeteler</span>
+                      <span>{tr("Kuyruktaki reçeteler")}</span>
                     </span>
                   }
                   right={
-                    <Tag variant="accent">{queue.length} reçete</Tag>
+                    <Tag variant="accent">{tr("{0} reçete", queue.length)}</Tag>
                   }
                 />
                 <PanelBody>
@@ -559,18 +554,17 @@ export function QueuePage() {
                               {String(idx + 1).padStart(2, "0")}
                             </span>
                             <span className="font-display text-[13.5px] font-bold text-ink">
-                              {item.name}
+                              {tr(item.name)}
                             </span>
                             <Tag variant="default">{item.recipeId}</Tag>
                             {item.injectedBySystem && (
-                              <Tag variant="accent">Otomatik enjeksiyon</Tag>
+                              <Tag variant="accent">{tr("Otomatik enjeksiyon")}</Tag>
                             )}
                           </div>
                           <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-ink-secondary">
                             <span>
-                              Portlar:{" "}
-                              {item.ports.length === 0
-                                ? "Yok"
+                              {tr("Portlar: {0}", item.ports.length === 0
+                                ? tr("Yok")
                                 : item.ports
                                     .map((orig) => {
                                       const eff =
@@ -579,7 +573,7 @@ export function QueuePage() {
                                         ? `:${orig} -> :${eff}`
                                         : `:${orig}`;
                                     })
-                                    .join(", ")}
+                                    .join(", "))}
                             </span>
                             {item.reason && <span>// {item.reason}</span>}
                           </div>
@@ -589,7 +583,7 @@ export function QueuePage() {
                           disabled={isExecutingQueue}
                           onClick={() => removeFromQueue(item.id)}
                         >
-                          Kaldır
+                          {tr("Kaldır")}
                         </Button>
                       </div>
                     ))}
@@ -602,14 +596,14 @@ export function QueuePage() {
                   title={
                     <span className="inline-flex items-center gap-2">
                       <CheckIcon size={14} className="text-status-ok" />
-                      <span>Dry-run ön izleme (Bash planı)</span>
+                      <span>{tr("Dry-run ön izleme (Bash planı)")}</span>
                     </span>
                   }
                   right={
                     <Tag variant={planLoading ? "warn" : "default"}>
                       {planLoading
-                        ? "Plan hesaplanıyor..."
-                        : `${dryRunPlan?.steps.length ?? 0} adım`}
+                        ? tr("Plan hesaplanıyor...")
+                        : tr("{0} adım", dryRunPlan?.steps.length ?? 0)}
                     </Tag>
                   }
                 />
@@ -623,13 +617,13 @@ export function QueuePage() {
                         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-3 py-2">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="tabular-mono text-[11px] font-bold text-ink-muted">
-                              Adım {String(idx + 1).padStart(2, "0")}
+                              {tr("Adım {0}", String(idx + 1).padStart(2, "0"))}
                             </span>
                             <span className="font-display text-[13px] font-bold text-ink">
-                              {step.itemName}
+                              {trBackend(step.itemName)}
                             </span>
                             {step.injectedBySystem && (
-                              <Tag variant="accent">Otomatik enjeksiyon</Tag>
+                              <Tag variant="accent">{tr("Otomatik enjeksiyon")}</Tag>
                             )}
                           </div>
                           <div className="flex flex-wrap items-center gap-1.5">
@@ -645,7 +639,7 @@ export function QueuePage() {
                           {[
                             ...step.commands.map((cmd) => `$ ${cmd}`),
                             ...(step.verifyCmd
-                              ? ["# Doğrulama", `$ ${step.verifyCmd}`]
+                              ? [tr("# Doğrulama"), `$ ${step.verifyCmd}`]
                               : []),
                           ].join("\n")}
                         </pre>
@@ -723,7 +717,7 @@ function LiveExecutionLogPanel({
         title={
           <span className="inline-flex items-center gap-2">
             <TerminalIcon size={14} className="text-accent" />
-            <span>Canlı kurulum akışı</span>
+            <span>{tr("Canlı kurulum akışı")}</span>
           </span>
         }
         right={
@@ -740,8 +734,7 @@ function LiveExecutionLogPanel({
         >
           {installLogs.length === 0 ? (
             <div className="text-ink-muted">
-              $ # Plan hazır. Yürütmek için &quot;Planı Sunucuda Çalıştır&quot;
-              düğmesini kullanın.
+              {tr("$ # Plan hazır. Yürütmek için \"Planı Sunucuda Çalıştır\" düğmesini kullanın.")}
             </div>
           ) : (
             installLogs.map((ev, index) => {
@@ -778,15 +771,14 @@ function LiveExecutionLogPanel({
             variant="conflict"
             right={
               <Button size="sm" variant="primary" onClick={onOpenDoctor}>
-                <span>Hata Doktoruna Gönder (05)</span>
+                <span>{tr("Hata Doktoruna Gönder (05)")}</span>
                 <ArrowRightIcon size={13} />
               </Button>
             }
           >
             <AlertIcon size={15} className="shrink-0 text-status-err" />
             <span className="text-[12px] font-semibold text-ink">
-              Kurulum adımında hata tespit edildi. Son loglar AI Hata Doktoru
-              tamponuna aktarıldı.
+              {tr("Kurulum adımında hata tespit edildi. Son loglar AI Hata Doktoru tamponuna aktarıldı.")}
             </span>
           </AlertStrip>
         )}
@@ -796,7 +788,7 @@ function LiveExecutionLogPanel({
             variant={hasLogWarnings ? "warn" : "protected"}
             right={
               <Button size="sm" onClick={onOpenOverview}>
-                Genel Bakışa Dön (01)
+                {tr("Genel Bakışa Dön (01)")}
               </Button>
             }
           >
@@ -807,10 +799,10 @@ function LiveExecutionLogPanel({
             )}
             <span className="text-[12px] text-ink">
               {wasCancelled
-                ? "Kuyruk durduruldu. Tamamlanan adımlar sunucuda kaldı, kalanlar kuyrukta bekliyor."
+                ? tr("Kuyruk durduruldu. Tamamlanan adımlar sunucuda kaldı, kalanlar kuyrukta bekliyor.")
                 : hasLogWarnings
-                ? "Komutlar tamamlandı ancak bazı kurulumlar doğrulanamadı. Ayrıntılar yukarıdaki akışta."
-                : "Tüm adımlar tamamlandı ve sunucu envanteri güncellendi."}
+                ? tr("Komutlar tamamlandı ancak bazı kurulumlar doğrulanamadı. Ayrıntılar yukarıdaki akışta.")
+                : tr("Tüm adımlar tamamlandı ve sunucu envanteri güncellendi.")}
             </span>
           </AlertStrip>
         )}

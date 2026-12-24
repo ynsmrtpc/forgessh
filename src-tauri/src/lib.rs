@@ -578,6 +578,27 @@ fn delete_server(state: State<'_, AppState>, server_id: String) -> Result<(), St
     Ok(())
 }
 
+/// Kullanıcı ekranda gördüğü yeni parmak izini onayladığında çağrılır; sonraki bağlantı yalnızca bu anahtarla kurulur.
+#[tauri::command]
+fn trust_host_key(
+    state: State<'_, AppState>,
+    server_id: String,
+    fingerprint: String,
+) -> Result<(), String> {
+    state
+        .vault
+        .lock()
+        .map_err(|e| format!("Kasa kilidi hatası: {e}"))?
+        .replace_host_key_fingerprint(&server_id, &fingerprint)?;
+    // Anahtar değiştiyse sunucu yeniden kurulmuş olabilir; eski envantere göre plan yapılmasın.
+    state
+        .inventories
+        .lock()
+        .map_err(|e| format!("Envanter kilidi hatası: {e}"))?
+        .remove(&server_id);
+    Ok(())
+}
+
 #[tauri::command]
 async fn discover_server(state: State<'_, AppState>, server_id: String) -> Result<ServerInventory, String> {
     discover_with_state(&state, &server_id).await
@@ -1369,6 +1390,7 @@ pub fn run() {
             list_servers,
             save_server,
             delete_server,
+            trust_host_key,
             discover_server,
             load_recipes,
             build_dry_run_plan,

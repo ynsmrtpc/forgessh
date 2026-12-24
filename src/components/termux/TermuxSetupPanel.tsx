@@ -12,6 +12,7 @@ import {
   Tag,
 } from "../ui";
 import type { ServerInventory, ServerProfile } from "../../lib/types";
+import { tr } from "../../lib/tr";
 
 export interface TermuxSetupPanelProps {
   server?: ServerProfile;
@@ -51,10 +52,10 @@ function SnippetCard({ title, description, command, badge }: SnippetCardProps) {
           {copied ? (
             <>
               <CheckIcon size={12} />
-              <span>Kopyalandı</span>
+              <span>{tr("Kopyalandı")}</span>
             </>
           ) : (
-            <span>Kopyala</span>
+            <span>{tr("Kopyala")}</span>
           )}
         </Button>
       </div>
@@ -83,7 +84,7 @@ export function TermuxSetupPanel({ server, inventory }: TermuxSetupPanelProps) {
         title={
           <span className="inline-flex items-center gap-2">
             <SmartphoneIcon size={14} className="text-accent" />
-            <span>Termux cihaz kurulum & güvenlik kontrolü</span>
+            <span>{tr("Termux cihaz kurulum & güvenlik kontrolü")}</span>
           </span>
         }
         right={
@@ -98,12 +99,11 @@ export function TermuxSetupPanel({ server, inventory }: TermuxSetupPanelProps) {
         <AlertStrip variant="protected">
           <ShieldIcon size={15} className="shrink-0 text-status-ok" />
           <div className="text-[12.5px] text-ink">
-            <span className="font-semibold">Linux Day-0 Zırhlama Devre Dışı:</span>{" "}
+            <span className="font-semibold">{tr("Linux Day-0 Zırhlama Devre Dışı:")}</span>{" "}
             <span className="text-ink-secondary">
-              Termux rootsuz Android alanında çalışır; <span className="font-mono">PermitRootLogin</span>,{" "}
+              {tr("Termux rootsuz Android alanında çalışır;")}{" "}<span className="font-mono">PermitRootLogin</span>,{" "}
               <span className="font-mono">UFW</span>, <span className="font-mono">Fail2ban</span>,{" "}
-              <span className="font-mono">sudo</span> ve <span className="font-mono">unattended-upgrades</span>{" "}
-              adımları bu cihazda uygulanmaz.
+              <span className="font-mono">sudo</span>{" "}{tr("ve")}{" "}<span className="font-mono">unattended-upgrades</span>{" "}{tr("adımları bu cihazda uygulanmaz.")}
             </span>
           </div>
         </AlertStrip>
@@ -111,7 +111,7 @@ export function TermuxSetupPanel({ server, inventory }: TermuxSetupPanelProps) {
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <div className="rounded-[2px] border border-hairline bg-surface p-2.5 font-mono text-[11px]">
             <div className="text-[11.5px] text-ink-muted">
-              SSH yapılandırması
+              {tr("SSH yapılandırması")}
             </div>
             <div className="mt-1 break-all text-ink">
               {prefixDir}/etc/ssh/sshd_config
@@ -119,10 +119,10 @@ export function TermuxSetupPanel({ server, inventory }: TermuxSetupPanelProps) {
           </div>
           <div className="rounded-[2px] border border-hairline bg-surface p-2.5 font-mono text-[11px]">
             <div className="text-[11.5px] text-ink-muted">
-              Varsayılan kullanıcı / Port
+              {tr("Varsayılan kullanıcı / Port")}
             </div>
             <div className="mt-1 tabular-mono text-ink">
-              {server?.username || "u0_aXXX"} · :{sshPort} (passwd ile şifre belirlenir)
+              {tr("{0} · :{1} (passwd ile şifre belirlenir)", server?.username || "u0_aXXX", sshPort)}
             </div>
           </div>
         </div>
@@ -133,7 +133,7 @@ export function TermuxSetupPanel({ server, inventory }: TermuxSetupPanelProps) {
             htmlFor="termux-pubkey-helper"
             className="font-sans text-[11.5px] text-ink-secondary"
           >
-            SSH Açık Anahtar (.pub) Yardımcı Komut Üreticisi (Salt-Okunur)
+            {tr("SSH Açık Anahtar (.pub) Yardımcı Komut Üreticisi (Salt-Okunur)")}
           </label>
           <textarea
             id="termux-pubkey-helper"
@@ -144,37 +144,37 @@ export function TermuxSetupPanel({ server, inventory }: TermuxSetupPanelProps) {
             className="w-full rounded-[2px] border border-hairline bg-card p-2 font-mono text-[11.5px] text-ink placeholder:text-ink-muted focus:border-hard focus:outline-none"
           />
           <SnippetCard
-            title="SSH Anahtarı Yetkilendirme"
-            description="Bu komutu Termux terminalinde çalıştırarak açık anahtarınızı ~/.ssh/authorized_keys dosyasına ekleyebilirsiniz."
+            title={tr("SSH Anahtarı Yetkilendirme")}
+            description={tr("Bu komutu Termux terminalinde çalıştırarak açık anahtarınızı ~/.ssh/authorized_keys dosyasına ekleyebilirsiniz.")}
             command={keyCopyCmd}
             badge="authorized_keys"
           />
         </div>
 
         <SnippetCard
-          title="SSH Şifre & Port Kontrolü"
-          description="Parola ile bağlantı kullanacaksanız Termux içinde passwd ile şifre belirleyin; kullanıcı adınızı whoami ile doğrulayın."
+          title={tr("SSH Şifre & Port Kontrolü")}
+          description={tr("Parola ile bağlantı kullanacaksanız Termux içinde passwd ile şifre belirleyin; kullanıcı adınızı whoami ile doğrulayın.")}
           command="whoami && passwd && sshd"
           badge="Port 8022"
         />
 
         <SnippetCard
-          title="Depolama Erişimi"
-          description="~/storage/shared ve İndirilenler dizinine erişim için Android depolama iznini bağlar."
+          title={tr("Depolama Erişimi")}
+          description={tr("~/storage/shared ve İndirilenler dizinine erişim için Android depolama iznini bağlar.")}
           command="termux-setup-storage"
           badge="Storage"
         />
 
         <SnippetCard
-          title="Arka Plan & Wake-Lock"
-          description="Ekran kapandığında SSH ve runit servislerinin Android tarafından uyutulmasını önler."
+          title={tr("Arka Plan & Wake-Lock")}
+          description={tr("Ekran kapandığında SSH ve runit servislerinin Android tarafından uyutulmasını önler.")}
           command="termux-wake-lock"
           badge="Wake-lock"
         />
 
         <SnippetCard
-          title="runit Servis Yöneticisi"
-          description="nginx, sshd, php-fpm, ttyd gibi servisleri ForgeSSH üzerinden yönetmek için termux-services paketini kurup oturumu yeniden başlatın."
+          title={tr("runit Servis Yöneticisi")}
+          description={tr("nginx, sshd, php-fpm, ttyd gibi servisleri ForgeSSH üzerinden yönetmek için termux-services paketini kurup oturumu yeniden başlatın.")}
           command="pkg install termux-services"
           badge="SVDIR"
         />

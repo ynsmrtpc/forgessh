@@ -17,6 +17,7 @@ import {
 import { ipcTermuxGetStatus, ipcTermuxSetWakeLock } from "../../lib/ipc";
 import { formatAgeSeconds } from "../../lib/platform";
 import type { TermuxDeviceStatus } from "../../lib/types";
+import { tr } from "../../lib/tr";
 
 export interface TermuxDevicePanelProps {
   serverId: string;
@@ -36,22 +37,22 @@ function formatVoltage(voltage?: number | null): string {
 }
 
 function formatBatteryStatus(status?: string | null): string {
-  if (!status) return "Bilinmiyor";
+  if (!status) return tr("Bilinmiyor");
   const upper = status.toUpperCase();
-  if (upper === "CHARGING") return "Şarj oluyor";
-  if (upper === "DISCHARGING") return "Deşarj";
-  if (upper === "FULL") return "Dolu";
-  if (upper === "NOT_CHARGING") return "Şarj olmuyor";
+  if (upper === "CHARGING") return tr("Şarj oluyor");
+  if (upper === "DISCHARGING") return tr("Deşarj");
+  if (upper === "FULL") return tr("Dolu");
+  if (upper === "NOT_CHARGING") return tr("Şarj olmuyor");
   return upper;
 }
 
 function formatPlugged(plugged?: string | null): string {
   if (!plugged) return "—";
   const upper = plugged.toUpperCase();
-  if (upper.includes("AC")) return "AC Adaptör";
+  if (upper.includes("AC")) return tr("AC Adaptör");
   if (upper.includes("USB")) return "USB";
-  if (upper.includes("WIRELESS")) return "Kablosuz";
-  if (upper.includes("UNPLUGGED")) return "Pilde";
+  if (upper.includes("WIRELESS")) return tr("Kablosuz");
+  if (upper.includes("UNPLUGGED")) return tr("Pilde");
   return plugged;
 }
 
@@ -85,7 +86,7 @@ export function TermuxDevicePanel({ serverId, serverName }: TermuxDevicePanelPro
       setError(
         err instanceof Error
           ? err.message
-          : "Termux cihaz durumu alınamadı."
+          : tr("Termux cihaz durumu alınamadı.")
       );
     } finally {
       if (statusReqIdRef.current === reqId) {
@@ -119,13 +120,13 @@ export function TermuxDevicePanel({ serverId, serverName }: TermuxDevicePanelPro
       const res = await ipcTermuxSetWakeLock(targetId, enabled);
       if (activeServerIdRef.current !== targetId) return;
       if (!res.ok) {
-        setError(res.output || "Wake-Lock işlemi başarısız oldu.");
+        setError(res.output || tr("Wake-Lock işlemi başarısız oldu."));
       } else {
         setActionNotice(
           res.output?.trim() ||
             (enabled
-              ? "Wake-Lock etkinleştirildi."
-              : "Wake-Lock kapatıldı.")
+              ? tr("Wake-Lock etkinleştirildi.")
+              : tr("Wake-Lock kapatıldı."))
         );
         setStatus((prev) =>
           prev ? { ...prev, wakeLockLikelyActive: enabled } : prev
@@ -136,7 +137,7 @@ export function TermuxDevicePanel({ serverId, serverName }: TermuxDevicePanelPro
       setError(
         err instanceof Error
           ? err.message
-          : "Wake-Lock komutu çalıştırılamadı."
+          : tr("Wake-Lock komutu çalıştırılamadı.")
       );
     } finally {
       if (activeServerIdRef.current === targetId) {
@@ -166,7 +167,7 @@ export function TermuxDevicePanel({ serverId, serverName }: TermuxDevicePanelPro
         title={
           <span className="inline-flex items-center gap-2">
             <SmartphoneIcon size={14} className="text-accent" />
-            <span>Termux cihaz, batarya & wake-lock</span>
+            <span>{tr("Termux cihaz, batarya & wake-lock")}</span>
           </span>
         }
         right={
@@ -183,7 +184,7 @@ export function TermuxDevicePanel({ serverId, serverName }: TermuxDevicePanelPro
               onClick={() => void loadStatus(serverId)}
             >
               <RefreshIcon size={13} className={loading ? "animate-spin" : ""} />
-              <span>{loading ? "Yenileniyor..." : "Cihazı Yenile"}</span>
+              <span>{loading ? tr("Yenileniyor...") : tr("Cihazı Yenile")}</span>
             </Button>
           </div>
         }
@@ -195,7 +196,7 @@ export function TermuxDevicePanel({ serverId, serverName }: TermuxDevicePanelPro
             variant="conflict"
             right={
               <Button size="sm" onClick={() => setError(null)}>
-                Kapat
+                {tr("Kapat")}
               </Button>
             }
           >
@@ -209,7 +210,7 @@ export function TermuxDevicePanel({ serverId, serverName }: TermuxDevicePanelPro
             variant="protected"
             right={
               <Button size="sm" onClick={() => setActionNotice(null)}>
-                Kapat
+                {tr("Kapat")}
               </Button>
             }
           >
@@ -222,11 +223,9 @@ export function TermuxDevicePanel({ serverId, serverName }: TermuxDevicePanelPro
           <AlertStrip variant="warn">
             <AlertIcon size={14} className="shrink-0 text-status-warn" />
             <div className="text-[12px] text-ink">
-              <span className="font-semibold">Termux:API algılanmadı:</span>{" "}
+              <span className="font-semibold">{tr("Termux:API algılanmadı:")}</span>{" "}
               <span className="text-ink-secondary">
-                Canlı batarya ve Wi-Fi verileri için cihazda Termux:API uygulaması
-                ve <span className="font-mono">pkg install termux-api</span> paketi
-                kurulu olmalıdır.
+                {tr("Canlı batarya ve Wi-Fi verileri için cihazda Termux:API uygulaması ve")}{" "}<span className="font-mono">pkg install termux-api</span>{" "}{tr("paketi kurulu olmalıdır.")}
               </span>
             </div>
           </AlertStrip>
@@ -245,7 +244,7 @@ export function TermuxDevicePanel({ serverId, serverName }: TermuxDevicePanelPro
             <div className="flex items-center justify-between gap-2 border-b border-hairline pb-1.5">
               <span className="inline-flex items-center gap-1.5 font-sans text-[11.5px] font-semibold text-ink-secondary">
                 <SmartphoneIcon size={13} />
-                <span>Cihaz bilgisi</span>
+                <span>{tr("Cihaz bilgisi")}</span>
               </span>
               <Tag variant="accent">Android</Tag>
             </div>
@@ -285,7 +284,7 @@ export function TermuxDevicePanel({ serverId, serverName }: TermuxDevicePanelPro
             <div className="flex items-center justify-between gap-2 border-b border-hairline pb-1.5">
               <span className="inline-flex items-center gap-1.5 font-sans text-[11.5px] font-semibold text-ink-secondary">
                 <BatteryIcon size={13} />
-                <span>Batarya</span>
+                <span>{tr("Batarya")}</span>
               </span>
               <Tag
                 variant={
@@ -296,7 +295,7 @@ export function TermuxDevicePanel({ serverId, serverName }: TermuxDevicePanelPro
                       : "default"
                 }
               >
-                {battery ? formatBatteryStatus(battery.status) : "Veri yok"}
+                {battery ? formatBatteryStatus(battery.status) : tr("Veri yok")}
               </Tag>
             </div>
 
@@ -317,19 +316,19 @@ export function TermuxDevicePanel({ serverId, serverName }: TermuxDevicePanelPro
             </div>
 
             <div className="grid grid-cols-2 gap-x-2 gap-y-1 font-mono text-[11px]">
-              <span className="text-ink-muted">Güç:</span>
+              <span className="text-ink-muted">{tr("Güç:")}</span>
               <span className="truncate text-right text-ink">
                 {battery ? formatPlugged(battery.plugged) : "—"}
               </span>
-              <span className="text-ink-muted">Sıcaklık:</span>
+              <span className="text-ink-muted">{tr("Sıcaklık:")}</span>
               <span className="tabular-mono text-right text-ink">
                 {formatTempC(battery?.temperature)}
               </span>
-              <span className="text-ink-muted">Voltaj:</span>
+              <span className="text-ink-muted">{tr("Voltaj:")}</span>
               <span className="tabular-mono text-right text-ink">
                 {formatVoltage(battery?.voltage)}
               </span>
-              <span className="text-ink-muted">Sağlık:</span>
+              <span className="text-ink-muted">{tr("Sağlık:")}</span>
               <span className="truncate text-right text-ink">
                 {battery?.health || "—"}
               </span>
@@ -341,10 +340,10 @@ export function TermuxDevicePanel({ serverId, serverName }: TermuxDevicePanelPro
             <div className="flex items-center justify-between gap-2 border-b border-hairline pb-1.5">
               <span className="inline-flex items-center gap-1.5 font-sans text-[11.5px] font-semibold text-ink-secondary">
                 <WifiIcon size={13} />
-                <span>Wi-Fi & ağ</span>
+                <span>{tr("Wi-Fi & ağ")}</span>
               </span>
               <Tag variant={wifi?.ip ? "ok" : "default"}>
-                {wifi?.ip ? "Bağlı" : "Veri yok"}
+                {wifi?.ip ? tr("Bağlı") : tr("Veri yok")}
               </Tag>
             </div>
 
@@ -362,7 +361,7 @@ export function TermuxDevicePanel({ serverId, serverName }: TermuxDevicePanelPro
                 </span>
               </div>
               <div className="flex justify-between gap-2">
-                <span className="text-ink-muted">Sinyal</span>
+                <span className="text-ink-muted">{tr("Sinyal")}</span>
                 <span className="tabular-mono text-ink">
                   {wifi?.rssi !== null && wifi?.rssi !== undefined
                     ? `${wifi.rssi} dBm`
@@ -370,7 +369,7 @@ export function TermuxDevicePanel({ serverId, serverName }: TermuxDevicePanelPro
                 </span>
               </div>
               <div className="flex justify-between gap-2">
-                <span className="text-ink-muted">Bağlantı Hızı</span>
+                <span className="text-ink-muted">{tr("Bağlantı Hızı")}</span>
                 <span className="tabular-mono text-ink">
                   {wifi?.linkSpeedMbps !== null && wifi?.linkSpeedMbps !== undefined
                     ? `${wifi.linkSpeedMbps} Mbps`
@@ -378,7 +377,7 @@ export function TermuxDevicePanel({ serverId, serverName }: TermuxDevicePanelPro
                 </span>
               </div>
               <div className="flex justify-between gap-2">
-                <span className="text-ink-muted">Frekans</span>
+                <span className="text-ink-muted">{tr("Frekans")}</span>
                 <span className="tabular-mono text-ink">
                   {wifi?.frequencyMhz !== null && wifi?.frequencyMhz !== undefined
                     ? `${wifi.frequencyMhz} MHz`
@@ -386,7 +385,7 @@ export function TermuxDevicePanel({ serverId, serverName }: TermuxDevicePanelPro
                 </span>
               </div>
               <div className="flex justify-between gap-2">
-                <span className="text-ink-muted">Güncellik</span>
+                <span className="text-ink-muted">{tr("Güncellik")}</span>
                 <span className="text-ink-secondary">
                   {wifi ? formatAgeSeconds(wifi.ageSeconds) : "bekleniyor"}
                 </span>
@@ -401,12 +400,12 @@ export function TermuxDevicePanel({ serverId, serverName }: TermuxDevicePanelPro
             <Tag variant={status?.termuxServicesAvailable ? "ok" : "warn"}>
               <Led variant={status?.termuxServicesAvailable ? "ok" : "warn"} />
               <span>
-                runit: {status?.termuxServicesAvailable ? "Hazır" : "Yok"}
+                runit: {status?.termuxServicesAvailable ? tr("Hazır") : tr("Yok")}
               </span>
             </Tag>
             <Tag variant={status?.storageLinked ? "ok" : "default"}>
               <span>
-                ~/storage: {status?.storageLinked ? "Bağlı" : "Bağlı değil"}
+                ~/storage: {status?.storageLinked ? tr("Bağlı") : tr("Bağlı değil")}
               </span>
             </Tag>
             <Tag
@@ -422,15 +421,15 @@ export function TermuxDevicePanel({ serverId, serverName }: TermuxDevicePanelPro
               <span>
                 Wake-Lock:{" "}
                 {status?.wakeLockLikelyActive === true
-                  ? "Aktif (tahmin)"
+                  ? tr("Aktif (tahmin)")
                   : status?.wakeLockLikelyActive === false
-                    ? "Kapalı"
-                    : "Bilinmiyor"}
+                    ? tr("Kapalı")
+                    : tr("Bilinmiyor")}
               </span>
             </Tag>
             {status?.panelDetected && (
               <span className="font-mono text-[11px] text-ink-secondary">
-                termux-panel algılandı (~/panel · :8090)
+                {tr("termux-panel algılandı (~/panel · :8090)")}
               </span>
             )}
           </div>
@@ -442,14 +441,14 @@ export function TermuxDevicePanel({ serverId, serverName }: TermuxDevicePanelPro
               disabled={wakeBusy || loading}
               onClick={() => void handleWakeLock(true)}
             >
-              {wakeBusy ? "Uygulanıyor..." : "Wake-Lock Aç"}
+              {wakeBusy ? tr("Uygulanıyor...") : tr("Wake-Lock Aç")}
             </Button>
             <Button
               size="sm"
               disabled={wakeBusy || loading}
               onClick={() => void handleWakeLock(false)}
             >
-              Wake-Lock Kapat
+              {tr("Wake-Lock Kapat")}
             </Button>
           </div>
         </div>

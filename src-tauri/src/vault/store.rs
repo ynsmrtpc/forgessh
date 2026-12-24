@@ -444,6 +444,25 @@ impl LocalVault {
         Ok(())
     }
 
+    /// Kullanıcının açıkça onayladığı yeni sunucu anahtarını eskisinin yerine sabitler.
+    pub fn replace_host_key_fingerprint(
+        &mut self,
+        server_id: &str,
+        fingerprint: &str,
+    ) -> Result<(), String> {
+        let fp = fingerprint.trim();
+        if !fp.strip_prefix("SHA256:").is_some_and(|hash| !hash.is_empty()) {
+            return Err("Geçersiz SSH parmak izi (SHA256:... bekleniyor).".to_string());
+        }
+        let entry = self
+            .entries
+            .iter_mut()
+            .find(|e| e.profile.id == server_id)
+            .ok_or_else(|| format!("Sunucu bulunamadı: {server_id}"))?;
+        entry.profile.ssh_host_key_fingerprint = Some(fp.to_string());
+        self.persist()
+    }
+
     /// Şifreli kasadan aaPanel API anahtarı ile bağlantı tercihlerini döner (API anahtarı profile sızdırılmaz).
     pub fn get_aapanel_credentials(
         &self,
@@ -1234,6 +1253,22 @@ mod tests {
             .set_host_key_fingerprint(&srv.id, "SHA256:different")
             .is_err());
 
+        let fp2 = "SHA256:r8FgKp8Hum7vQObV4VhwMJIPDNCJ0U8UfoYRQDXpFYE";
+        assert!(vault.replace_host_key_fingerprint(&srv.id, "").is_err());
+        assert!(vault.replace_host_key_fingerprint(&srv.id, "SHA256:").is_err());
+        assert!(vault.replace_host_key_fingerprint("yok", fp2).is_err());
+        vault
+            .replace_host_key_fingerprint(&srv.id, fp2)
+            .expect("onaylanan yeni anahtar sabitlenmeli");
+        assert_eq!(
+            vault
+                .get_connection_config(&srv.id)
+                .unwrap()
+                .expected_host_key_fingerprint
+                .as_deref(),
+            Some(fp2)
+        );
+
         vault
             .clear_aapanel_credentials(&srv.id)
             .expect("aaPanel kimliği temizlenmeli");
@@ -1246,7 +1281,7 @@ mod tests {
             reloaded.list_profiles()[0]
                 .ssh_host_key_fingerprint
                 .as_deref(),
-            Some(fp1)
+            Some(fp2)
         );
         assert!(!reloaded.list_profiles()[0].aapanel_api_configured);
 

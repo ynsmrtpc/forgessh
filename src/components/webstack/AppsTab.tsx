@@ -18,6 +18,7 @@ import {
   formatBytesCompact,
   formatPm2Status,
 } from "./format";
+import { tr } from "../../lib/tr";
 
 export interface AppsTabProps {
   serverId: string;
@@ -68,7 +69,7 @@ export function AppsTab({
       const res = await ipcWebPm2Action(targetId, app.name, action);
       if (activeServerRef.current !== targetId) return;
       if (!res.ok) {
-        onError(res.message || `${app.name} üzerinde ${action} başarısız.`);
+        onError(res.message || tr("{0} üzerinde {1} başarısız.", app.name, action));
         return;
       }
       if (action === "delete") {
@@ -79,11 +80,11 @@ export function AppsTab({
           setLogPath("");
         }
       }
-      onNotice(res.message || `${app.name}: ${action} tamamlandı.`);
+      onNotice(res.message || tr("{0}: {1} tamamlandı.", app.name, action));
       await onRefresh();
     } catch (err) {
       if (activeServerRef.current !== targetId) return;
-      onError(extractErrorMessage(err, `PM2 ${action} işlemi başarısız.`));
+      onError(extractErrorMessage(err, tr("PM2 {0} işlemi başarısız.", action)));
     } finally {
       if (activeServerRef.current === targetId) {
         setBusyKey(null);
@@ -107,7 +108,7 @@ export function AppsTab({
       setLogPath(res.path);
       setLogText(res.content);
       if (!res.ok && !res.content.trim()) {
-        onError(`${name} PM2 log çıktısı okunamadı.`);
+        onError(tr("{0} PM2 log çıktısı okunamadı.", name));
       }
     } catch (err) {
       if (
@@ -116,7 +117,7 @@ export function AppsTab({
       ) {
         return;
       }
-      onError(extractErrorMessage(err, `${name} PM2 logları alınamadı.`));
+      onError(extractErrorMessage(err, tr("{0} PM2 logları alınamadı.", name)));
     } finally {
       if (logReqIdRef.current === reqId) {
         setLogLoading(false);
@@ -129,10 +130,10 @@ export function AppsTab({
       {!pm2Installed && (
         <AlertStrip variant="warn">
           <div className="text-[12px] text-ink">
-            <span className="font-semibold">PM2 algılanmadı:</span>{" "}
+            <span className="font-semibold">{tr("PM2 algılanmadı:")}</span>{" "}
             <span className="text-ink-secondary">
-              Node.js uygulama süreçlerini yönetmek için sunucuda{" "}
-              <span className="font-mono">npm i -g pm2</span> kurulu olmalıdır.
+              {tr("Node.js uygulama süreçlerini yönetmek için sunucuda")}{" "}
+              <span className="font-mono">npm i -g pm2</span>{" "}{tr("kurulu olmalıdır.")}
             </span>
           </div>
         </AlertStrip>
@@ -143,12 +144,12 @@ export function AppsTab({
           title={
             <span className="inline-flex items-center gap-2">
               <TerminalIcon size={14} className="text-ink-secondary" />
-              <span>PM2 uygulama süreçleri</span>
+              <span>{tr("PM2 uygulama süreçleri")}</span>
             </span>
           }
           right={
             <Tag variant={pm2Installed ? "ok" : "default"} className="tabular-mono">
-              {pm2Apps.length} uygulama
+              {tr("{0} uygulama", pm2Apps.length)}
             </Tag>
           }
         />
@@ -157,23 +158,23 @@ export function AppsTab({
           {pm2Apps.length === 0 ? (
             <div className="px-4 py-8 text-center font-mono text-[12px] text-ink-muted">
               {pm2Installed
-                ? "PM2 üzerinde kayıtlı uygulama bulunmuyor."
-                : "PM2 bu sunucuda kurulu değil."}
+                ? tr("PM2 üzerinde kayıtlı uygulama bulunmuyor.")
+                : tr("PM2 bu sunucuda kurulu değil.")}
             </div>
           ) : (
             <table className="w-full border-collapse text-left">
               <thead>
                 <tr className="border-b border-hairline font-sans text-[11.5px] text-ink-muted">
                   <th className="px-3 py-2 font-semibold">ID</th>
-                  <th className="px-3 py-2 font-semibold">Uygulama</th>
-                  <th className="px-3 py-2 font-semibold">Durum</th>
+                  <th className="px-3 py-2 font-semibold">{tr("Uygulama")}</th>
+                  <th className="px-3 py-2 font-semibold">{tr("Durum")}</th>
                   <th className="px-3 py-2 font-semibold">PID</th>
                   <th className="px-3 py-2 font-semibold">RAM</th>
                   <th className="px-3 py-2 font-semibold">CPU</th>
-                  <th className="px-3 py-2 font-semibold">Süre</th>
-                  <th className="px-3 py-2 font-semibold">Restart</th>
+                  <th className="px-3 py-2 font-semibold">{tr("Süre")}</th>
+                  <th className="px-3 py-2 font-semibold">{tr("Restart")}</th>
                   <th className="px-3 py-2 text-right font-semibold">
-                    Aksiyon
+                    {tr("Aksiyon")}
                   </th>
                 </tr>
               </thead>
@@ -226,7 +227,7 @@ export function AppsTab({
                                   disabled={busyKey !== null}
                                   onClick={() => void handleAction(app, "stop")}
                                 >
-                                  Durdur
+                                  {tr("Durdur")}
                                 </Button>
                               ) : (
                                 <Button
@@ -235,7 +236,7 @@ export function AppsTab({
                                   disabled={busyKey !== null}
                                   onClick={() => void handleAction(app, "start")}
                                 >
-                                  Başlat
+                                  {tr("Başlat")}
                                 </Button>
                               )}
 
@@ -245,7 +246,7 @@ export function AppsTab({
                                 disabled={busyKey !== null}
                                 onClick={() => void handleAction(app, "restart")}
                               >
-                                Yeniden Başlat
+                                {tr("Yeniden Başlat")}
                               </Button>
 
                               {!isConfirming ? (
@@ -255,7 +256,7 @@ export function AppsTab({
                                   disabled={busyKey !== null}
                                   onClick={() => setConfirmDeleteName(app.name)}
                                 >
-                                  Sil
+                                  {tr("Sil")}
                                 </Button>
                               ) : (
                                 <div className="inline-flex items-center gap-1 rounded-[2px] border border-status-err bg-status-err-soft px-1.5 py-0.5">
@@ -265,7 +266,7 @@ export function AppsTab({
                                     disabled={busyKey !== null}
                                     onClick={() => void handleAction(app, "delete")}
                                   >
-                                    Onayla
+                                    {tr("Onayla")}
                                   </Button>
                                   <Button
                                     size="sm"
@@ -273,7 +274,7 @@ export function AppsTab({
                                     disabled={busyKey !== null}
                                     onClick={() => setConfirmDeleteName(null)}
                                   >
-                                    İptal
+                                    {tr("İptal")}
                                   </Button>
                                 </div>
                               )}
@@ -304,7 +305,7 @@ export function AppsTab({
             title={
               <span className="inline-flex items-center gap-2">
                 <TerminalIcon size={14} />
-                <span>PM2 log çıktısı</span>
+                <span>{tr("PM2 log çıktısı")}</span>
                 <Tag variant="accent">{logApp}</Tag>
               </span>
             }
@@ -319,7 +320,7 @@ export function AppsTab({
                     size={12}
                     className={logLoading ? "animate-spin" : ""}
                   />
-                  <span>Yenile</span>
+                  <span>{tr("Yenile")}</span>
                 </Button>
                 <Button
                   size="sm"
@@ -329,7 +330,7 @@ export function AppsTab({
                     setLogPath("");
                   }}
                 >
-                  Kapat
+                  {tr("Kapat")}
                 </Button>
               </div>
             }
@@ -340,10 +341,10 @@ export function AppsTab({
             </div>
             <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words bg-term-bg p-4 font-mono text-[11.5px] leading-[1.55] text-term-ink">
               {logLoading && !logText
-                ? "PM2 logları okunuyor..."
+                ? tr("PM2 logları okunuyor...")
                 : logText.trim()
                   ? logText
-                  : "Henüz log kaydı bulunmuyor."}
+                  : tr("Henüz log kaydı bulunmuyor.")}
             </pre>
           </PanelBody>
         </Panel>

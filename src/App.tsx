@@ -24,6 +24,7 @@ export default function App() {
   const inventories = useAppStore((s) => s.inventories);
   const bootstrap = useAppStore((s) => s.bootstrap);
   const checkForUpdates = useAppStore((s) => s.checkForUpdates);
+  const locale = useAppStore((s) => s.locale);
   const lastUpdateCheckAt = useAppStore((s) => s.lastUpdateCheckAt);
   useHotkeys();
 
@@ -57,18 +58,21 @@ export default function App() {
     }
   }, [isTermux, activePage, setActivePage]);
 
+  // Dil değişince App yeniden çizilir ve sayfalar metinlerini yeni dilde yazar. Sunucudan gelen
+  // iletileri gösteren sayfalar ayrıca baştan yüklenir (key); terminal, dosya ve form sayfaları
+  // yüklenmez, çünkü açık oturum ve kaydedilmemiş değişiklikler kaybolurdu.
   return (
     <AppShell>
-      {activePage === "overview" && <OverviewPage />}
+      {activePage === "overview" && <OverviewPage key={locale} />}
       {activePage === "catalog" && <CatalogPage />}
       {activePage === "profiles" && <ProfilesPage />}
       {activePage === "queue" && <QueuePage />}
       {activePage === "terminal" && <TerminalPage />}
       {activePage === "vault" && <VaultHardeningPage />}
-      {activePage === "docker" && !isTermux && <DockerPage />}
-      {activePage === "webstack" && <WebStackPage />}
+      {activePage === "docker" && !isTermux && <DockerPage key={locale} />}
+      {activePage === "webstack" && <WebStackPage key={locale} />}
       {activePage === "cron" && <CronPage />}
-      {activePage === "systemd" && <SystemdPage />}
+      {activePage === "systemd" && <SystemdPage key={locale} />}
       {activePage === "files" && <FilesPage />}
       {activePage === "settings" && <SettingsPage />}
     </AppShell>
