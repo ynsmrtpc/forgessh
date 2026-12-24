@@ -1,0 +1,9 @@
+# Project status, read by Dolphin. Maintained by AI agents using the "dolphin" skill.
+# To fill it in, ask your agent: "Use the dolphin skill to fill in .dolphin.yml".
+version: 1
+status: planning
+milestones: []
+tasks: []
+decisions: []
+risks: []
+notes: []
