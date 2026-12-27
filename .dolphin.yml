@@ -1,9 +1,257 @@
 # Project status, read by Dolphin. Maintained by AI agents using the "dolphin" skill.
 # To fill it in, ask your agent: "Use the dolphin skill to fill in .dolphin.yml".
 version: 1
-status: planning
-milestones: []
-tasks: []
-decisions: []
-risks: []
-notes: []
+updated_at: 2026-12-27T13:47:27Z
+summary: |
+  **ForgeSSH**, Linux sunucularını kendi bilgisayarından yönetmek isteyenler için yerel çalışan bir masaüstü uygulamasıdır (Tauri v2, Rust, React).
+
+  SSH ile bağlanır, sunucuda neyin kurulu olduğunu gösterir, çalışacak komutları önceden inceletir; sonra kurar, zırhlar ve yönetir. Araya bulut girmez, sunucuya ajan kurulmaz.
+
+  Desteklenen hedefler: Ubuntu 22.04 / 24.04 ve Debian 12. Termux cihazları ayrı bir sunucu türü olarak desteklenir.
+status: active
+phase: v0.4.0 yayında
+focus: Sırada gerçek sunucu denemeleri ve v0.5 var. v0.5 başlamadan önce faz onayı gerekiyor.
+milestones:
+  - id: m1
+    title: "v0.1: MVP (SPEC'teki 4 faz)"
+    status: done
+  - id: m2
+    title: "v0.2: Termux, Web & Veritabanı ve uygulama içi güncelleme"
+    status: done
+  - id: m3
+    title: "v0.3 ve v0.4: Güvenilirlik, kullanım kolaylığı ve tam İngilizce"
+    status: done
+  - id: m4
+    title: Gerçek ortam doğrulaması
+    status: todo
+  - id: m5
+    title: "v0.5: Yedekler, dosya aktarımı ve yerelde açma"
+    status: todo
+  - id: m6
+    title: v0.5 sonrası
+    status: todo
+tasks:
+  - id: t1
+    title: Arayüz iskeleti, ATÖLYE / KARBON temaları ve klavye kısayolları
+    status: done
+    milestone: m1
+  - id: t2
+    title: SSH motoru ve test için sahte (mock) bağlantı
+    status: done
+    priority: high
+    milestone: m1
+  - id: t3
+    title: Sunucu keşfi (işletim sistemi, kaynaklar, portlar, kurulu yazılımlar)
+    status: done
+    priority: high
+    milestone: m1
+  - id: t4
+    title: AES-256-GCM şifreli yerel kasa
+    status: done
+    priority: high
+    milestone: m1
+  - id: t5
+    title: 14 YAML reçetesi ve paket kataloğu
+    status: done
+    milestone: m1
+  - id: t6
+    title: Yığın profilleri ve eksik paket karşılaştırması
+    status: done
+    milestone: m1
+  - id: t7
+    title: Kurulum kuyruğu, Dry-Run ve port çakışması çözümü
+    status: done
+    priority: high
+    milestone: m1
+  - id: t8
+    title: Canlı terminal ve Hata Doktoru
+    status: done
+    milestone: m1
+  - id: t9
+    title: İlk gün zırhlama sihirbazı
+    status: done
+    milestone: m1
+  - id: t10
+    title: Docker, cron, systemd ve uzak dosya sayfaları
+    status: done
+    milestone: m1
+  - id: t11
+    title: CI ve macOS / Windows / Linux yayın iş akışları
+    status: done
+    milestone: m1
+  - id: t12
+    title: Termux sunucu türü, cihaz durumu ve servis yönetimi
+    status: done
+    milestone: m2
+  - id: t13
+    title: Web & Veritabanı sayfası (aaPanel, Linux ve Termux)
+    status: done
+    milestone: m2
+  - id: t14
+    title: Ayarlar sayfası ve uygulama içi güncelleme
+    status: done
+    milestone: m2
+  - id: t15
+    title: macOS sürümünü sabit sertifikayla imzalama
+    status: done
+    milestone: m2
+    note: Yerel ağ izninin güncellemelerden sonra kaybolmaması için. Apple noter onayı değildir.
+  - id: t16
+    title: Arayüzün sadeleştirilmesi ve menünün gruplanması
+    status: done
+    milestone: m3
+  - id: t17
+    title: SSH kilitlenmesine karşı otomatik geri alma
+    status: done
+    priority: high
+    milestone: m3
+    note: SSH ve güvenlik duvarı değişiklikleri ancak ikinci bir giriş başarılı olursa kalıcı olur.
+  - id: t18
+    title: Kurulum sonrası doğrulama ve hataların kuyrukta gösterilmesi
+    status: done
+    milestone: m3
+  - id: t19
+    title: Canlı kurulum çıktısı ve kuyruğu durdurma
+    status: done
+    milestone: m3
+  - id: t20
+    title: Parola isteyen sudo kullanıcıları için destek
+    status: done
+    milestone: m3
+  - id: t21
+    title: Kasa anahtarını işletim sistemi anahtar zincirinde saklama
+    status: done
+    milestone: m3
+  - id: t22
+    title: Bekleyen sistem güncellemelerini ve yeniden başlatma ihtiyacını gösterme
+    status: done
+    milestone: m3
+  - id: t23
+    title: Değişen SSH sunucu anahtarını inceleyip onaylama
+    status: done
+    milestone: m3
+  - id: t24
+    title: Cron görevlerini okunur dille ve sonraki çalışma zamanlarıyla gösterme
+    status: done
+    milestone: m3
+  - id: t25
+    title: Terminal renkleri, arama, tam ekran ve kopyalama
+    status: done
+    milestone: m3
+  - id: t26
+    title: Söz dizimi renklendiren kod düzenleyici
+    status: done
+    milestone: m3
+  - id: t27
+    title: Arayüz, sistem mesajları ve reçetelerin tam İngilizce çevirisi
+    status: done
+    milestone: m3
+  - id: t28
+    title: v0.4.0 kurulum dosyalarını yayımlama
+    status: done
+    milestone: m3
+  - id: t29
+    title: Kayıtlı sunucuların güncellemeden sonra kasada kaldığını doğrulama
+    status: todo
+    priority: high
+    milestone: m4
+    note: Denemeden önce kasa klasörü yedeklenmeli.
+  - id: t30
+    title: Zırhlama, kuyruk, durdurma ve sistem güncellemesini gerçek VPS'te deneme
+    status: todo
+    priority: high
+    milestone: m4
+    note: Gerçek sunucu isteyen iki otomatik test normal test çalıştırmasında atlanıyor.
+  - id: t31
+    title: Kasa anahtarının macOS ve Linux anahtar zincirine taşınmasını deneme
+    status: todo
+    priority: high
+    milestone: m4
+  - id: t32
+    title: Swap'ın yeniden başlatma sonrası kalıcılığını ve Nginx Proxy Manager kurulumunu deneme
+    status: todo
+    milestone: m4
+  - id: t33
+    title: Frontend testlerini CI'a ekleme
+    status: todo
+    milestone: m4
+    note: Testler yerelde geçiyor, ancak CI yalnızca frontend derlemesini ve Rust testlerini çalıştırıyor.
+  - id: t34
+    title: Yedekleri zamanlama, indirme ve geri yükleme
+    status: todo
+    milestone: m5
+    note: Elle veritabanı yedeği alma hazır; bu üç özellik henüz yok.
+  - id: t35
+    title: Dosya yükleme ve indirme
+    status: todo
+    milestone: m5
+  - id: t36
+    title: Sunucudaki portu SSH tüneliyle bilgisayarda açma
+    status: todo
+    milestone: m5
+    note: Tünel altyapısı aaPanel bağlantısı için var; genel kullanım için arayüzü yok.
+  - id: t37
+    title: Docker Compose projelerini yönetme
+    status: todo
+    milestone: m6
+  - id: t38
+    title: Birden fazla terminal sekmesi
+    status: todo
+    milestone: m6
+  - id: t39
+    title: SSH config dosyasından sunucu alma
+    status: todo
+    milestone: m6
+  - id: t40
+    title: Kasayı başka bilgisayara taşımak için dışa / içe aktarma
+    status: todo
+    milestone: m6
+  - id: t41
+    title: Web ve dosya sayfalarında root olmayan kullanıcı için sudo desteği
+    status: todo
+    milestone: m6
+decisions:
+  - id: d1
+    title: Electron yerine Tauri v2 ve Rust
+    date: 2026-12-14
+    reason: Hafif bir masaüstü uygulaması ve yerel webview hedefleniyor.
+  - id: d2
+    title: Kurulum komutları yalnızca YAML reçetelerinde tutulur
+    date: 2026-12-14
+    reason: Paketler, uygulama koduna komut gömülmeden eklenip gözden geçirilebilir.
+  - id: d3
+    title: Tüm veriler yerelde kalır; bulut, ajan ve telemetri yok
+    date: 2026-12-14
+    reason: Sunucu erişim bilgileri kullanıcının bilgisayarından çıkmamalı.
+  - id: d4
+    title: macOS için tek universal paket
+    date: 2026-12-15
+    reason: Yayın için iki yerine tek macOS makinesi yetiyor.
+  - id: d5
+    title: Erişimi etkileyen SSH ve güvenlik duvarı değişiklikleri sunucu tarafı geri alma zamanlayıcısıyla korunur
+    date: 2026-12-22
+    reason: Hatalı bir ayar kullanıcıyı sunucunun dışında bırakmamalı.
+risks:
+  - id: r1
+    title: v0.4.0, yol haritasındaki gerçek sunucu denemeleri işaretlenmeden yayımlandı
+    severity: high
+    mitigation: Gerçek ortam doğrulaması kilometre taşındaki denemeleri tamamlamak.
+  - id: r2
+    title: macOS sürümü Apple noter onayından geçmiyor; Gatekeeper uygulamayı engelleyebilir
+    severity: normal
+    mitigation: README'de karantinayı kaldırma adımı anlatılıyor.
+  - id: r3
+    title: GitHub macOS makinesi bulunamadığında yayın yarım kalabiliyor
+    severity: normal
+    mitigation: Yayın iş akışı yalnızca eksik platform için yeniden çalıştırılabiliyor.
+  - id: r4
+    title: Kasa tek bilgisayara bağlı; bilgisayar kaybedilirse kayıtlı sunucu bilgileri geri getirilemez
+    severity: normal
+    mitigation: Dışa / içe aktarma özelliği planlandı.
+notes:
+  - id: n1
+    title: Çalışma kuralı
+    content: Her işe SPEC.md okunarak başlanır; faz onayı alınmadan sonraki faza geçilmez.
+  - id: n2
+    title: Kontrol komutları
+    content: "`bun run build`, `bun test` ve `cargo test --manifest-path src-tauri/Cargo.toml`"
